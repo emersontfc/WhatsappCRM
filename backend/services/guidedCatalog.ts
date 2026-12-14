@@ -1,0 +1,236 @@
+import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { sellerMethods, sellerMethodKeys, type SellerMethod } from "../../shared/seller.ts";
+import { sellerSettings } from "./sellerWorkspace.ts";
+import { isExplicitPurchase, parseQuantityToken, requestedCatalogQuantity } from "./agentFallback.ts";
+
+export type GuidedStep = "choose_product" | "choose_quantity" | "confirm_summary" | "choose_payment";
+
+export interface GuidedCatalogState {
+  user_id: string;
+  contact_id: string;
+  step: GuidedStep;
+  product_ids: string[];
+  selected_product_id?: string | null;
+  quantity?: number | null;
+  payment_methods?: SellerMethod[];
+  expires_at: string;
+}
+
+const memoryFallback = new Map<string, GuidedCatalogState>();
+const TTL_MS = 30 * 60 * 1000;
+const formatMoney = (value: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+
+const METHOD_SHORT_LABELS: Record<SellerMethod, string> = {
+  mpesa: sellerMethods.mpesa,
+  emola: sellerMethods.emola,
+  bank_transfer: "Banco",
+};
+
+function stateKey(userId: string, contactId: string) {
+  return `${userId}:${contactId}`;
+}
+
+export async function loadGuidedCatalogState(userId: string, contactId?: string): Promise<GuidedCatalogState | null> {
+  if (!contactId) return null;
+  const key = stateKey(userId, contactId);
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("agentx_guided_catalog_states")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("contact_id", contactId)
+      .maybeSingle();
+    if (!error && data) {
+      if (new Date(data.expires_at).getTime() > Date.now()) {
+        return data as GuidedCatalogState;
+      }
+      await clearGuidedCatalogState(userId, contactId);
+      return null;
+    }
+  } catch {
+    // Fallback to in-memory
+  }
+  const cached = memoryFallback.get(key);
+  if (cached && new Date(cached.expires_at).getTime() > Date.now()) {
+    return cached;
+  }
+  memoryFallback.delete(key);
+  return null;
+}
+
+async function saveGuidedCatalogState(state: Omit<GuidedCatalogState, "expires_at">) {
+  const payload: GuidedCatalogState = {
+    ...state,
+    expires_at: new Date(Date.now() + TTL_MS).toISOString(),
+  };
+  memoryFallback.set(stateKey(state.user_id, state.contact_id), payload);
+  try {
+    await supabaseAdmin
+      .from("agentx_guided_catalog_states")
+      .upsert({ ...payload, updated_at: new Date().toISOString() }, { onConflict: "user_id,contact_id" });
+  } catch {
+    // Non-fatal fallback
+  }
+}
+
+export async function saveGuidedCatalogList(userId: string, contactId: string | undefined, productIds: string[]) {
+  if (!contactId || productIds.length === 0) return;
+  await saveGuidedCatalogState({
+    user_id: userId,
+    contact_id: contactId,
+    step: "choose_product",
+    product_ids: productIds,
+    selected_product_id: null,
+    quantity: null,
+    payment_methods: [],
+  });
+}
+
+export async function clearGuidedCatalogState(userId: string, contactId?: string) {
+  if (!contactId) return;
+  memoryFallback.delete(stateKey(userId, contactId));
+  try {
+    await supabaseAdmin
+      .from("agentx_guided_catalog_states")
+      .delete()
+      .eq("user_id", userId)
+      .eq("contact_id", contactId);
+  } catch {
+    // Non-fatal
+  }
+}
+
+function isFreeFormEscape(text: string): boolean {
+  const normalized = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  if (/^(?:catalogo|produtos|meu pedido|meus pedidos|quero pagar|cancelar pedido)$/.test(normalized)) {
+    return true;
+  }
+  if (isExplicitPurchase(text) || requestedCatalogQuantity(text) !== null) {
+    return true;
+  }
+  return false;
+}
+
+export async function processGuidedCatalogStep(params: {
+  userId: string;
+  contactId?: string;
+  text: string;
+  liveProducts: any[] | null;
+  executeOrder: (productId: string, quantity: number, paymentMethod: SellerMethod) => Promise<string>;
+}): Promise<string | null> {
+  const { userId, contactId, text, liveProducts, executeOrder } = params;
+  if (!contactId) return null;
+
+  const state = await loadGuidedCatalogState(userId, contactId);
+  if (!state) return null;
+
+  const trimmed = text.trim();
+  const normalized = trimmed.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+  // Exit guided flow anytime on 0 or cancelar
+  if (normalized === "0" || normalized === "cancelar") {
+    await clearGuidedCatalogState(userId, contactId);
+    return "Pedido cancelado. Quando quiseres ver os produtos novamente, escreve «catálogo».";
+  }
+
+  // Allow free-form commands/purchases to break out cleanly
+  if (isFreeFormEscape(trimmed)) {
+    await clearGuidedCatalogState(userId, contactId);
+    return null;
+  }
+
+  const products = liveProducts ?? [];
+
+  if (state.step === "choose_product") {
+    const idx = /^[1-9]\d*$/.test(trimmed) ? Number(trimmed) - 1 : -1;
+    if (idx < 0 || idx >= state.product_ids.length) {
+      return `Escolhe um número da lista (1 a ${state.product_ids.length}) ou envia 0 para cancelar.`;
+    }
+    const productId = state.product_ids[idx];
+    const product = products.find((p) => p.id === productId);
+    if (!product) {
+      await clearGuidedCatalogState(userId, contactId);
+      return "Este produto já não está disponível. Escreve «catálogo» para ver a lista atualizada.";
+    }
+    if (Number(product.stock ?? 0) <= 0) {
+      return `O produto *${product.name}* está sem stock. Escolhe outro número da lista ou envia 0 para cancelar.`;
+    }
+    await saveGuidedCatalogState({
+      ...state,
+      step: "choose_quantity",
+      selected_product_id: product.id,
+      quantity: null,
+    });
+    return `Escolheste *${product.name}* (${formatMoney(Number(product.price))} ${product.currency || "MT"}).\nQuantas unidades?`;
+  }
+
+  if (state.step === "choose_quantity") {
+    const product = products.find((p) => p.id === state.selected_product_id);
+    if (!product) {
+      await clearGuidedCatalogState(userId, contactId);
+      return "Este produto já não está disponível. Escreve «catálogo» para ver a lista atualizada.";
+    }
+    const qty = parseQuantityToken(trimmed);
+    if (!qty || qty < 1 || qty > 999) {
+      return "Quantas unidades? Responde com um número (ex: 2 ou uma) ou envia 0 para cancelar.";
+    }
+    const stock = Number(product.stock ?? 0);
+    if (qty > stock) {
+      return `Só temos *${stock}* unidade(s) em stock de *${product.name}*.\nQuantas unidades queres? (ou envia 0 para cancelar)`;
+    }
+    const total = qty * Number(product.price);
+    const currency = product.currency || "MT";
+    await saveGuidedCatalogState({
+      ...state,
+      step: "confirm_summary",
+      quantity: qty,
+    });
+    return `${qty} × ${product.name} = ${formatMoney(total)} ${currency}\n1. Confirmar  2. Alterar  0. Cancelar`;
+  }
+
+  if (state.step === "confirm_summary") {
+    if (trimmed === "2" || normalized === "alterar") {
+      await saveGuidedCatalogState({
+        ...state,
+        step: "choose_quantity",
+        quantity: null,
+      });
+      return "Quantas unidades?";
+    }
+    if (trimmed === "1" || normalized === "confirmar") {
+      const settings = await sellerSettings(userId).catch(() => null);
+      const configured = sellerMethodKeys.filter((m) => Boolean(settings?.payment_destinations?.[m]?.recipient));
+      if (configured.length === 0) {
+        await clearGuidedCatalogState(userId, contactId);
+        return "A loja ainda não configurou os meios de pagamento. Escreve «falar com a equipa» para concluir.";
+      }
+      await saveGuidedCatalogState({
+        ...state,
+        step: "choose_payment",
+        payment_methods: configured,
+      });
+      const optionsLine = configured.map((m, i) => `${i + 1}. ${METHOD_SHORT_LABELS[m]}`).join("  ");
+      return `Como queres pagar?\n${optionsLine}`;
+    }
+    return "Responde com:\n1. Confirmar  2. Alterar  0. Cancelar";
+  }
+
+  if (state.step === "choose_payment") {
+    const methods = state.payment_methods ?? [];
+    const idx = /^[1-9]\d*$/.test(trimmed) ? Number(trimmed) - 1 : -1;
+    if (idx < 0 || idx >= methods.length) {
+      const optionsLine = methods.map((m, i) => `${i + 1}. ${METHOD_SHORT_LABELS[m]}`).join("  ");
+      return `Escolhe o meio de pagamento:\n${optionsLine}\n(ou envia 0 para cancelar)`;
+    }
+    const chosenMethod = methods[idx];
+    const productId = state.selected_product_id;
+    const qty = state.quantity;
+    await clearGuidedCatalogState(userId, contactId);
+    if (!productId || !qty) {
+      return "Não foi possível recuperar os dados do pedido. Escreve «catálogo» para recomeçar.";
+    }
+    return await executeOrder(productId, qty, chosenMethod);
+  }
+
+  return null;
+}

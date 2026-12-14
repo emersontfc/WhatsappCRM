@@ -18,6 +18,7 @@ import {
 import { readAgentPaymentMethods, readAgentPaymentReply } from "./agentPaymentReply.ts";
 import { requestHumanHandoff } from "./humanHandoff.ts";
 import { acceptSellerQuote, saveSellerQuote } from "./sellerQuotes.ts";
+import { clearGuidedCatalogState, processGuidedCatalogStep, saveGuidedCatalogList } from "./guidedCatalog.ts";
 
 export const SALES_COMMANDS_HELP =
   "Comandos rápidos disponíveis:\n" +
@@ -132,6 +133,7 @@ export async function handleSalesMessage(
 
     // 1. Human handoff ("falar com a equipa")
     if (requestsHumanHandoff(text)) {
+      await clearGuidedCatalogState(userId, resolvedContactId);
       if (resolvedContactId && sourceMessageId) {
         const res = await requestHumanHandoff(userId, resolvedContactId, sourceMessageId);
         const msg =
@@ -194,6 +196,25 @@ export async function handleSalesMessage(
         jid,
         'Não tens nenhum pedido em aberto para cancelar. Se precisares de ajuda, escreve "falar com a equipa".'
       );
+      return true;
+    }
+
+    // Load products for guided catalog, catalog browsing, price questions, and explicit purchases
+    const liveProducts = await commerceService.listAgentProducts(userId).catch(() => null);
+
+    // 4B. Guided numbered catalog state machine (persisted in DB)
+    const guidedReply = await processGuidedCatalogStep({
+      userId,
+      contactId: resolvedContactId,
+      text,
+      liveProducts,
+      executeOrder: async (productId, quantity, paymentMethod) => {
+        const res = await executeToolByName("createOrder", { productName: productId, quantity, paymentMethod }, toolContext);
+        return res.message;
+      },
+    });
+    if (guidedReply) {
+      await whatsappManager.sendMessage(userId, jid, guidedReply);
       return true;
     }
 
@@ -273,9 +294,6 @@ export async function handleSalesMessage(
       return true;
     }
 
-    // Load products for catalog browsing, price questions, and explicit purchases
-    const liveProducts = await commerceService.listAgentProducts(userId).catch(() => null);
-
     // 7. Explicit purchase with product name ("quero 2 camisetas da shein")
     if (explicitPurchase && liveProducts) {
       const resolution = resolveCatalogOrderIntent(text, liveProducts);
@@ -311,6 +329,7 @@ export async function handleSalesMessage(
     if (catalogReply && !catalogReply.askProvider) {
       if (catalogReply.listedProductIds?.length) {
         salesListCache.set(contextKey, catalogReply.listedProductIds);
+        await saveGuidedCatalogList(userId, resolvedContactId, catalogReply.listedProductIds);
       }
       return await sendAndSaveQuote(catalogReply.text, catalogReply.offer);
     }

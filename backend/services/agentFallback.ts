@@ -46,7 +46,7 @@ const WRITTEN_NUMBERS: Record<string, number> = {
 const QTY_TOKEN = "(?:[1-9]\\d{0,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)";
 const TIME_UNITS = /^(?:minutos?|horas?|segundos?|dias?|semanas?|mes(?:es)?|anos?)$/;
 
-function parseQuantityToken(token: string): number | null {
+export function parseQuantityToken(token: string): number | null {
   const clean = fold(token).trim();
   if (/^[1-9]\d{0,2}$/.test(clean)) return Number(clean);
   return WRITTEN_NUMBERS[clean] ?? null;
