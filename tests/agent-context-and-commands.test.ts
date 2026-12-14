@@ -12,6 +12,7 @@ vi.mock("../backend/supabaseAdmin.ts", () => ({
 
 import { buildAgentBusinessAndCustomerContext } from "../backend/services/agentContextBuilder.ts";
 import { processExpiringReservationReminders } from "../backend/services/reservationReminder.ts";
+import { catalogOrderFromMessage, isExplicitPurchase } from "../backend/services/agentFallback.ts";
 
 function makeChain(result: any) {
   const chain: any = {
@@ -149,5 +150,14 @@ describe("AgentX full sales vision, context & WhatsApp commands", () => {
       "258849998877@s.whatsapp.net",
       expect.stringContaining("AGX-EXP01")
     );
+  });
+
+  it("recognizes natural quantity + product orders like 'quero 2 camisetas da shein'", () => {
+    const catalog = [{ id: "prod-shein", name: "Camiseta Shein", price: 100, stock: 999 }];
+    expect(isExplicitPurchase("quero 2 camisetas da shein")).toBe(true);
+    expect(catalogOrderFromMessage("quero 2 camisetas da shein", catalog)).toEqual({
+      productName: "prod-shein",
+      quantity: 2,
+    });
   });
 });

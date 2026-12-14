@@ -32,7 +32,8 @@ export function requestsHumanHandoff(message: string) {
 
 export function isExplicitPurchase(message: string) {
   const text = words(message);
-  return !message.includes("?") && purchase.test(text) && !uncertainPurchase.test(text) &&
+  const quantityOrder = /^(?:eu )?(?:peco|quero|manda|envia|fico com|vou levar) [1-9]\d{0,2}\s+\p{L}+/u.test(text);
+  return !message.includes("?") && (purchase.test(text) || quantityOrder) && !uncertainPurchase.test(text) &&
     !exploratoryPurchase.test(text) && !afterPayment.test(text);
 }
 
@@ -42,12 +43,39 @@ export function requestedCatalogQuantity(message: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-/** Recognize a complete, explicit purchase using the exact published product name. */
+const connectorWords = new Set(["de", "da", "do", "das", "dos", "a", "o", "as", "os", "unidades", "unidade"]);
+function normalizeProductTokens(value: string): string[] {
+  return words(value)
+    .split(" ")
+    .filter((t) => t && !connectorWords.has(t))
+    .map((t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t));
+}
+
+/** Recognize a complete, explicit purchase using the published product name (tolerating plurals & connectors). */
 export function catalogOrderFromMessage(message: string, catalog: CatalogItem[]) {
-  const match = /^(?:eu )?(?:quero|queria|gostaria de|pretendo|vou) (?:comprar|encomendar|levar) ([1-9]\d{0,2}) (?:unidades? de )?(.+?)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$/.exec(words(message));
+  const text = words(message);
+  const match =
+    /^(?:eu )?(?:quero|queria|gostaria de|pretendo|vou) (?:comprar|encomendar|levar) ([1-9]\d{0,2}) (?:unidades? de )?(.+?)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$/.exec(text) ||
+    /^(?:eu )?(?:peco|quero|manda|envia|fico com|vou levar) ([1-9]\d{0,2}) (?:unidades? de )?(.+?)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$/.exec(text);
   if (!match) return null;
-  const products = catalog.filter((item) => item.id && item.name && words(item.name) === match[2]);
-  return products.length === 1 ? { productName: products[0].id!, quantity: Number(match[1]) } : null;
+
+  const candidate = match[2].trim();
+  const exact = catalog.filter((item) => item.id && item.name && words(item.name) === candidate);
+  if (exact.length === 1) {
+    return { productName: exact[0].id!, quantity: Number(match[1]) };
+  }
+
+  const candidateTokens = normalizeProductTokens(candidate);
+  if (candidateTokens.length === 0) return null;
+
+  const tokenMatches = catalog.filter((item) => {
+    if (!item.id || !item.name) return false;
+    const itemTokens = normalizeProductTokens(item.name);
+    if (itemTokens.length === 0) return false;
+    return itemTokens.every((t) => candidateTokens.includes(t)) && candidateTokens.every((t) => itemTokens.includes(t));
+  });
+
+  return tokenMatches.length === 1 ? { productName: tokenMatches[0].id!, quantity: Number(match[1]) } : null;
 }
 
 const paymentMethods: [SellerMethod, RegExp][] = [

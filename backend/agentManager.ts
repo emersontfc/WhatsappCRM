@@ -765,8 +765,28 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
           localReply = "Qual é o produto que queres encomendar? Envia o nome para eu indicar o preço e o stock.";
         } else {
           try {
-            localReply = (await acceptSellerQuote({ userId, contactId: contactData.id,
-              sourceMessageId, phone: toolPhone, quantity: shortQuantity, paymentMethod: methods[0], quotedMessageId })).text;
+            const quoteOutcome = await acceptSellerQuote({ userId, contactId: contactData.id,
+              sourceMessageId, phone: toolPhone, quantity: shortQuantity, paymentMethod: methods[0], quotedMessageId });
+            if ((quoteOutcome.status === "missing" || quoteOutcome.status === "expired") && methods.length <= 1) {
+              // Fallback: if the last bot message in context showed exactly 1 catalog product, create the order for it
+              const recentCatalog = await commerceService.listAgentProducts(userId).catch(() => []);
+              const lastBotTurn = [...context].reverse().find((t) => t.startsWith("Agent:"));
+              const mentioned = lastBotTurn
+                ? recentCatalog.filter((p) => p.name && lastBotTurn.toLowerCase().includes(p.name.toLowerCase()))
+                : [];
+              if (mentioned.length === 1 && mentioned[0].id) {
+                const orderRes = await executeToolByName(
+                  "createOrder",
+                  { productName: mentioned[0].id, quantity: shortQuantity, paymentMethod: methods[0] },
+                  toolContext
+                );
+                localReply = orderRes.message;
+              } else {
+                localReply = quoteOutcome.text;
+              }
+            } else {
+              localReply = quoteOutcome.text;
+            }
           } catch {
             localReply = "Não consegui confirmar a proposta ou a reserva agora. Consulta o estado do pedido antes de pagares.";
           }
