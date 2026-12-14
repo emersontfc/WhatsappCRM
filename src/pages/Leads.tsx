@@ -20,10 +20,12 @@ import {
   CheckCircle2,
   Target,
   BarChart2,
-  Briefcase
+  Briefcase,
+  ShoppingCart
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
+import { SalesClientsNav } from "../components/SalesClientsNav";
 import { Card, CardContent } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
@@ -347,6 +349,7 @@ export default function Leads() {
   }
   return (
     <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto w-full pb-8">
+      <SalesClientsNav group="clients" />
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -842,6 +845,17 @@ export default function Leads() {
                   Ver Contacto
                 </Button>
               </div>
+
+              {selectedLead.phone && (
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(`/orders?newOrder=1&phone=${encodeURIComponent(selectedLead.phone)}&name=${encodeURIComponent(selectedLead.name || "")}`)}
+                  className="w-full border-emerald-200 hover:bg-emerald-50 text-emerald-800 rounded-xl gap-2 font-bold h-10"
+                >
+                  <ShoppingCart size={15} />
+                  Criar Pedido para este Lead
+                </Button>
+              )}
 
               {/* Stage Selector */}
               <div className="space-y-2">

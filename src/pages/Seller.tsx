@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, CheckCircle2, Circle, FileText, Package, RefreshCw, Wallet } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
+import { SalesClientsNav } from "../components/SalesClientsNav";
 import { SellerCampaigns } from "../components/SellerCampaigns";
 import { apiFetch } from "../lib/api";
 import { sellerMethodKeys, sellerMethods, sellerReservationLabel, type PaymentDestinations, type SellerOverview, type SellerSettings } from "../../shared/seller";
@@ -48,6 +49,7 @@ export default function Seller() {
 
   const complete = overview && overview.agentActive && overview.whatsappConnected && overview.readyProducts > 0 && Boolean(overview.settings);
   return <div className="mx-auto max-w-6xl space-y-6 pb-8">
+    <SalesClientsNav group="sales" />
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p className="text-sm text-slate-600">Prepara a loja e acompanha as vendas do WhatsApp.</p>

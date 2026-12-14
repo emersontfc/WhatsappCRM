@@ -17,11 +17,13 @@ import {
   Bot,
   BotOff,
   RefreshCw,
-  BookOpen
+  BookOpen,
+  ShoppingCart
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
 import { apiFetch } from "../lib/api";
+import { SalesClientsNav } from "../components/SalesClientsNav";
 import { importContactsCsv } from "../lib/contactImport";
 import { normalizeContactPhone } from "../../shared/contactPhone";
 import { Button } from "../components/ui/Button";
@@ -503,6 +505,7 @@ export default function Contacts() {
 
   return (
     <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto w-full">
+      <SalesClientsNav group="clients" />
       {planDetails && contacts.length >= planDetails.max_contacts && (
         <UpgradePrompt
           title="Limite de Contatos Atingido"
@@ -935,6 +938,17 @@ export default function Contacts() {
                   </Button>
                 )}
               </div>
+
+              {selectedContact.phone && (
+                <Button
+                  variant="outline"
+                  onClick={() => navigate(`/orders?newOrder=1&phone=${encodeURIComponent(selectedContact.phone || "")}&name=${encodeURIComponent(getContactDisplay(selectedContact).title || "")}`)}
+                  className="w-full border-emerald-200 hover:bg-emerald-50 text-emerald-800 rounded-xl gap-2 font-bold h-10"
+                >
+                  <ShoppingCart size={15} />
+                  Criar Pedido para este Cliente
+                </Button>
+              )}
 
               {/* Bot Control Card */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">

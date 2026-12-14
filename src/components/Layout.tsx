@@ -131,11 +131,10 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       title: "Vendas e clientes",
       items: [
         { name: "Vendedor", path: "/seller", icon: ShoppingCart },
-        { name: "Equipa e tarefas", path: "/team", icon: Users2 },
         { name: "Catálogo e pedidos", path: "/orders", icon: ShoppingCart },
-        { name: "Entrega de ficheiros", path: "/digital-orders", icon: ShoppingCart },
-        { name: "Leads", path: "/leads", icon: UserPlus },
+        { name: "Equipa e tarefas", path: "/team", icon: Users2 },
         { name: "Contactos", path: "/contacts", icon: Users },
+        { name: "Leads", path: "/leads", icon: UserPlus },
       ]
     },
     {

@@ -4,6 +4,7 @@ import { ArrowRight, Bell, CalendarClock, FileText, MessageCircle, Package, Refr
 import { sellerTeamRoles, type SellerTask, type SellerTeamCompany, type SellerTeamMember } from "../../shared/sellerTeam";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
+import { SalesClientsNav } from "../components/SalesClientsNav";
 import { apiFetch } from "../lib/api";
 
 const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-emerald-700";
@@ -37,6 +38,7 @@ export default function SellerTeam({ accountId }: { accountId: string }) {
   }
 
   return <div className="mx-auto max-w-6xl space-y-5 pb-8">
+    <SalesClientsNav group="sales" />
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="grid min-w-48 gap-1 text-sm font-semibold text-slate-700">
         <label htmlFor="team-store">Loja</label>

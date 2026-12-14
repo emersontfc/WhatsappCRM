@@ -17,10 +17,13 @@ import {
   Smartphone,
   ShieldCheck,
   Tag,
-  ArrowRight
+  ArrowRight,
+  MessageSquare
 } from "lucide-react";
 import { toast } from "sonner";
+import { supabase, getUserId } from "../supabase";
 import { ApiError, apiFetch } from "../lib/api";
+import { SalesClientsNav } from "../components/SalesClientsNav";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
@@ -225,6 +228,104 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
 
   // Timeline modal for specific order
   const [selectedOrderTimeline, setSelectedOrderTimeline] = useState<{ orderNumber: string; events: any[] } | null>(null);
+
+  // Quick Manual Order modal
+  const [showOrderModal, setShowOrderModal] = useState(false);
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [contactsList, setContactsList] = useState<{ id: string; name?: string | null; phone?: string | null }[]>([]);
+  const [newOrder, setNewOrder] = useState({
+    contactId: "",
+    customerName: "",
+    customerPhone: "",
+    productId: "",
+    quantity: "1",
+    paymentMethod: "",
+    sendWhatsApp: true
+  });
+
+  useEffect(() => {
+    if (searchParams.get("newOrder") === "1" && canManageSales) {
+      const phone = searchParams.get("phone") || "";
+      const name = searchParams.get("name") || "";
+      setNewOrder((prev) => ({
+        ...prev,
+        customerPhone: phone || prev.customerPhone,
+        customerName: name || prev.customerName
+      }));
+      setShowOrderModal(true);
+    }
+  }, [searchParams, canManageSales]);
+
+  useEffect(() => {
+    if (!showOrderModal || contactsList.length > 0) return;
+    getUserId().then((uid) => {
+      if (!uid) return;
+      supabase
+        .from("contacts")
+        .select("id, name, phone")
+        .eq("user_id", uid)
+        .not("phone", "is", null)
+        .order("last_message_at", { ascending: false, nullsFirst: false })
+        .limit(100)
+        .then(({ data }) => {
+          if (data) setContactsList(data);
+        });
+    });
+  }, [showOrderModal, contactsList.length]);
+
+  const handleCreateOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newOrder.productId) {
+      toast.error("Seleciona um produto do catálogo.");
+      return;
+    }
+    if (!newOrder.customerPhone.trim()) {
+      toast.error("Indica o número de WhatsApp do cliente.");
+      return;
+    }
+    setSavingOrder(true);
+    try {
+      const res = await commerceFetch("/api/commerce/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          productId: newOrder.productId,
+          quantity: Number(newOrder.quantity || 1),
+          customerPhone: newOrder.customerPhone.trim(),
+          customerName: newOrder.customerName.trim() || "Cliente",
+          contactId: newOrder.contactId || undefined,
+          paymentMethod: newOrder.paymentMethod || undefined,
+          sendWhatsApp: newOrder.sendWhatsApp
+        })
+      });
+      if (!res?.success) {
+        throw new Error(res?.error || "Não foi possível criar o pedido.");
+      }
+      if (newOrder.sendWhatsApp) {
+        if (res.whatsappSent) {
+          toast.success(`Pedido ${res.data.order_number} criado e enviado no WhatsApp!`);
+        } else {
+          toast.info(`Pedido ${res.data.order_number} criado. Aviso WhatsApp: ${res.whatsappError || "não enviado"}.`);
+        }
+      } else {
+        toast.success(`Pedido ${res.data.order_number} criado com sucesso!`);
+      }
+      setShowOrderModal(false);
+      setNewOrder({
+        contactId: "",
+        customerName: "",
+        customerPhone: "",
+        productId: "",
+        quantity: "1",
+        paymentMethod: "",
+        sendWhatsApp: true
+      });
+      void fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao criar pedido.");
+    } finally {
+      setSavingOrder(false);
+    }
+  };
 
   const fetchData = useCallback(async () => {
     const request = ++latestDataRequest.current;
@@ -527,7 +628,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   </section>;
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      {!scoped && <SalesClientsNav group="sales" />}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -541,18 +643,18 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               : "Adiciona os produtos que o agente pode apresentar e acompanha as vendas até à entrega."}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {scoped ? <Link to={teamHref} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {scoped && <Link to={teamHref} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">
             Voltar à equipa
-          </Link> : <>
-            <Link to="/seller" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Vendedor</Link>
-            <Link to="/digital-orders" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">Entrega de ficheiros</Link>
-          </>}
+          </Link>}
           <Button variant="outline" size="sm" onClick={fetchData} className="gap-2">
             <RefreshCw size={16} className={cn(loading && "animate-spin")} /> Atualizar
           </Button>
-          {canManageSales && <Button onClick={() => setShowProductModal(true)} className="gap-2 bg-emerald-600 hover:bg-emerald-700">
+          {canManageSales && <Button variant="outline" onClick={() => setShowProductModal(true)} className="gap-2 border-slate-200">
             <Plus size={16} /> Novo Produto
+          </Button>}
+          {canManageSales && <Button onClick={() => setShowOrderModal(true)} className="gap-2 bg-emerald-600 hover:bg-emerald-700 font-bold">
+            <Plus size={16} /> Novo Pedido
           </Button>}
         </div>
       </div>
@@ -717,7 +819,18 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                         </td>
                         <td className="py-4 px-4">
                           <p className="font-bold text-slate-900">{order.customer_name || "Cliente"}</p>
-                          <p className="text-xs text-slate-400 font-mono">+{order.customer_phone}</p>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className="text-xs text-slate-400 font-mono">+{order.customer_phone}</span>
+                            {(!scoped || role === "owner") && order.customer_phone && (
+                              <Link
+                                to={`/messages?phone=${encodeURIComponent(order.customer_phone)}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                                title="Abrir conversa no WhatsApp"
+                              >
+                                <MessageSquare size={11} /> Chat
+                              </Link>
+                            )}
+                          </div>
                         </td>
                         <td className="py-4 px-4">
                           <div className="space-y-1">
@@ -1053,6 +1166,135 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           </div>
         </form>
       </dialog>}
+
+      {/* Quick Manual Order Modal */}
+      {canManageSales && showOrderModal && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <Card className="w-full max-w-lg shadow-2xl bg-white max-h-[90vh] overflow-y-auto">
+            <form onSubmit={handleCreateOrder}>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-xl font-black text-slate-900">Novo Pedido (Venda Rápida)</CardTitle>
+                    <CardDescription>Registe uma venda manual e envie as instruções de pagamento ao cliente.</CardDescription>
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" onClick={() => setShowOrderModal(false)}>
+                    <X size={18} />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {contactsList.length > 0 && (
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">Selecionar Cliente Existente (Opcional)</label>
+                    <select
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      value={newOrder.contactId}
+                      onChange={(e) => {
+                        const chosen = contactsList.find((c) => c.id === e.target.value);
+                        setNewOrder((prev) => ({
+                          ...prev,
+                          contactId: e.target.value,
+                          customerName: chosen?.name || prev.customerName,
+                          customerPhone: chosen?.phone || prev.customerPhone
+                        }));
+                      }}
+                    >
+                      <option value="">-- Escrever dados manualmente --</option>
+                      {contactsList.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {(c.name && c.name.trim()) ? `${c.name} (+${c.phone})` : `+${c.phone}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">Nome do Cliente</label>
+                    <Input
+                      placeholder="Ex: Maria Silva"
+                      value={newOrder.customerName}
+                      onChange={(e) => setNewOrder({ ...newOrder, customerName: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">WhatsApp do Cliente *</label>
+                    <Input
+                      required
+                      placeholder="Ex: 841234567 ou 25884..."
+                      value={newOrder.customerPhone}
+                      onChange={(e) => setNewOrder({ ...newOrder, customerPhone: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-bold text-slate-700">Produto / Serviço *</label>
+                    <select
+                      required
+                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      value={newOrder.productId}
+                      onChange={(e) => setNewOrder({ ...newOrder, productId: e.target.value })}
+                    >
+                      <option value="">Seleciona um produto...</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} — {p.price} {p.currency || "MT"} ({p.stock} disp.)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">Qtd *</label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={999}
+                      required
+                      value={newOrder.quantity}
+                      onChange={(e) => setNewOrder({ ...newOrder, quantity: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-slate-700">Método de Pagamento</label>
+                  <select
+                    className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    value={newOrder.paymentMethod}
+                    onChange={(e) => setNewOrder({ ...newOrder, paymentMethod: e.target.value })}
+                  >
+                    <option value="">Método padrão da loja</option>
+                    <option value="mpesa">M-Pesa</option>
+                    <option value="emola">e-Mola</option>
+                    <option value="bank_transfer">Transferência Bancária</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center gap-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3 py-2.5 text-xs font-semibold text-emerald-900 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newOrder.sendWhatsApp}
+                    onChange={(e) => setNewOrder({ ...newOrder, sendWhatsApp: e.target.checked })}
+                  />
+                  Enviar resumo do pedido e instruções de pagamento no WhatsApp do cliente
+                </label>
+              </CardContent>
+              <div className="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
+                <Button type="button" variant="ghost" disabled={savingOrder} onClick={() => setShowOrderModal(false)}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={savingOrder} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
+                  {savingOrder ? "A criar pedido..." : "Criar Pedido"}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       {/* New Product Modal */}
       {canManageSales && showProductModal && (

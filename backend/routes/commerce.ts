@@ -7,6 +7,8 @@ import { whatsappManager } from "../whatsappManager.ts";
 import { parseSellerSettings, saveSellerSettings, sellerOverview } from "../services/sellerWorkspace.ts";
 import { reviewProofRecipient } from "../services/paymentProofSms.ts";
 import { isSellerMethod } from "../../shared/seller.ts";
+import { normalizeContactPhone } from "../../shared/contactPhone.ts";
+import { formatAgentOrderPaymentReply } from "../services/agentPaymentReply.ts";
 import { makePlatformChecks } from "../services/platformChecks.ts";
 
 import { PRODUCT_FILE_LIMIT, productFilename, storeProductFile } from "../services/catalogDeliverables.ts";
@@ -182,6 +184,81 @@ router.get("/orders", async (req: CommerceRequest, res) => {
     res.json({ success: true, data: orders || [] });
   } catch {
     return res.status(503).json({ error: "Não foi possível consultar os pedidos." });
+  }
+});
+
+router.post("/orders", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId: userId } = req.commerce!;
+  const { productId, quantity, customerPhone, customerName, contactId, paymentMethod, sendWhatsApp } = req.body || {};
+
+  const parsedQty = Number(quantity ?? 1);
+  if (!productId || typeof productId !== "string" || !orderUuid.test(productId)) {
+    return res.status(400).json({ success: false, error: "Seleciona um produto válido." });
+  }
+  if (!Number.isInteger(parsedQty) || parsedQty < 1 || parsedQty > 999) {
+    return res.status(400).json({ success: false, error: "Indica uma quantidade entre 1 e 999." });
+  }
+
+  const cleanPhone = normalizeContactPhone(String(customerPhone || ""));
+  if (!cleanPhone || cleanPhone.length < 8) {
+    return res.status(400).json({ success: false, error: "Indica um número de WhatsApp válido para o cliente." });
+  }
+
+  const cleanName = String(customerName || "").trim() || "Cliente";
+  const chosenMethod = isSellerMethod(paymentMethod) || paymentMethod === "reference" ? paymentMethod : undefined;
+
+  try {
+    const { order } = await commerceService.createOrder({
+      userId,
+      productId,
+      quantity: parsedQty,
+      customerPhone: cleanPhone,
+      customerName: cleanName,
+      contactId: typeof contactId === "string" && orderUuid.test(contactId) ? contactId : undefined,
+      paymentMethod: chosenMethod
+    });
+
+    const instructions = formatAgentOrderPaymentReply(order, isSellerMethod(chosenMethod) ? chosenMethod : undefined);
+    let whatsappSent = false;
+    let whatsappError: string | null = null;
+
+    if (sendWhatsApp) {
+      try {
+        const session = whatsappManager.getSession(userId);
+        if (session?.status === "connected") {
+          const jid = `${cleanPhone}@s.whatsapp.net`;
+          await whatsappManager.sendMessage(userId, jid, instructions);
+          whatsappSent = true;
+        } else {
+          whatsappError = "WhatsApp não está ligado neste momento.";
+        }
+      } catch (err: any) {
+        whatsappError = err?.message || "Não foi possível enviar o pedido pelo WhatsApp.";
+      }
+    }
+
+    return res.status(201).json({
+      success: true,
+      data: order,
+      instructions,
+      whatsappSent,
+      whatsappError
+    });
+  } catch (error: any) {
+    const detail = error?.message || "";
+    if (detail === "Payment destination unavailable") {
+      return res.status(400).json({
+        success: false,
+        error: "Configura primeiro os dados de recebimento (M-Pesa, e-Mola ou Banco) no painel Vendedor."
+      });
+    }
+    if (detail === "Produto digital sem ficheiro ou conteúdo para entrega") {
+      return res.status(400).json({ success: false, error: "Este produto digital ainda não tem ficheiro ou conteúdo configurado." });
+    }
+    if (detail === "Produto indisponível ou sem stock suficiente" || detail === "Insufficient available stock") {
+      return res.status(409).json({ success: false, error: "Produto indisponível ou sem stock suficiente para a quantidade pedida." });
+    }
+    return res.status(500).json({ success: false, error: detail || "Não foi possível criar o pedido." });
   }
 });
 
