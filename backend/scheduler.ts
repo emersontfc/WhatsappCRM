@@ -3,6 +3,7 @@ import { dispatchScheduled } from "./services/scheduledDispatch.ts";
 import { processGroupAccessSchedules } from "./services/groupAccessSchedule.ts";
 import { processHumanHandoffs } from "./services/humanHandoff.ts";
 import { processSellerNotices } from "./services/sellerNotices.ts";
+import { processExpiringReservationReminders } from "./services/reservationReminder.ts";
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { whatsappManager } from "./whatsappManager.ts";
 
@@ -80,6 +81,11 @@ export function startScheduler() {
   void processNotices();
 
   const expireReservations = async () => {
+    try {
+      await processExpiringReservationReminders(whatsappManager);
+    } catch (error) {
+      if (!isSchemaError(error)) console.warn("[Scheduler] Reservation reminder check unavailable:", (error as { code?: string })?.code);
+    }
     try {
       const { error } = await supabaseAdmin.rpc("agentx_expire_seller_reservations", { p_limit: 50 })
         .abortSignal(AbortSignal.timeout(8_000));

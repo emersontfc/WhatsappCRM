@@ -39,9 +39,23 @@ export const operatorCommands = [
 ];
 
 export function parseOperatorCommand(text: string) {
-  const match = /^\/agentx(?:\s+([^\s]+)(?:\s+([\s\S]+))?)?\s*$/i.exec(text.trim());
-  if (!match) return null;
-  return { command: match[1]?.toLowerCase() || "ajuda", argument: match[2]?.trim() || "" };
+  const trimmed = text.trim();
+  const match = /^\/agentx(?:\s+([^\s]+)(?:\s+([\s\S]+))?)?\s*$/i.exec(trimmed);
+  if (match) {
+    return { command: match[1]?.toLowerCase() || "ajuda", argument: match[2]?.trim() || "" };
+  }
+
+  const folded = trimmed.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[?!.]+$/g, "").trim();
+  if (/^(?:o ?que )?falta aprovar$/.test(folded) || /^comprovativos pendentes$/.test(folded)) {
+    return { command: "comprovativos", argument: "" };
+  }
+  if (/^(?:stock|estoque) baixo$/.test(folded)) {
+    return { command: "stock-baixo", argument: "" };
+  }
+  if (/^vendas de hoje$/.test(folded)) {
+    return { command: "vendas-hoje", argument: "" };
+  }
+  return null;
 }
 
 async function authorizedOperator(transport: OperatorTransport, userId: string, jid: string, fromMe: boolean, evidence: SenderEvidence) {
@@ -183,6 +197,38 @@ async function operatorReply(transport: OperatorTransport, userId: string, jid: 
       return order?.user_id === userId ? [`• Pedido ${orderLine(order)}`] : [];
     });
     return lines.length ? ["Comprovativos pendentes de revisão", ...lines, reviewInPanel].join("\n") : "Sem comprovativos pendentes.";
+  }
+
+  if (command === "stock-baixo") {
+    const { data, error } = await supabaseAdmin
+      .from("products")
+      .select("name, stock")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .lte("stock", 5)
+      .order("stock", { ascending: true })
+      .limit(10)
+      .abortSignal(AbortSignal.timeout(5_000));
+    if (error) throw error;
+    const lines = (data ?? []).map((p) => `• ${p.name}: ${p.stock} un.`);
+    return lines.length ? ["Produtos com stock baixo (≤ 5)", ...lines].join("\n") : "Todos os produtos estão com stock confortável (> 5).";
+  }
+
+  if (command === "vendas-hoje") {
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    const { data, error } = await supabaseAdmin
+      .from("orders")
+      .select("order_number, total_amount, currency, status")
+      .eq("user_id", userId)
+      .in("status", ["paid", "fulfilled"])
+      .gte("created_at", startOfToday.toISOString())
+      .abortSignal(AbortSignal.timeout(5_000));
+    if (error) throw error;
+    const paidOrders = data ?? [];
+    const total = paidOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+    if (paidOrders.length === 0) return "Ainda não há vendas pagas registadas hoje.";
+    return `Vendas pagas hoje: ${paidOrders.length} pedido(s) · Total: ${money.format(total)} MT.`;
   }
 
   if (command === "pausar" || command === "retomar") {
