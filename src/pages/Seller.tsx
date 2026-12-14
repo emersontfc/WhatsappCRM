@@ -23,6 +23,8 @@ export default function Seller() {
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [autoSalesEnabled, setAutoSalesEnabled] = useState(true);
+  const [togglingAutoSales, setTogglingAutoSales] = useState(false);
   const settingsSection = useRef<HTMLElement>(null);
   const showPaymentSection = hash === "#seller-payment" && overview !== null;
 
@@ -30,8 +32,14 @@ export default function Seller() {
     const request = new AbortController();
     setLoading(true);
     setError("");
-    apiFetch("/api/commerce/seller", { signal: request.signal }).then(({ data }) => {
+    Promise.all([
+      apiFetch("/api/commerce/seller", { signal: request.signal }),
+      apiFetch("/api/commerce/seller/auto-sales", { signal: request.signal }).catch(() => ({ auto_sales_enabled: true }))
+    ]).then(([{ data }, autoSales]) => {
       setOverview(data);
+      if (typeof autoSales?.auto_sales_enabled === "boolean") {
+        setAutoSalesEnabled(autoSales.auto_sales_enabled);
+      }
     }).catch((failure) => {
       if (!request.signal.aborted) {
         setOverview(null);
@@ -71,8 +79,28 @@ export default function Seller() {
           <ul className="divide-y divide-slate-100">
             <SetupStep ready={overview.whatsappConnected} title="Ligar o WhatsApp"
               detail={overview.whatsappConnected ? "Ligado" : "Liga o número da loja no painel."} href="/dashboard#ligar-whatsapp" />
-            <SetupStep ready={overview.agentActive} title="Ativar o agente"
-              detail={overview.agentActive ? "Ativo para vendas" : "Seleciona Vendas ou Multifuncional e ativa o agente."}
+            <SetupStep ready={autoSalesEnabled} title="Vendas automáticas no WhatsApp"
+              detail={autoSalesEnabled
+                ? "Ativo (funciona mesmo com a IA desligada: catálogo, pedidos, meios de pagamento e comprovativos)."
+                : "Desligado. O motor de vendas automáticas não responderá no WhatsApp."}
+              onClick={async () => {
+                if (togglingAutoSales) return;
+                const next = !autoSalesEnabled;
+                setTogglingAutoSales(true);
+                try {
+                  await apiFetch("/api/commerce/seller/auto-sales", {
+                    method: "PUT",
+                    body: JSON.stringify({ auto_sales_enabled: next })
+                  });
+                  setAutoSalesEnabled(next);
+                } catch (err: any) {
+                  setError(err?.message || "Não foi possível alterar Vendas automáticas.");
+                } finally {
+                  setTogglingAutoSales(false);
+                }
+              }} />
+            <SetupStep ready={overview.agentActive} title="Ativar o agente IA (opcional)"
+              detail={overview.agentActive ? "Ativo para conversa livre com IA" : "Opcional: as vendas automáticas funcionam mesmo com a IA pausada."}
               href="/agent?focus=specialization" />
             <SetupStep ready={overview.readyProducts > 0} title="Preparar o catálogo"
               detail={overview.readyProducts > 0 ? `${overview.readyProducts} de ${overview.products} produtos prontos para venda.`

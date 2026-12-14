@@ -16,6 +16,7 @@ import pino from "pino";
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { handleIncomingMessage } from "./automationManager.ts";
 import { handleAgentMessage } from "./agentManager.ts";
+import { handleSalesMessage } from "./services/salesEngine.ts";
 import { useSupabaseAuthState, clearSupabaseAuthCache } from "./lib/supabaseAuthState.ts";
 import fs from "fs";
 import path from "path";
@@ -474,7 +475,12 @@ export class WhatsAppManager implements IWhatsAppTransport {
             const content = extractMessageContent(msg.message);
             const replyTo = content?.extendedTextMessage?.contextInfo?.stanzaId ??
               content?.imageMessage?.contextInfo?.stanzaId ?? content?.videoMessage?.contextInfo?.stanzaId;
-            await handleAgentMessage(this, userId, jid, text, isSelfMessage, msgKeyId, saved.contact_id, replyTo ?? undefined);
+            const handledBySales = !isMe
+              ? await handleSalesMessage(this, userId, jid, text, msgKeyId, saved?.contact_id, replyTo ?? undefined)
+              : false;
+            if (!handledBySales) {
+              await handleAgentMessage(this, userId, jid, text, isSelfMessage, msgKeyId, saved.contact_id, replyTo ?? undefined);
+            }
           }
         }
       } catch (err) {

@@ -254,8 +254,8 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
     const normalized = words(input);
     const exact = products.filter((item) => (" " + normalized + " ").includes(" " + words(item.name) + " "));
     if (exact.length) return exact;
-    const terms = new Set(normalized.split(" ").filter((term) => term.length >= 3 && !stopWords.has(term)));
-    return products.filter((item) => words(item.name).split(" ")
+    const terms = new Set(normalizeProductTokens(input).filter((term) => term.length >= 3 && !stopWords.has(term)));
+    return products.filter((item) => normalizeProductTokens(item.name)
       .some((term) => term.length >= 3 && !stopWords.has(term) && terms.has(term)));
   };
   const viewingCatalog = catalogQuestion.test(text);

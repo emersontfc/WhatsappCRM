@@ -67,6 +67,46 @@ router.put("/seller/settings", ownerOnly, async (req: CommerceRequest, res) => {
   }
 });
 
+router.get("/seller/auto-sales", ownerOnly, async (req: CommerceRequest, res) => {
+  const { accountId: userId } = req.commerce!;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("agentx_seller_settings")
+      .select("auto_sales_enabled")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) return res.json({ success: true, auto_sales_enabled: true });
+    return res.json({ success: true, auto_sales_enabled: data?.auto_sales_enabled !== false });
+  } catch {
+    return res.json({ success: true, auto_sales_enabled: true });
+  }
+});
+
+router.put("/seller/auto-sales", ownerOnly, async (req: CommerceRequest, res) => {
+  const { accountId: userId } = req.commerce!;
+  const enabled = req.body?.auto_sales_enabled === true || req.body?.auto_sales_enabled === "true";
+  try {
+    const { data: existing } = await supabaseAdmin
+      .from("agentx_seller_settings")
+      .select("user_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (!existing) {
+      return res.status(400).json({ success: false, error: "Configura primeiro os dados de recebimento (M-Pesa, e-Mola ou Banco) antes de alterar este estado." });
+    }
+
+    const { error } = await supabaseAdmin
+      .from("agentx_seller_settings")
+      .update({ auto_sales_enabled: enabled })
+      .eq("user_id", userId);
+    if (error) throw error;
+    return res.json({ success: true, auto_sales_enabled: enabled });
+  } catch {
+    return res.status(503).json({ success: false, error: "Não foi possível atualizar a opção de Vendas automáticas." });
+  }
+});
+
 // 1. Products CRUD
 router.get("/products", salesTeam, async (req: CommerceRequest, res) => {
   const { accountId: userId, role } = req.commerce!;

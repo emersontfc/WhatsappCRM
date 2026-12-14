@@ -16,6 +16,7 @@ import { processHumanHandoffs, requestHumanHandoff } from "./services/humanHando
 import { recordCatalogInterest } from "./tools/commerce/getProductsCatalog.ts";
 import { acceptSellerQuote, saveSellerQuote } from "./services/sellerQuotes.ts";
 import { buildAgentBusinessAndCustomerContext } from "./services/agentContextBuilder.ts";
+import { SALES_COMMANDS_HELP } from "./services/salesEngine.ts";
 
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || "your-fallback-encryption-key-32-chars-long";
 const IV_LENGTH = 16;
@@ -871,7 +872,7 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
     const providerReply = localReply ? null : await requestAgentReply(agent, text, context, role, catalogContext);
     await whatsappManager.sendPresenceUpdate(userId, jid, "paused");
     const responseText = localReply ?? providerReply ?? (role === "lead"
-      ? explicitPurchase ? confirmPurchase : catalogueFallback ?? agentFallbackReply(text, null) ?? continueConversation
+      ? explicitPurchase ? confirmPurchase : catalogueFallback ?? agentFallbackReply(text, null) ?? (isCatalogAgent ? SALES_COMMANDS_HELP : continueConversation)
       : "O provedor de IA está indisponível. Usa a opção Testar agente em Agente IA para verificar a ligação.");
 
     if (responseText) {
