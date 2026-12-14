@@ -51,6 +51,30 @@ async function loadProofMedia(msg: WAMessage, length: number) {
   }
 }
 
+export function extractIncomingMessageText(rawMessage: any): string {
+  const content = extractMessageContent(rawMessage);
+  if (!content) return "";
+  if (content.conversation) return content.conversation;
+  if (content.extendedTextMessage?.text) return content.extendedTextMessage.text;
+  if (content.imageMessage?.caption) return content.imageMessage.caption;
+  if (content.videoMessage?.caption) return content.videoMessage.caption;
+  if (content.documentMessage?.caption) return content.documentMessage.caption;
+  if (content.buttonsResponseMessage?.selectedButtonId) return content.buttonsResponseMessage.selectedButtonId;
+  if (content.templateButtonReplyMessage?.selectedId) return content.templateButtonReplyMessage.selectedId;
+  if (content.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
+    try {
+      const params = JSON.parse(content.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
+      return params.id || params.selectedId || "";
+    } catch {
+      return "";
+    }
+  }
+  if (content.listResponseMessage?.singleSelectReply?.selectedRowId) {
+    return content.listResponseMessage.singleSelectReply.selectedRowId;
+  }
+  return "";
+}
+
 export class WhatsAppManager implements IWhatsAppTransport {
   private sessions: Map<string, { socket: any; status: string; qr?: string; pairingCode?: string; createdAt?: number }> = new Map();
   private reconnectAttempts: Map<string, number> = new Map();
@@ -341,19 +365,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
     for (const msg of messages) {
       try {
         const msgKeyId = msg.key?.id;
-        let text = "";
-        if (msg.message?.conversation) text = msg.message.conversation;
-        else if (msg.message?.extendedTextMessage?.text) text = msg.message.extendedTextMessage.text;
-        else if (msg.message?.imageMessage?.caption) text = msg.message.imageMessage.caption;
-        else if (msg.message?.videoMessage?.caption) text = msg.message.videoMessage.caption;
-        else if (msg.message?.buttonsResponseMessage?.selectedButtonId) text = msg.message.buttonsResponseMessage.selectedButtonId;
-        else if (msg.message?.templateButtonReplyMessage?.selectedId) text = msg.message.templateButtonReplyMessage.selectedId;
-        else if (msg.message?.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
-          try {
-            const params = JSON.parse(msg.message.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
-            text = params.id || params.selectedId || "";
-          } catch (e) {}
-        } else if (msg.message?.listResponseMessage?.singleSelectReply?.selectedRowId) text = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
+        let text = extractIncomingMessageText(msg.message);
 
         const jid = msg.key.remoteJid;
         if (!jid) continue;
@@ -447,8 +459,12 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
         if (isBroadcast || (isMe && !isSelfMessage)) continue;
         const alert = !isMe && saved.contact_id && age < 5 * 60_000;
+        const unwrappedContent = extractMessageContent(msg.message);
+        const hasMediaWithoutText = !isMe && !text && Boolean(
+          unwrappedContent?.audioMessage || unwrappedContent?.imageMessage || unwrappedContent?.videoMessage || unwrappedContent?.documentMessage
+        );
         const runAssistant = Boolean(text) && (!isMe || !text.startsWith("AgentX:"));
-        if (!alert && !runAssistant) continue;
+        if (!alert && !runAssistant && !hasMediaWithoutText) continue;
 
         // The independent, idempotent CRM write may be recovered by a replay even
         // when delivery of an automated response is already reserved.
@@ -481,6 +497,20 @@ export class WhatsAppManager implements IWhatsAppTransport {
             if (!handledBySales) {
               await handleAgentMessage(this, userId, jid, text, isSelfMessage, msgKeyId, saved.contact_id, replyTo ?? undefined);
             }
+          }
+        } else if (hasMediaWithoutText && saved.contact_id) {
+          const { data: contactState } = await supabaseAdmin
+            .from("contacts")
+            .select("ai_paused")
+            .eq("user_id", userId)
+            .eq("id", saved.contact_id)
+            .maybeSingle();
+          if (!contactState?.ai_paused) {
+            await this.sendMessage(
+              userId,
+              jid,
+              'Recebi a tua mídia, mas neste momento só consigo processar pedidos por texto. Escreve o que procuras ou envia «catálogo».'
+            );
           }
         }
       } catch (err) {

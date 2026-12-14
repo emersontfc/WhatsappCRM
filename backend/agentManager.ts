@@ -683,6 +683,17 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
       currentUsed = sub.messages_used || 0;
       if (currentUsed >= limit) {
         console.log(`[AI Engine] User ${userId} reached message limit (${currentUsed}/${limit}).`);
+        if (myPhone && !isOwner) {
+          await whatsappManager.sendMessage(
+            userId,
+            `${myPhone}@s.whatsapp.net`,
+            `AgentX: atingiste o limite diário de mensagens de IA (${currentUsed}/${limit}). As vendas automáticas continuam ativas, mas a IA livre foi pausada.`
+          ).catch(() => {});
+        }
+        const isSalesAgent = !agent.specialization || ["vendas", "multifuncional"].includes(agent.specialization);
+        if (role === "lead" && isSalesAgent) {
+          await whatsappManager.sendMessage(userId, jid, SALES_COMMANDS_HELP).catch(() => {});
+        }
         return;
       }
     }

@@ -1,9 +1,91 @@
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 
-// In-memory state for smart menus
-// Key: userId:jid, Value: { menuId: string, options: any[], timestamp: number }
-const menuStateCache = new Map<string, { menuId: string, options: any[], timestamp: number }>();
+// In-memory state fallback for smart menus
+const menuStateCache = new Map<string, { menuId: string; options: any[]; timestamp: number }>();
+
+const foldText = (value: string) =>
+  value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").trim();
+
+export function matchesKeyword(text: string, keyword: string): boolean {
+  const cleanKeyword = foldText(keyword);
+  if (!cleanKeyword) return false;
+  const cleanText = foldText(text);
+  const escaped = cleanKeyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{N}])`, "u");
+  return pattern.test(cleanText);
+}
+
+async function loadMenuState(userId: string, jid: string) {
+  const stateKey = `${userId}:${jid}`;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("smart_menu_states")
+      .select("menu_id, options, updated_at")
+      .eq("user_id", userId)
+      .eq("jid", jid)
+      .maybeSingle();
+    if (!error && data) {
+      const ts = new Date(data.updated_at).getTime();
+      if (Date.now() - ts < 3600000 && Array.isArray(data.options)) {
+        return { menuId: data.menu_id, options: data.options, timestamp: ts };
+      }
+    }
+  } catch {
+    // Fallback to in-memory cache
+  }
+  const cached = menuStateCache.get(stateKey);
+  return cached && Date.now() - cached.timestamp < 3600000 ? cached : null;
+}
+
+async function saveMenuState(userId: string, jid: string, menuId: string, options: any[]) {
+  const stateKey = `${userId}:${jid}`;
+  menuStateCache.set(stateKey, { menuId, options, timestamp: Date.now() });
+  try {
+    await supabaseAdmin.from("smart_menu_states").upsert(
+      { user_id: userId, jid, menu_id: menuId, options, updated_at: new Date().toISOString() },
+      { onConflict: "user_id,jid" }
+    );
+  } catch {
+    // Non-fatal fallback
+  }
+}
+
+async function clearMenuState(userId: string, jid: string) {
+  menuStateCache.delete(`${userId}:${jid}`);
+  try {
+    await supabaseAdmin.from("smart_menu_states").delete().eq("user_id", userId).eq("jid", jid);
+  } catch {
+    // Non-fatal
+  }
+}
+
+async function isContactAiPaused(userId: string, jid: string, savedContactId?: string | null): Promise<boolean> {
+  try {
+    if (savedContactId) {
+      const { data } = await supabaseAdmin
+        .from("contacts")
+        .select("ai_paused")
+        .eq("user_id", userId)
+        .eq("id", savedContactId)
+        .maybeSingle();
+      return Boolean(data?.ai_paused);
+    }
+    const cleanPhone = normalizeContactPhone(jid);
+    if (cleanPhone) {
+      const { data } = await supabaseAdmin
+        .from("contacts")
+        .select("ai_paused")
+        .eq("user_id", userId)
+        .eq("phone", cleanPhone)
+        .maybeSingle();
+      return Boolean(data?.ai_paused);
+    }
+  } catch {
+    // Non-fatal
+  }
+  return false;
+}
 
 async function captureInboundLead(userId: string, contactId: string, jid: string, text: string) {
   const incomingPhone = /@(?:s\.whatsapp\.net|c\.us)$/i.test(jid) ? normalizeContactPhone(jid) : null;
@@ -43,16 +125,20 @@ export async function handleIncomingMessage(
 
     if (savedContactId) await captureInboundLead(userId, savedContactId, jid, text);
 
+    // Respect human takeover: never run automations, menus, or quick replies when ai_paused is true
+    if (await isContactAiPaused(userId, jid, savedContactId)) {
+      return true;
+    }
+
     const normalizedText = text.trim().toLowerCase();
     let triggered = false;
     
     console.log(`[Automation] Checking automations for user ${userId}`);
 
     // 0. Check if user is responding to a menu
-    const stateKey = `${userId}:${jid}`;
-    const activeMenuState = menuStateCache.get(stateKey);
+    const activeMenuState = await loadMenuState(userId, jid);
     
-    if (activeMenuState && (Date.now() - activeMenuState.timestamp < 3600000)) { // 1 hour expiration
+    if (activeMenuState) { // 1 hour expiration checked in loadMenuState
       console.log(`[Automation] User is in an active menu state. Checking options...`);
       const selectedOption = activeMenuState.options.find((opt: any) => opt.key.toLowerCase() === normalizedText);
       
@@ -71,7 +157,7 @@ export async function handleIncomingMessage(
         await whatsappManager.log(userId, "success", `Opção de menu "${selectedOption.label}" disparada para ${jid}`);
         
         // Clear state to avoid getting stuck
-        menuStateCache.delete(stateKey);
+        await clearMenuState(userId, jid);
         return true; // Stop processing other automations
       }
     }
@@ -96,13 +182,10 @@ export async function handleIncomingMessage(
         if (automation.trigger === "keyword") {
           const keywordStr = automation.keyword || "";
           const keywords = keywordStr
-            .toLowerCase()
-            .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
             .split(",")
             .map((k: string) => k.trim())
             .filter(Boolean);
-          const cleanText = normalizedText.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-          if (keywords.some((k: string) => cleanText.includes(k))) {
+          if (keywords.some((k: string) => matchesKeyword(text, k))) {
             shouldTrigger = true;
             console.log(`[Automation] Matched keyword in automation: ${automation.name}`);
           }
@@ -133,12 +216,8 @@ export async function handleIncomingMessage(
               
               // Save menu state so we can handle the user's reply
               if (menu.options && Array.isArray(menu.options)) {
-                menuStateCache.set(stateKey, {
-                  menuId: menu.id,
-                  options: menu.options,
-                  timestamp: Date.now()
-                });
-                console.log(`[Automation] Saved menu state for ${stateKey}`);
+                await saveMenuState(userId, jid, menu.id, menu.options);
+                console.log(`[Automation] Saved menu state for ${userId}:${jid}`);
               }
             } else {
               console.error("Error fetching menu for automation:", menuError);
@@ -174,8 +253,8 @@ export async function handleIncomingMessage(
           
           if (qr.match_type === 'exact') {
             match = normalizedText === trigger;
-          } else { // Default to 'contains'
-            match = normalizedText.includes(trigger);
+          } else { // Default to whole-word matching
+            match = matchesKeyword(text, qr.trigger);
           }
           
           if (match) {
