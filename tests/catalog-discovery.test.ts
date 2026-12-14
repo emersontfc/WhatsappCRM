@@ -45,7 +45,7 @@ describe("seller catalogue discovery", () => {
     const strict = discoverCatalog("Quero algo por menos de 95 meticais", products)?.text;
     expect(strict).toContain("Receitas Rápidas");
     expect(strict).not.toContain("Manual Prático");
-    expect(strict).toContain("Envia «Receitas Rápidas»");
+    expect(strict).toContain("Para encomendar, responde «quero 1» (ou a quantidade).");
     const foreign = discoverCatalog("Tens opções até 5 dólares?", products)?.text;
     expect(foreign).toContain("Calendário Fotográfico");
     expect(foreign).not.toContain("Receitas Rápidas");

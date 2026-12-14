@@ -102,7 +102,7 @@ describe("WhatsApp without a model", () => {
       expect(reply?.text).toContain("Produtos disponíveis");
       expect(reply?.text).toContain("Livro do piloto");
       expect(reply?.text).not.toContain("Camisa verde");
-      expect(reply?.offer).toBeUndefined();
+      expect(reply?.offer).toEqual({ productId: "book", unitPrice: 250, currency: "MT" });
     }
   );
 
@@ -111,7 +111,7 @@ describe("WhatsApp without a model", () => {
     const other = { id: "slides-v2", name: "Slides Avançados", price: "30", currency: "MT", stock: 2 };
     const quote = readCatalogReply("slides", [...products, slides]);
     expect(quote?.text).toContain("Slides · 10 MT · 999 em stock");
-    expect(quote?.text).toContain("«peço 1»");
+    expect(quote?.text).toContain("«quero 1»");
     expect(quote?.offer).toEqual({ productId: "slides", unitPrice: 10, currency: "MT" });
     expect(readCatalogReply("Preço dos slides", products.concat(slides, other))?.offer)
       .toEqual({ productId: "slides", unitPrice: 10, currency: "MT" });

@@ -10,6 +10,7 @@ export type CatalogDiscoveryItem = {
 };
 
 type Product = {
+  id: string;
   name: string;
   description: string;
   category: string;
@@ -32,8 +33,8 @@ const transaction = /\b(?:ja paguei|paguei|transferi|comprovativos?|reembolsos?|
 const browsingFiller = /\b(?:a venda|para vender$|quanto (?:custa(?:m)?|fica(?:m)?|sa[ie]m?|e|sao))\b/g;
 const comparisonAsk = "Qual deles queres ver com mais detalhe?";
 const productAsk = (products: readonly Product[]) => products.length === 1
-  ? `Envia «${products[0].name}» para ver os detalhes.`
-  : "Diz-me qual te interessa para vermos os detalhes.";
+  ? "Para encomendar, responde «quero 1» (ou a quantidade)."
+  : "Diz-me qual te interessa ou responde «quero 1 do número 1».";
 const genericTerms = new Set((
   "a as o os e em de da das do dos um uns uma umas aonde ao aos por para sobre entre eu me " +
   "que oque qual quais isso isto esse essa estes essas este esta estao sao voces voce loja tem tens ha com no na nas nos " +
@@ -64,14 +65,16 @@ function availableProducts(catalog: readonly CatalogDiscoveryItem[]): Product[] 
         !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock <= 0) return [];
     if (item.id && seen.has(item.id)) return [];
     if (item.id) seen.add(item.id);
-    return [{ name, price, stock, currency: clean(item.currency) || "MT",
+    return [{ id: clean(item.id), name, price, stock, currency: clean(item.currency) || "MT",
       category: clean(item.category), description: clean(item.description) }];
   });
 }
 
 function renderSuggestions(products: readonly Product[], heading: string, ask: string) {
-  const rows = products.slice(0, 5).map((product) => {
-    const summary = `• ${product.name} · ${product.price.toLocaleString("pt-MZ")} ${product.currency} · ${product.stock} em stock`;
+  const numbered = products.length > 1;
+  const rows = products.slice(0, 5).map((product, idx) => {
+    const prefix = numbered ? `${idx + 1}.` : "•";
+    const summary = `${prefix} ${product.name} · ${product.price.toLocaleString("pt-MZ")} ${product.currency} · ${product.stock} em stock`;
     const detail = product.description.slice(0, 180);
     return detail ? `${summary}\n  ${detail}${product.description.length > detail.length ? "…" : ""}` : summary;
   });
@@ -118,7 +121,12 @@ function catalogMatch(product: Product, query: string, keywords: string[], useCa
   ), 0);
 }
 
-export function discoverCatalog(message: string, catalog: readonly CatalogDiscoveryItem[]): { text: string; askProvider?: true } | null {
+export function discoverCatalog(message: string, catalog: readonly CatalogDiscoveryItem[]): {
+  text: string;
+  askProvider?: true;
+  offer?: { productId: string; unitPrice: number; currency: string };
+  listedProductIds?: string[];
+} | null {
   const text = words(message).replace(greeting, "");
   if (!text || transaction.test(text)) return null;
   const browsing = browse.test(text);
@@ -179,5 +187,10 @@ export function discoverCatalog(message: string, catalog: readonly CatalogDiscov
     : comparing ? comparisonAsk
       : recommending && !budget && !keywords.length && selected.length > 1 ? "Para que finalidade procuras o produto?"
         : selected.length > 5 ? "Estes são alguns dos produtos. Diz-me o nome ou a categoria para pesquisar mais." : productAsk(selected);
-  return { text: renderSuggestions(selected, heading, ask) };
+  const single = !comparing && selected.length === 1 ? selected[0] : null;
+  const offer = single?.id && single.stock > 0 && single.price > 0 && /^[A-Z]{2,3}$/.test(single.currency)
+    ? { productId: single.id, unitPrice: single.price, currency: single.currency }
+    : undefined;
+  const listedProductIds = selected.slice(0, 5).map((p) => p.id).filter(Boolean);
+  return { text: renderSuggestions(selected, heading, ask), ...(offer ? { offer } : {}), ...(listedProductIds.length ? { listedProductIds } : {}) };
 }

@@ -24,7 +24,9 @@ type AcceptQuote = {
 };
 
 type QuoteFailure = "missing" | "unavailable" | "price_changed" | "payment_unavailable" | "expired" | "intervening" | "invalid";
-type QuoteResolution = { status: "accepted" | "replayed"; text: string; orderId: string } | { status: QuoteFailure; text: string };
+type QuoteResolution =
+  | { status: "accepted" | "replayed"; text: string; orderId: string }
+  | { status: QuoteFailure; text: string; productId?: string };
 type QuoteOrder = Parameters<typeof formatAgentOrderPaymentReply>[0] & { id: string };
 
 const replies: Record<QuoteFailure, string> = {
@@ -79,5 +81,10 @@ export async function acceptSellerQuote(input: AcceptQuote): Promise<QuoteResolu
     return { status, orderId: order.id,
       text: `${data.quantity} × ${data.productName}\n${formatAgentOrderPaymentReply(order, input.paymentMethod)}` };
   }
-  return failed(typeof status === "string" && Object.hasOwn(replies, status) ? status as QuoteFailure : "invalid");
+  const resolvedStatus = typeof status === "string" && Object.hasOwn(replies, status) ? status as QuoteFailure : "invalid";
+  return {
+    status: resolvedStatus,
+    text: replies[resolvedStatus],
+    ...(typeof data?.productId === "string" ? { productId: data.productId } : {}),
+  };
 }

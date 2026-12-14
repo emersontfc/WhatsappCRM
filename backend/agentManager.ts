@@ -8,7 +8,7 @@ import { submitPaymentProofTool } from "./tools/commerce/submitPaymentProof.ts";
 import { parseMozambicanReceiptSMS } from "./services/paymentProofSms.ts";
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { agentFallbackReply, asksAboutAcceptedMethods, catalogOrderFromMessage, containsPaymentInstructions,
-  isExplicitPurchase, isPaymentQuestion, readCatalogReply, requestedCatalogQuantity, requestedPaymentMethods,
+  isExplicitPurchase, isPaymentQuestion, parseListedSelection, readCatalogReply, requestedCatalogQuantity, requestedPaymentMethods,
   requestsHumanHandoff, resolveCatalogOrderIntent, suggestsHumanHandoff, type CatalogOffer } from "./services/agentFallback.ts";
 import { readAgentPaymentMethods, readAgentPaymentReply } from "./services/agentPaymentReply.ts";
 import { presentCatalogSuggestions } from "./services/catalogDiscovery.ts";
@@ -345,6 +345,7 @@ Ajude o cliente a escolher. Entenda pedidos informais como "queria algo para ofe
 
 // In-memory context cache
 const contextCache: Map<string, string[]> = new Map();
+const catalogListCache: Map<string, string[]> = new Map();
 
 export function robustParseAgentJSON(raw: string): { reply: string; tool: string | null; args: any; action?: string; intent?: string; data?: any } | null {
   if (!raw) return null;
@@ -760,6 +761,11 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
             localReply = "Não tens nenhum pedido em aberto que possa ser cancelado por aqui. Se precisares de ajuda, escreve \"falar com a equipa\".";
           }
         }
+      } else if (isCatalogAgent && parseListedSelection(text, catalogListCache.get(contextKey) || [])) {
+        const selection = parseListedSelection(text, catalogListCache.get(contextKey) || [])!;
+        localReply = methods.length > 1
+          ? "Escolhe um único método de pagamento para eu registar o pedido."
+          : (await executeToolByName("createOrder", { productName: selection.productId, quantity: selection.quantity, paymentMethod: methods[0] }, toolContext)).message;
       } else if (isCatalogAgent && shortQuantity !== null) {
         if (!contactData?.id || !sourceMessageId || !toolPhone) {
           localReply = "Qual é o produto que queres encomendar? Envia o nome para eu indicar o preço e o stock.";
@@ -767,7 +773,19 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
           try {
             const quoteOutcome = await acceptSellerQuote({ userId, contactId: contactData.id,
               sourceMessageId, phone: toolPhone, quantity: shortQuantity, paymentMethod: methods[0], quotedMessageId });
-            if ((quoteOutcome.status === "missing" || quoteOutcome.status === "expired") && methods.length <= 1) {
+            if (quoteOutcome.status === "expired") {
+              const recentCatalog = await commerceService.listAgentProducts(userId).catch(() => []);
+              const target = quoteOutcome.productId
+                ? recentCatalog.find((p) => p.id === quoteOutcome.productId)
+                : null;
+              if (target && target.id && target.stock > 0 && target.price > 0) {
+                const currency = target.currency || "MT";
+                offeredProduct = { productId: target.id, unitPrice: Number(target.price), currency };
+                localReply = `A proposta anterior expirou, mas o produto continua disponível:\n• ${target.name} · ${Number(target.price).toLocaleString("pt-MZ")} ${currency} · ${target.stock} em stock\nPara encomendar, responde «quero ${shortQuantity}» (ou a quantidade).`;
+              } else {
+                localReply = quoteOutcome.text;
+              }
+            } else if (quoteOutcome.status === "missing" && methods.length <= 1) {
               // Fallback: if the last bot message in context showed exactly 1 catalog product, create the order for it
               const recentCatalog = await commerceService.listAgentProducts(userId).catch(() => []);
               const lastBotTurn = [...context].reverse().find((t) => t.startsWith("Agent:"));
@@ -818,6 +836,9 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
     if (role === "lead" && !localReply) {
       if (isCatalogAgent) {
         const catalogReply = readCatalogReply(text, liveProducts, context);
+        if (catalogReply?.listedProductIds?.length) {
+          catalogListCache.set(contextKey, catalogReply.listedProductIds);
+        }
         if (catalogReply?.askProvider && !paymentQuestion) {
           catalogueFallback = catalogReply.text;
         } else {
@@ -833,7 +854,10 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         if (resolution.status === "matched") {
           localReply = methods.length > 1 ? "Escolhe um único método de pagamento para eu registar o pedido."
             : (await executeToolByName("createOrder", { productName: resolution.productId, quantity: resolution.quantity, paymentMethod: methods[0] }, toolContext)).message;
-        } else if (resolution.status === "ambiguous" || resolution.status === "not_found") {
+        } else if (resolution.status === "ambiguous") {
+          catalogListCache.set(contextKey, resolution.candidates.map((c) => c.id).filter((id): id is string => Boolean(id)));
+          localReply = resolution.reply;
+        } else if (resolution.status === "not_found") {
           localReply = resolution.reply;
         }
       } else if (paymentQuestion) {

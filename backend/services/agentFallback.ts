@@ -166,6 +166,27 @@ export function resolveCatalogOrderIntent(message: string, catalog: CatalogItem[
   };
 }
 
+export function parseListedSelection(
+  message: string,
+  listedProductIds: readonly string[]
+): { productId: string; quantity: number } | null {
+  if (!listedProductIds.length || message.includes("?")) return null;
+  const text = words(message);
+  if (!text || uncertainPurchase.test(text) || afterPayment.test(text)) return null;
+
+  const pattern = new RegExp(
+    `^(?:eu )?(?:(?:quero|queria|gostaria de|pretendo|vou) (?:(?:comprar|encomendar|levar) )?|(?:peco|manda|envia|fico com|vou levar) )(${QTY_TOKEN})(?: unidades?)? (?:do )?(?:numero |n |#)?([1-9]\\d*)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$`
+  );
+  const match = pattern.exec(text);
+  if (!match) return null;
+
+  const quantity = parseQuantityToken(match[1]);
+  const index = Number(match[2]) - 1;
+  if (!quantity || index < 0 || index >= listedProductIds.length) return null;
+  const productId = listedProductIds[index];
+  return productId ? { productId, quantity } : null;
+}
+
 /** Recognize a complete, explicit purchase using the published product name (tolerating plurals & connectors). */
 export function catalogOrderFromMessage(message: string, catalog: CatalogItem[]) {
   const res = resolveCatalogOrderIntent(message, catalog);
@@ -208,7 +229,7 @@ export function suggestsHumanHandoff(reply: string) {
 }
 
 export type CatalogOffer = { productId: string; unitPrice: number; currency: string };
-type CatalogReply = { text: string; offer?: CatalogOffer; askProvider?: true };
+type CatalogReply = { text: string; offer?: CatalogOffer; listedProductIds?: string[]; askProvider?: true };
 
 export function readCatalogReply(message: string, catalog: CatalogItem[] | null, context: string[] = []): CatalogReply | null {
   const text = words(message);
@@ -251,18 +272,26 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
       : "Diz-me o nome do produto para consultar o preço e o stock." };
   }
 
-  const rows = selected.slice(0, 5).map(({ name, price, currency, stock, description }) => {
-    const summary = "• " + name + " · " + price.toLocaleString("pt-MZ") + " " + currency + " · " +
+  const numbered = selected.length > 1;
+  const rows = selected.slice(0, 5).map(({ name, price, currency, stock, description }, idx) => {
+    const prefix = numbered ? `${idx + 1}.` : "•";
+    const summary = prefix + " " + name + " · " + price.toLocaleString("pt-MZ") + " " + currency + " · " +
       (stock > 0 ? stock + " em stock" : "Esgotado");
     return !viewingCatalog && selected.length === 1 && description ? summary + "\n" + description : summary;
   });
-  const item = !viewingCatalog && selected.length === 1 ? selected[0] : null;
+  const item = selected.length === 1 ? selected[0] : null;
   const offer = item?.id && item.stock > 0 && item.price > 0 && /^[A-Z]{2,3}$/.test(item.currency)
     ? { productId: item.id, unitPrice: item.price, currency: item.currency } : undefined;
+  const listedProductIds = selected.slice(0, 5).map((p) => p.id).filter((id): id is string => Boolean(id));
   const next = viewingCatalog && selected.length > rows.length ? "Estes são alguns dos produtos. Envia um nome para pesquisar no resto do catálogo."
-    : viewingCatalog || selected.length > 1 ? "Envia o nome do produto para ver mais detalhes."
-    : offer ? "Para encomendar uma unidade, podes responder «peço 1»." : null;
-  return { text: [viewingCatalog ? "Produtos disponíveis" : "Preço e stock no catálogo", ...rows, next].filter(Boolean).join("\n"), offer };
+    : offer ? "Para encomendar, responde «quero 1» (ou a quantidade)."
+      : viewingCatalog || selected.length > 1 ? "Envia o nome do produto ou responde «quero 1 do número 1»."
+        : null;
+  return {
+    text: [viewingCatalog ? "Produtos disponíveis" : "Preço e stock no catálogo", ...rows, next].filter(Boolean).join("\n"),
+    ...(offer ? { offer } : {}),
+    ...(listedProductIds.length ? { listedProductIds } : {})
+  };
 }
 
 export function agentFallbackReply(message: string, catalog: CatalogItem[] | null, context: string[] = []): string | null {
