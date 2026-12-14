@@ -58,14 +58,20 @@ export class CommerceService {
   }
 
   async listAgentProducts(userId: string) {
-    const [{ data, error }, available] = await Promise.all([
+    const [productsRes, available] = await Promise.all([
       supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock")
         .eq("user_id", userId).eq("is_active", true)
         .order("created_at", { ascending: false }).order("id"),
-      readSellerAvailableStock(userId)
+      readSellerAvailableStock(userId).catch((err) => {
+        console.warn("[Catalog] Availability RPC unavailable, using product stock fallback:", err?.message || err);
+        return null;
+      })
     ]);
-    if (error) throw error;
-    return (data ?? []).map((item) => ({ ...item, stock: available.get(item.id) ?? 0 }));
+    if (productsRes.error) throw productsRes.error;
+    return (productsRes.data ?? []).map((item) => ({
+      ...item,
+      stock: available ? (available.get(item.id) ?? 0) : (Number(item.stock) || 0)
+    }));
   }
 
   async createOrder(params: CreateOrderParams) {

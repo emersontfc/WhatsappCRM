@@ -748,7 +748,7 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         localReply = await paymentReply();
       }
     }
-    if (role === "lead" && !localReply) {
+    if (!localReply) {
       try {
         liveProducts = await commerceService.listAgentProducts(userId);
         const recent = liveProducts.slice(0, 20).map((product) => ({
@@ -758,6 +758,8 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
       } catch {
         catalogContext = "\n\nO catálogo está temporariamente indisponível. Consulte getProductsCatalog antes de informar preços e não invente produtos.";
       }
+    }
+    if (role === "lead" && !localReply) {
       if (isCatalogAgent) {
         const catalogReply = readCatalogReply(text, liveProducts, context);
         if (catalogReply?.askProvider && !paymentQuestion) {

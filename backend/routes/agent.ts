@@ -305,9 +305,24 @@ router.post("/test", async (req: AuthRequest, res) => {
 
     // Call agentManager directly for testing (bypassing subscription checks for the test route)
     const { runGemini, runOpenAI, runOpenRouter, runDeepSeek, runHuggingFace, runCustom } = await import("../agentManager.ts");
-    
+    const { commerceService } = await import("../services/commerceService.ts");
+
+    let catalogSnippet = "";
+    try {
+      const products = await commerceService.listAgentProducts(userId);
+      if (products.length > 0) {
+        const sample = products.slice(0, 20).map((p) => ({
+          id: p.id, name: p.name, price: p.price, currency: p.currency, category: p.category, stock: p.stock,
+          description: String(p.description ?? "").slice(0, 250)
+        }));
+        catalogSnippet = `\n\nCATÁLOGO ATUAL DA EMPRESA:\n${JSON.stringify(sample)}`;
+      }
+    } catch {
+      // Optional catalog context during test
+    }
+
     let responseText = "";
-    const systemPrompt = agent.instructions || "Você é um assistente útil.";
+    const systemPrompt = `${agent.instructions || "Você é um assistente útil."}${catalogSnippet}`;
     
     switch (agent.provider) {
       case "gemini":
