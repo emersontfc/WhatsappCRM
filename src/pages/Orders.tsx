@@ -18,7 +18,8 @@ import {
   ShieldCheck,
   Tag,
   ArrowRight,
-  MessageSquare
+  MessageSquare,
+  Trash2
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
@@ -225,6 +226,28 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     digital_content: ""
   });
   const [savingProduct, setSavingProduct] = useState(false);
+  const [productToDelete, setProductToDelete] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
+
+  const handleDeleteProduct = async () => {
+    if (!productToDelete || deletingProduct) return;
+    setDeletingProduct(true);
+    try {
+      const res = await commerceFetch(`/api/commerce/products/${encodeURIComponent(productToDelete.id)}`, {
+        method: "DELETE"
+      });
+      if (!res?.success) {
+        throw new Error(res?.error || "Não foi possível apagar o produto.");
+      }
+      setProducts((prev) => prev.filter((p) => p.id !== productToDelete.id));
+      toast.success(`Produto "${productToDelete.name}" apagado com sucesso.`);
+      setProductToDelete(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível apagar o produto.");
+    } finally {
+      setDeletingProduct(false);
+    }
+  };
 
   // Timeline modal for specific order
   const [selectedOrderTimeline, setSelectedOrderTimeline] = useState<{ orderNumber: string; events: any[] } | null>(null);
@@ -1016,13 +1039,26 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             {products.map(prod => (
               <Card key={prod.id} className="border border-slate-100 shadow-sm flex flex-col justify-between">
                 <CardHeader>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600">
                       {prod.category || "Geral"}
                     </span>
-                    <Badge variant="outline" className="text-[10px]">
-                      Stock total: {prod.stock}
-                    </Badge>
+                    <div className="flex items-center gap-1.5">
+                      <Badge variant="outline" className="text-[10px]">
+                        Stock total: {prod.stock}
+                      </Badge>
+                      {role === "owner" && (
+                        <button
+                          type="button"
+                          onClick={() => setProductToDelete(prod)}
+                          title={`Apagar ${prod.name}`}
+                          aria-label={`Apagar ${prod.name}`}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <CardTitle className="text-lg font-bold text-slate-900 mt-2">{prod.name}</CardTitle>
                   <CardDescription className="line-clamp-2">{prod.description || "Sem descrição."}</CardDescription>
@@ -1292,6 +1328,33 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                 </Button>
               </div>
             </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Delete Product Confirmation Modal */}
+      {role === "owner" && productToDelete && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <Card className="w-full max-w-md shadow-2xl bg-white">
+            <CardHeader>
+              <CardTitle className="text-lg font-black text-slate-900">Apagar produto?</CardTitle>
+              <CardDescription>
+                Tem a certeza que deseja apagar <strong>{productToDelete.name}</strong>? Se houver reservas ativas neste produto, a remoção será bloqueada.
+              </CardDescription>
+            </CardHeader>
+            <div className="p-6 pt-2 flex justify-end gap-3">
+              <Button variant="ghost" disabled={deletingProduct} onClick={() => setProductToDelete(null)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deletingProduct}
+                onClick={() => void handleDeleteProduct()}
+                className="font-bold"
+              >
+                {deletingProduct ? "A apagar..." : "Confirmar remoção"}
+              </Button>
+            </div>
           </Card>
         </div>
       )}
