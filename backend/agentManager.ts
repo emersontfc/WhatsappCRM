@@ -9,7 +9,7 @@ import { parseMozambicanReceiptSMS } from "./services/paymentProofSms.ts";
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { agentFallbackReply, asksAboutAcceptedMethods, catalogOrderFromMessage, containsPaymentInstructions,
   isExplicitPurchase, isPaymentQuestion, readCatalogReply, requestedCatalogQuantity, requestedPaymentMethods,
-  requestsHumanHandoff, suggestsHumanHandoff, type CatalogOffer } from "./services/agentFallback.ts";
+  requestsHumanHandoff, resolveCatalogOrderIntent, suggestsHumanHandoff, type CatalogOffer } from "./services/agentFallback.ts";
 import { readAgentPaymentMethods, readAgentPaymentReply } from "./services/agentPaymentReply.ts";
 import { presentCatalogSuggestions } from "./services/catalogDiscovery.ts";
 import { processHumanHandoffs, requestHumanHandoff } from "./services/humanHandoff.ts";
@@ -829,10 +829,12 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         }
       }
       if (explicitPurchase && isCatalogAgent && liveProducts && sourceMessageId) {
-        const confirmed = catalogOrderFromMessage(text, liveProducts);
-        if (confirmed) {
+        const resolution = resolveCatalogOrderIntent(text, liveProducts);
+        if (resolution.status === "matched") {
           localReply = methods.length > 1 ? "Escolhe um único método de pagamento para eu registar o pedido."
-            : (await executeToolByName("createOrder", { ...confirmed, paymentMethod: methods[0] }, toolContext)).message;
+            : (await executeToolByName("createOrder", { productName: resolution.productId, quantity: resolution.quantity, paymentMethod: methods[0] }, toolContext)).message;
+        } else if (resolution.status === "ambiguous" || resolution.status === "not_found") {
+          localReply = resolution.reply;
         }
       } else if (paymentQuestion) {
         if (localReply || asksAboutAcceptedMethods(text)) {

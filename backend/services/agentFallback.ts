@@ -30,17 +30,26 @@ export function requestsHumanHandoff(message: string) {
     (humanRequest.test(text) || /^(?:quero |preciso de )?(?:um )?(?:atendimento humano|atendente humano)(?: por favor)?$/.test(text));
 }
 
-export function isExplicitPurchase(message: string) {
-  const text = words(message);
-  const quantityOrder = /^(?:eu )?(?:peco|quero|manda|envia|fico com|vou levar) [1-9]\d{0,2}\s+\p{L}+/u.test(text);
-  return !message.includes("?") && (purchase.test(text) || quantityOrder) && !uncertainPurchase.test(text) &&
-    !exploratoryPurchase.test(text) && !afterPayment.test(text);
-}
+const WRITTEN_NUMBERS: Record<string, number> = {
+  um: 1, uma: 1,
+  dois: 2, duas: 2,
+  tres: 3,
+  quatro: 4,
+  cinco: 5,
+  seis: 6,
+  sete: 7,
+  oito: 8,
+  nove: 9,
+  dez: 10,
+};
 
-export function requestedCatalogQuantity(message: string): number | null {
-  const text = fold(message).replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ").trim();
-  const match = /^(?:peco|quero|manda|envia|fico com|vou levar) ([1-9]\d{0,2})(?: unidades?)?(?: (?:por|via) (?:m[- ]?pesa|e[- ]?mola|transferencia bancaria|banco))?(?:,? por favor)?[.!]?$/.exec(text);
-  return match ? Number(match[1]) : null;
+const QTY_TOKEN = "(?:[1-9]\\d{0,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)";
+const TIME_UNITS = /^(?:minutos?|horas?|segundos?|dias?|semanas?|mes(?:es)?|anos?)$/;
+
+function parseQuantityToken(token: string): number | null {
+  const clean = fold(token).trim();
+  if (/^[1-9]\d{0,2}$/.test(clean)) return Number(clean);
+  return WRITTEN_NUMBERS[clean] ?? null;
 }
 
 const connectorWords = new Set(["de", "da", "do", "das", "dos", "a", "o", "as", "os", "unidades", "unidade"]);
@@ -51,31 +60,118 @@ function normalizeProductTokens(value: string): string[] {
     .map((t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t));
 }
 
-/** Recognize a complete, explicit purchase using the published product name (tolerating plurals & connectors). */
-export function catalogOrderFromMessage(message: string, catalog: CatalogItem[]) {
+function extractQuantityAndProduct(message: string): { quantity: number; productText: string } | null {
+  if (!message || message.includes("?")) return null;
   const text = words(message);
-  const match =
-    /^(?:eu )?(?:quero|queria|gostaria de|pretendo|vou) (?:comprar|encomendar|levar) ([1-9]\d{0,2}) (?:unidades? de )?(.+?)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$/.exec(text) ||
-    /^(?:eu )?(?:peco|quero|manda|envia|fico com|vou levar) ([1-9]\d{0,2}) (?:unidades? de )?(.+?)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$/.exec(text);
+  if (!text || uncertainPurchase.test(text) || afterPayment.test(text)) return null;
+
+  const pattern = new RegExp(
+    `^(?:eu )?(?:(?:quero|queria|gostaria de|pretendo|vou) (?:(?:comprar|encomendar|levar) )?|(?:peco|manda|envia|fico com|vou levar) )(${QTY_TOKEN}) (?:unidades? (?:de )?)?(.+?)(?: (?:por|via) (?:mpesa|m pesa|emola|e mola|transferencia bancaria|banco))?$`
+  );
+  const match = pattern.exec(text);
   if (!match) return null;
 
-  const candidate = match[2].trim();
-  const exact = catalog.filter((item) => item.id && item.name && words(item.name) === candidate);
+  const quantity = parseQuantityToken(match[1]);
+  const productText = match[2].trim();
+  if (!quantity || !productText) return null;
+
+  const productWords = productText.split(" ").filter(Boolean);
+  if (productWords.length === 1 && TIME_UNITS.test(productWords[0])) return null;
+  if (exploratoryPurchase.test(text)) return null;
+
+  return { quantity, productText };
+}
+
+export function isExplicitPurchase(message: string) {
+  const text = words(message);
+  if (!text || message.includes("?") || uncertainPurchase.test(text) || exploratoryPurchase.test(text) || afterPayment.test(text)) {
+    return false;
+  }
+  return purchase.test(text) || extractQuantityAndProduct(message) !== null;
+}
+
+export function requestedCatalogQuantity(message: string): number | null {
+  const text = fold(message).replace(/[\u2010-\u2015]/g, "-").replace(/\s+/g, " ").trim();
+  const pattern = new RegExp(
+    `^(?:peco|quero|queria|manda|envia|fico com|vou levar) (${QTY_TOKEN})(?: unidades?)?(?: (?:por|via) (?:m[- ]?pesa|e[- ]?mola|transferencia bancaria|banco))?(?:,? por favor)?[.!]?$`
+  );
+  const match = pattern.exec(text);
+  return match ? parseQuantityToken(match[1]) : null;
+}
+
+export type OrderIntentResolution =
+  | { status: "none" }
+  | { status: "matched"; productId: string; quantity: number; matchKind: "full" | "partial" }
+  | { status: "ambiguous"; quantity: number; candidates: CatalogItem[]; reply: string }
+  | { status: "not_found"; reply: string };
+
+export function resolveCatalogOrderIntent(message: string, catalog: CatalogItem[]): OrderIntentResolution {
+  const parsed = extractQuantityAndProduct(message);
+  if (!parsed) return { status: "none" };
+
+  const { quantity, productText } = parsed;
+  const active = catalog.filter((item) => item.id && item.name);
+
+  const exact = active.filter((item) => words(item.name!) === productText);
   if (exact.length === 1) {
-    return { productName: exact[0].id!, quantity: Number(match[1]) };
+    return { status: "matched", productId: exact[0].id!, quantity, matchKind: "full" };
   }
 
-  const candidateTokens = normalizeProductTokens(candidate);
-  if (candidateTokens.length === 0) return null;
+  const candidateTokens = normalizeProductTokens(productText);
+  if (candidateTokens.length === 0) return { status: "none" };
 
-  const tokenMatches = catalog.filter((item) => {
-    if (!item.id || !item.name) return false;
-    const itemTokens = normalizeProductTokens(item.name);
-    if (itemTokens.length === 0) return false;
-    return itemTokens.every((t) => candidateTokens.includes(t)) && candidateTokens.every((t) => itemTokens.includes(t));
+  const fullTokenMatches = active.filter((item) => {
+    const itemTokens = normalizeProductTokens(item.name!);
+    return itemTokens.length > 0 &&
+      itemTokens.every((t) => candidateTokens.includes(t)) &&
+      candidateTokens.every((t) => itemTokens.includes(t));
+  });
+  if (fullTokenMatches.length === 1) {
+    return { status: "matched", productId: fullTokenMatches[0].id!, quantity, matchKind: "full" };
+  }
+
+  const partialMatches = active.filter((item) => {
+    const itemTokens = normalizeProductTokens(item.name!);
+    return itemTokens.length > 0 && candidateTokens.every((t) => itemTokens.includes(t));
   });
 
-  return tokenMatches.length === 1 ? { productName: tokenMatches[0].id!, quantity: Number(match[1]) } : null;
+  if (partialMatches.length === 1) {
+    return { status: "matched", productId: partialMatches[0].id!, quantity, matchKind: "partial" };
+  }
+
+  if (partialMatches.length > 1) {
+    const list = partialMatches
+      .slice(0, 8)
+      .map((item, idx) => `${idx + 1}. ${item.name} · ${item.price} ${item.currency || "MT"} (${item.stock} em stock)`)
+      .join("\n");
+    return {
+      status: "ambiguous",
+      quantity,
+      candidates: partialMatches.slice(0, 8),
+      reply: `Encontrei mais de um produto parecido. Qual deles queres encomendar (${quantity} un.)?\n\n${list}\n\nResponde com o nome completo ou "quero ${quantity} do número 1".`,
+    };
+  }
+
+  const available = active.filter((item) => Number(item.stock ?? 0) > 0);
+  const catalogList = available
+    .slice(0, 8)
+    .map((item, idx) => `${idx + 1}. ${item.name} · ${item.price} ${item.currency || "MT"}`)
+    .join("\n");
+
+  return {
+    status: "not_found",
+    reply: catalogList
+      ? `Não encontrei "${productText}" no catálogo atual.\n\nProdutos disponíveis:\n${catalogList}\n\nResponde com o nome do produto que desejas.`
+      : `Não encontrei "${productText}" e não há produtos disponíveis no catálogo neste momento.`,
+  };
+}
+
+/** Recognize a complete, explicit purchase using the published product name (tolerating plurals & connectors). */
+export function catalogOrderFromMessage(message: string, catalog: CatalogItem[]) {
+  const res = resolveCatalogOrderIntent(message, catalog);
+  return res.status === "matched" && res.matchKind === "full"
+    ? { productName: res.productId, quantity: res.quantity }
+    : null;
 }
 
 const paymentMethods: [SellerMethod, RegExp][] = [
