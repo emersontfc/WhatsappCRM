@@ -201,6 +201,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
 
   const [proofsUnavailable, setProofsUnavailable] = useState(false);
   const [ordersUnavailable, setOrdersUnavailable] = useState(false);
+  const [productsUnavailable, setProductsUnavailable] = useState(false);
   const latestDataRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -222,7 +223,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     price: "",
     category: "Pacotes",
     stock: "999",
-    type: "digital",
+    type: "physical",
     digital_content: ""
   });
   const [savingProduct, setSavingProduct] = useState(false);
@@ -387,7 +388,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     const ordersLoaded = ordersResult.status === "fulfilled" && ordersResult.value?.success === true;
     setOrdersUnavailable(!ordersLoaded);
     setOrders(ordersLoaded ? ordersResult.value.data || [] : []);
-    setProducts(productsResult.status === "fulfilled" && productsResult.value?.success ? productsResult.value.data || [] : []);
+    const productsLoaded = currentRole === "finance_admin" || (productsResult.status === "fulfilled" && productsResult.value?.success === true);
+    setProductsUnavailable(!productsLoaded);
+    setProducts(productsLoaded && productsResult.status === "fulfilled" && productsResult.value?.success ? productsResult.value.data || [] : []);
     const proofsLoaded = proofsResult.status === "fulfilled" && proofsResult.value?.success;
     setProofsUnavailable(!proofsLoaded);
     setVerifications(proofsResult.status === "fulfilled" && proofsLoaded ? proofsResult.value.data || [] : []);
@@ -451,7 +454,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           price: "",
           category: "Pacotes",
           stock: "999",
-          type: "digital",
+          type: "physical",
           digital_content: ""
         });
         fetchData();
@@ -1030,7 +1033,13 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       {/* Tab 3: Products Catalog */}
       {activeTab === "products" && (
         <div className="space-y-4">
-          {!loading && products.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5">
+          {!loading && productsUnavailable && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-5 flex items-center justify-between gap-4">
+              <p className="text-sm text-red-700">Não foi possível carregar o catálogo de produtos.</p>
+              <Button variant="outline" size="sm" onClick={() => void fetchData()}>Tentar novamente</Button>
+            </div>
+          )}
+          {!loading && !productsUnavailable && products.length === 0 && <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-5">
             <h2 className="font-bold text-slate-900">Adiciona o primeiro produto</h2>
             <p className="my-2 text-sm text-slate-600">O agente consulta os produtos ativos deste catálogo para apresentar preços no WhatsApp.</p>
             <Button onClick={() => setShowProductModal(true)}>Adicionar produto</Button>
@@ -1398,6 +1407,24 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               </div>
 
               <div>
+                <label className="text-xs font-bold text-slate-700">Tipo de Produto</label>
+                <select
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  value={newProduct.type}
+                  onChange={e => {
+                    const nextType = e.target.value;
+                    if (nextType !== "digital") setProductFile(null);
+                    setNewProduct({ ...newProduct, type: nextType });
+                  }}
+                >
+                  <option value="physical">Produto físico (entrega manual)</option>
+                  <option value="digital">Produto digital (ficheiro ou link automático)</option>
+                  <option value="service">Serviço</option>
+                  <option value="package">Pacote</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="text-xs font-bold text-slate-700">Descrição Comercial</label>
                 <textarea
                   className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
@@ -1415,16 +1442,18 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     onChange={(event) => setProductFile(event.currentTarget.files?.[0] ?? null)} />
                 </label>
               )}
-              <div>
-                <label className="text-xs font-bold text-slate-700">Conteúdo Digital / Instrução de Entrega</label>
-                <textarea
-                  className="w-full p-3 rounded-xl border border-slate-200 text-sm font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  rows={3}
-                  placeholder="Link de download, código de licença ou instruções que o cliente receberá após aprovação do pagamento..."
-                  value={newProduct.digital_content}
-                  onChange={e => setNewProduct({ ...newProduct, digital_content: e.target.value })}
-                />
-              </div>
+              {newProduct.type === "digital" && (
+                <div>
+                  <label className="text-xs font-bold text-slate-700">Conteúdo Digital / Instrução de Entrega</label>
+                  <textarea
+                    className="w-full p-3 rounded-xl border border-slate-200 text-sm font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    rows={3}
+                    placeholder="Link de download, código de licença ou instruções que o cliente receberá após aprovação do pagamento..."
+                    value={newProduct.digital_content}
+                    onChange={e => setNewProduct({ ...newProduct, digital_content: e.target.value })}
+                  />
+                </div>
+              )}
             </CardContent>
             <div className="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
               <Button variant="ghost" onClick={() => { setProductFile(null); setShowProductModal(false); }}>

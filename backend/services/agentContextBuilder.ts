@@ -54,7 +54,7 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
         .eq("user_id", userId)
         .maybeSingle(),
       supabaseAdmin
-        .from("seller_settings")
+        .from("agentx_seller_settings")
         .select("payment_method, payment_destinations")
         .eq("user_id", userId)
         .maybeSingle(),
@@ -73,7 +73,8 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
         horario: company?.business_hours || undefined,
         localizacao: company?.address || undefined,
         entregas: company?.delivery_info || undefined,
-        sobre_e_faq: company?.description || company?.faq || undefined,
+        sobre: company?.description || undefined,
+        faq: company?.faq || undefined,
         metodos_pagamento_ativos: activeMethods.length > 0 ? activeMethods : undefined,
       };
       sections.push(`DADOS DA EMPRESA:\n${JSON.stringify(companyInfo)}`);
@@ -89,20 +90,34 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
 
     try {
       const cleanPhone = (phone || "").replace(/\D/g, "");
-      let ordersQuery = supabaseAdmin
-        .from("orders")
-        .select("id, order_number, status, total_amount, currency, reservation_expires_at, payment_method, created_at")
-        .eq("user_id", userId);
+      const buildOrdersFilter = () => {
+        let query = supabaseAdmin
+          .from("orders")
+          .select("id, order_number, status, total_amount, currency, reservation_expires_at, payment_method, created_at")
+          .eq("user_id", userId);
+        if (contactId && cleanPhone) {
+          query = query.or(`contact_id.eq.${contactId},customer_phone.eq.${cleanPhone}`);
+        } else if (contactId) {
+          query = query.eq("contact_id", contactId);
+        } else if (cleanPhone) {
+          query = query.eq("customer_phone", cleanPhone);
+        }
+        return query;
+      };
 
-      if (contactId && cleanPhone) {
-        ordersQuery = ordersQuery.or(`contact_id.eq.${contactId},customer_phone.eq.${cleanPhone}`);
-      } else if (contactId) {
-        ordersQuery = ordersQuery.eq("contact_id", contactId);
-      } else if (cleanPhone) {
-        ordersQuery = ordersQuery.eq("customer_phone", cleanPhone);
-      }
+      const openOrdersQuery = contactId || cleanPhone
+        ? buildOrdersFilter()
+            .in("status", ["created", "awaiting_payment", "verification_pending", "paid"])
+            .order("created_at", { ascending: false })
+            .limit(10)
+        : Promise.resolve({ data: [] as any[] });
 
-      const orderedQuery = ordersQuery.order("created_at", { ascending: false }).limit(5);
+      const lastDeliveredQuery = contactId || cleanPhone
+        ? buildOrdersFilter()
+            .eq("status", "fulfilled")
+            .order("created_at", { ascending: false })
+            .limit(1)
+        : Promise.resolve({ data: [] as any[] });
 
       const appointmentsQuery = cleanPhone
         ? supabaseAdmin
@@ -115,16 +130,14 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
             .limit(3)
         : Promise.resolve({ data: [] as any[] });
 
-      const [ordersRes, appsRes] = await Promise.all([
-        contactId || cleanPhone ? orderedQuery : Promise.resolve({ data: [] as any[] }),
+      const [openOrdersRes, deliveredRes, appsRes] = await Promise.all([
+        openOrdersQuery,
+        lastDeliveredQuery,
         appointmentsQuery,
       ]);
 
-      const orders = (ordersRes as any)?.data ?? [];
-      const openOrders = orders.filter((o: any) =>
-        ["created", "awaiting_payment", "verification_pending", "paid"].includes(o.status)
-      );
-      const lastDelivered = orders.find((o: any) => o.status === "fulfilled");
+      const openOrders = (openOrdersRes as any)?.data ?? [];
+      const lastDelivered = ((deliveredRes as any)?.data ?? [])[0] ?? null;
       const appointments = (appsRes as any)?.data ?? [];
 
       const customerCard = {
