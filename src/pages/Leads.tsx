@@ -117,11 +117,12 @@ export default function Leads() {
   useEffect(() => {
     fetchLeadsAndContacts();
 
+    let cancelled = false;
     let subscription: any;
     getUserId().then(userId => {
-      if (!userId) return;
+      if (cancelled || !userId) return;
       subscription = supabase
-        .channel('public:leads_kanban')
+        .channel(`leads_kanban_${userId}`)
         .on('postgres_changes', { 
           event: '*', 
           schema: 'public', 
@@ -134,6 +135,7 @@ export default function Leads() {
     });
 
     return () => {
+      cancelled = true;
       if (subscription) supabase.removeChannel(subscription);
     };
   }, []);

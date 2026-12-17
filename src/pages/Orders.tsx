@@ -351,9 +351,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     }
   };
 
-  const fetchData = useCallback(async () => {
+  const fetchData = useCallback(async (silent = false) => {
     const request = ++latestDataRequest.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     let currentRole: SellerTeamRole = "owner";
     if (organizationId !== null) {
       try {
@@ -395,15 +395,33 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     setProofsUnavailable(!proofsLoaded);
     setVerifications(proofsResult.status === "fulfilled" && proofsLoaded ? proofsResult.value.data || [] : []);
     setTimeline(timelineResult.status === "fulfilled" && timelineResult.value?.success ? timelineResult.value.data || [] : []);
-    if ([ordersResult, productsResult, timelineResult].some((entry) => entry.status === "rejected")) {
+    if (!silent && [ordersResult, productsResult, timelineResult].some((entry) => entry.status === "rejected")) {
       toast.error("Alguns dados comerciais estão indisponíveis.");
     }
-    setLoading(false);
+    if (!silent) setLoading(false);
   }, [commerceFetch, organizationId]);
 
   useEffect(() => {
-    void fetchData();
-    return () => { latestDataRequest.current++; };
+    let active = true;
+    let refreshing = false;
+    void fetchData(false);
+
+    const poll = () => {
+      if (!active || refreshing || document.hidden) return;
+      refreshing = true;
+      void fetchData(true).finally(() => {
+        refreshing = false;
+      });
+    };
+
+    const timer = window.setInterval(poll, 10_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      active = false;
+      latestDataRequest.current++;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
   }, [fetchData]);
 
   const [productFile, setProductFile] = useState<File | null>(null);
