@@ -133,8 +133,9 @@ export class CommerceService {
       : supabaseAdmin.rpc("agentx_seller_confirm_payment", { ...params, p_user: adminUserId }));
     if (error) throw error;
     if (!order?.id) throw new Error("Payment confirmation returned no order");
+    void this.syncLeadStage(adminUserId, order.contact_id ?? null, order.customer_phone ?? "", "venda_fechada", orderId);
     try {
-      const fulfillment = await this.fulfillOrder(orderId, adminUserId);
+      const fulfillment = await this.fulfillOrder(orderId, adminUserId, team);
       return { success: true, order, fulfillment };
     } catch {
       return { success: true, order,
@@ -199,7 +200,34 @@ export class CommerceService {
       const written = typeof deliverable?.text === "string" ? deliverable.text.trim() : "";
       const objectPath = typeof deliverable?.path === "string" ? deliverable.path : "";
       if (!written && (!objectPath || deliverable.type !== "digital")) {
-        return { success: false, delivered: false, message: "Pagamento confirmado. Este pedido precisa de preparação ou entrega manual." };
+        const paymentLine = order.payment_reference
+          ? `\nValor recebido: ${order.total_amount} ${order.currency}. Referência: ${order.payment_reference}.`
+          : "";
+        const noticeText = `Pagamento confirmado para o pedido *${order.order_number}*.${paymentLine}\n\nO teu pedido está em preparação e a nossa equipa vai tratar da entrega em breve.`;
+        let notified = false;
+        try {
+          if (whatsappManager.getSession(userId)?.status === "connected") {
+            const sent = await whatsappManager.sendMessage(userId, jid, noticeText);
+            notified = Boolean(sent?.key?.id);
+          }
+        } catch (notifyError) {
+          console.warn("[Commerce] Manual order payment confirmation could not be sent:", notifyError instanceof Error ? notifyError.message : notifyError);
+        }
+        await this.recordTimelineEvent({
+          userId, orderId, contactId: order.contact_id ?? undefined, phone: order.customer_phone,
+          step: "admin_approved",
+          description: notified
+            ? `Pagamento confirmado e cliente notificado no WhatsApp para o pedido manual ${order.order_number}.`
+            : `Pagamento confirmado para o pedido manual ${order.order_number}. Aguarda preparação/entrega manual.`,
+          metadata: { manualFulfillment: true, whatsappNotified: notified, ...(team ? { actorId: team.actorId } : {}) }
+        });
+        return {
+          success: false,
+          delivered: false,
+          message: notified
+            ? "Pagamento confirmado e cliente notificado. Este pedido precisa de preparação ou entrega manual."
+            : "Pagamento confirmado. Este pedido precisa de preparação ou entrega manual."
+        };
       }
       if (written) {
         line += `\n${written}`;
@@ -274,7 +302,41 @@ export class CommerceService {
       description: `Entrega do pedido ${order.order_number} aceite pelo WhatsApp.`,
       metadata: { deliveredAt, attachments: files.length, ...(team ? { actorId: team.actorId } : {}) }
     });
+    void this.syncLeadStage(userId, order.contact_id ?? null, order.customer_phone, "venda_fechada", orderId);
     return { success: true, delivered: true };
+  }
+
+  private async syncLeadStage(
+    userId: string,
+    contactId: string | null,
+    rawPhone: string,
+    targetStage: "proposta_enviada" | "venda_fechada",
+    orderId?: string
+  ) {
+    try {
+      const phone = normalizeContactPhone(rawPhone);
+      let lead: { id: string; stage: string | null } | null = null;
+      if (contactId) {
+        const { data } = await supabaseAdmin.from("leads").select("id, stage")
+          .eq("user_id", userId).eq("contact_id", contactId)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        lead = data;
+      }
+      if (!lead && phone) {
+        const { data } = await supabaseAdmin.from("leads").select("id, stage")
+          .eq("user_id", userId).eq("phone", phone)
+          .order("created_at", { ascending: false }).limit(1).maybeSingle();
+        lead = data;
+      }
+      if (!lead || lead.stage === targetStage || lead.stage === "venda_fechada") return;
+      await supabaseAdmin.from("leads").update({
+        stage: targetStage,
+        status: targetStage === "venda_fechada" ? "closed" : "active",
+        updated_at: new Date().toISOString()
+      }).eq("id", lead.id).eq("user_id", userId);
+    } catch (e) {
+      console.warn("[CommerceService] Non-blocking lead sync skipped:", { orderId, code: (e as { code?: string } | null)?.code });
+    }
   }
 
   /**

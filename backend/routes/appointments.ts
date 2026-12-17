@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { whatsappManager } from "../whatsappManager.ts";
 import { authenticate, type AuthRequest } from "../middleware/auth.ts";
 import { readContactPhone } from "../../shared/contactPhone.ts";
 import { appointmentInstant, appointmentZone, getAppointmentTimeZone } from "../services/appointmentReminders.ts";
@@ -234,6 +235,18 @@ function manageAppointment(action: "read" | "slots" | "reschedule" | "cancel") {
         void dispatchAppointmentNotification(data.userId, data.data.id, data.data.revision, "confirmation")
           .catch(() => console.warn("[Appointments] Could not immediately send reschedule confirmation"));
       }
+      if (action === "cancel" && !data.replayed) {
+        void (async () => {
+          const { data: row } = await supabaseAdmin.from("appointments")
+            .select("customer_phone,appointment_date,start_time")
+            .eq("id", data.data.id).eq("user_id", data.userId).maybeSingle();
+          const phone = readContactPhone(row?.customer_phone);
+          if (!phone || whatsappManager.getSession(data.userId)?.status !== "connected") return;
+          const timeText = typeof row?.start_time === "string" ? row.start_time.slice(0, 5) : "";
+          const msg = `A tua marcação de ${row?.appointment_date ?? data.data.appointment_date} às ${timeText} foi cancelada com sucesso. O horário ficou livre novamente.`;
+          await whatsappManager.sendMessage(data.userId, `${phone}@s.whatsapp.net`, msg);
+        })().catch(() => console.warn("[Appointments] Could not immediately send cancellation confirmation"));
+      }
       return res.json({ success: true, data: data.data, replayed: Boolean(data.replayed) });
     } catch (error) {
       return appointmentError(res, error, true);
@@ -298,7 +311,25 @@ router.get("/", async (req: AuthRequest, res) => {
 
 router.post("/", async (req: AuthRequest, res) => {
   try {
-    const { appointment, replayed } = await saveAppointment(req.user!.id, null, req.body ?? {}, false);
+    const userId = req.user!.id;
+    const body = req.body ?? {};
+    const requestId = isUuid(body.request_id) ? body.request_id : randomUUID();
+    const { appointment, replayed } = await saveAppointment(userId, null, { ...body, request_id: requestId }, false);
+    const phone = readContactPhone(appointment.customer_phone);
+    if (phone && !replayed) {
+      try {
+        const token = appointmentManageToken(userId, requestId, phone);
+        await supabaseAdmin.from("agentx_appointment_manage_links").upsert({
+          appointment_id: appointment.id,
+          user_id: userId,
+          token_hash: appointmentManageHash(token),
+        }, { onConflict: "appointment_id" });
+      } catch {
+        console.warn("[Appointments] Could not store manage link for manual appointment");
+      }
+      void dispatchAppointmentNotification(userId, appointment.id, appointment.schedule_revision, "confirmation")
+        .catch(() => console.warn("[Appointments] Could not immediately send manual booking confirmation"));
+    }
     return res.json({ success: true, data: appointment, replayed });
   } catch (error) {
     return appointmentError(res, error);
