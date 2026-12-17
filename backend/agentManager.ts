@@ -817,7 +817,15 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
             } else {
               localReply = quoteOutcome.text;
             }
-          } catch {
+          } catch (quoteErr: any) {
+            console.error("[AI Engine] Failed to confirm seller quote or reservation:", {
+              userId,
+              contactId: contactData?.id ?? null,
+              sourceMessageId,
+              code: quoteErr?.code ?? null,
+              message: quoteErr?.message ?? String(quoteErr),
+              stack: quoteErr?.stack ?? null,
+            });
             localReply = "Não consegui confirmar a proposta ou a reserva agora. Consulta o estado do pedido antes de pagares.";
           }
         }
