@@ -20,6 +20,7 @@ import { requestHumanHandoff } from "./humanHandoff.ts";
 import { acceptSellerQuote, saveSellerQuote } from "./sellerQuotes.ts";
 import { clearGuidedCatalogState, processGuidedCatalogStep, saveGuidedCatalogList } from "./guidedCatalog.ts";
 import { getBookingLinkTool } from "../tools/automations/getBookingLink.ts";
+import { processGuidedAppointmentStep, startGuidedBooking } from "./guidedAppointments.ts";
 
 export const SALES_COMMANDS_HELP =
   "Olá! Como posso ajudar-te hoje? Responde com o número da opção:\n\n" +
@@ -217,6 +218,19 @@ export async function handleSalesMessage(
       return true;
     }
 
+    // 4B2. Guided WhatsApp-native appointments state machine
+    const appointmentReply = await processGuidedAppointmentStep({
+      userId,
+      contactId: resolvedContactId,
+      customerName: contact?.name || undefined,
+      customerPhone: toolPhone,
+      text,
+    });
+    if (appointmentReply) {
+      await whatsappManager.sendMessage(userId, jid, appointmentReply);
+      return true;
+    }
+
     // 4C. Clean numbered main menu (only when NOT inside an active guided catalog step)
     if (/^[1-4]$/.test(text.trim())) {
       const choice = text.trim();
@@ -237,6 +251,11 @@ export async function handleSalesMessage(
         return true;
       }
       if (choice === "3") {
+        const guidedStart = await startGuidedBooking({ userId, contactId: resolvedContactId });
+        if (guidedStart) {
+          await whatsappManager.sendMessage(userId, jid, guidedStart);
+          return true;
+        }
         const booking = await getBookingLinkTool.execute({}, toolContext).catch(() => null);
         const bookingMsg = booking?.success
           ? booking.message
