@@ -97,7 +97,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
       void this.createSession(userId, onUpdate);
     }, delay));
   }
-  private async log(userId: string, type: "info" | "success" | "error" | "warn", message: string, metadata?: any) {
+  public async log(userId: string, type: "info" | "success" | "error" | "warn", message: string, metadata?: any) {
     try {
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
       if (!uuidRegex.test(userId)) return;
@@ -494,7 +494,13 @@ export class WhatsAppManager implements IWhatsAppTransport {
             const handledBySales = !isMe
               ? await handleSalesMessage(this, userId, jid, text, msgKeyId, saved?.contact_id, replyTo ?? undefined)
               : false;
-            if (!handledBySales) {
+            if (handledBySales) { 
+              await this.log(userId, "info", `Fluxo de vendas respondeu para ${jid}`, {
+                source: "sales_engine",
+                message_id: msgKeyId,
+                contact_id: saved?.contact_id ?? null
+                  });
+              } else {
               await handleAgentMessage(this, userId, jid, text, isSelfMessage, msgKeyId, saved.contact_id, replyTo ?? undefined);
             }
           }
