@@ -242,7 +242,7 @@ export default function Appointments() {
         .catch(() => { if (active) setRemindersUnavailable(true); });
     };
     refresh();
-    const timer = window.setInterval(refresh, 30000);
+    const timer = window.setInterval(refresh, 8000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       active = false;
