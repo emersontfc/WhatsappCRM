@@ -358,7 +358,7 @@ export default function Agent() {
 
               {config.provider === "gemini" && (
                 <div className="space-y-4 animate-in fade-in slide-in-from-top-2">
-                  {sharedGeminiConfigured === false && (
+                  {sharedGeminiConfigured === false && config.api_key !== "********" && !(config.api_key ?? "").trim() && (
                     <div className="bg-amber-50 p-4 rounded-xl border border-amber-100 flex gap-3">
                       <Info className="text-amber-600 shrink-0" size={20} />
                       <p className="text-xs text-amber-800 leading-relaxed">

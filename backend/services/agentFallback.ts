@@ -14,7 +14,7 @@ type CatalogItem = {
 const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const words = (value: string) => fold(value).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-const productQuestion = /\b(?:precos?|valores?|cust[ao]|custam|quanto (?:e|fica|sai)|stock|estoque|disponiveis?|disponivel|disponibilidade|catalogo|produtos?|artigos?|detalhes|descricao|vantagens?|beneficios?|utilidade|como funciona|serve para|sobre o|sobre a)\b/;
+const productQuestion = /\b(?:precos?|valores?|cust[ao]|custam|quanto (?:e|fica|sai)|stock|estoque|disponiveis?|disponivel|disponibilidade|catalogo|produtos?|artigos?|detalhes|descricao|vantagens?|beneficios?|utilidade|serve para)\b/;
 const catalogQuestion = /\b(?:catalogo|(?:quais|que) (?:sao )?(?:os )?(?:produtos|artigos)|o ?que (?:(?:voces|voce|a loja) )?(?:tem|tens|vendem|vende|ha)|(?:ver|mostra|mostre|lista|listar) (?:os )?(?:produtos|artigos))\b/;
 const paymentQuestion = /\b(?:pagar|pagamento|pagamentos|mpesa|m pesa|emola|e mola|transferencia bancaria|conta bancaria|nib|iban)\b/;
 const afterPayment = /\b(?:ja paguei|paguei|transferi|comprovativos?|recibos?|reembolsos?|devolucoes?)\b/;
@@ -267,9 +267,10 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
     if (lastProductMessage) selected = matches(lastProductMessage);
   }
   if (!selected.length) {
-    if (!products.length) return { text: "O catálogo ainda não tem produtos publicados." };
-    return { text: viewingCatalog ? "Os produtos do catálogo estão sem stock neste momento."
-      : "Diz-me o nome do produto para consultar o preço e o stock." };
+    if (!products.length) return { text: "O catálogo ainda não tem produtos publicados.", askProvider: true };
+    return viewingCatalog
+      ? { text: "Os produtos do catálogo estão sem stock neste momento." }
+      : { text: "Diz-me o nome do produto para consultar o preço e o stock.", askProvider: true };
   }
 
   const numbered = selected.length > 1;
