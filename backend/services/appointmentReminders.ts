@@ -33,7 +33,7 @@ export function appointmentReminderDue(
 
 export function appointmentReminderMessage(appointment: AppointmentTime, timeZone: string) {
   const date = formatInTimeZone(appointmentInstant(appointment, timeZone), timeZone, "dd/MM/yyyy 'às' HH:mm");
-  return `Lembrete: tens uma marcação para ${date}. Se precisares de alterar o horário, responde a esta mensagem para falar com a equipa.`;
+  return `Lembrete: tens uma marcação para ${date}.\n\nResponde com o número da opção:\n1. Confirmar presença\n2. Remarcar horário\n3. Cancelar marcação`;
 }
 
 export function appointmentConfirmationMessage(appointment: AppointmentTime, timeZone: string) {
