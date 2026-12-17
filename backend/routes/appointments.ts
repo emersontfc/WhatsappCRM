@@ -338,8 +338,31 @@ router.post("/", async (req: AuthRequest, res) => {
 
 router.put("/:id", async (req: AuthRequest, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: "Marcação não encontrada." });
+  const userId = req.user!.id;
   try {
-    const { appointment } = await saveAppointment(req.user!.id, req.params.id, req.body ?? {}, false);
+    const { data: previous } = await supabaseAdmin.from("appointments")
+      .select("status")
+      .eq("id", req.params.id)
+      .eq("user_id", userId)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
+    const { appointment } = await saveAppointment(userId, req.params.id, req.body ?? {}, false);
+    if (appointment.status === "cancelled" && previous?.status !== "cancelled") {
+      void (async () => {
+        const phone = readContactPhone(appointment.customer_phone);
+        if (!phone || whatsappManager.getSession(userId)?.status !== "connected") return;
+        let serviceLabel = "";
+        if (appointment.service_id) {
+          const { data: svc } = await supabaseAdmin.from("services")
+            .select("name").eq("id", appointment.service_id).eq("user_id", userId).maybeSingle();
+          if (svc?.name) serviceLabel = ` de *${svc.name}*`;
+        }
+        const zone = appointment.time_zone ? appointmentZone(appointment.time_zone) : await getAppointmentTimeZone(userId);
+        const timeText = typeof appointment.start_time === "string" ? appointment.start_time.slice(0, 5) : "";
+        const msg = `A tua marcação${serviceLabel} de ${appointment.appointment_date} às ${timeText} (${zone}) foi cancelada.\n\nResponde *3* para escolher um novo horário ou *4* para falar com a equipa.`;
+        await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, msg);
+      })().catch(() => console.warn("[Appointments] Could not send admin cancellation notice"));
+    }
     return res.json({ success: true, data: appointment });
   } catch (error) {
     return appointmentError(res, error);
