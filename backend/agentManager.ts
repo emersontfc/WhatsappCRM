@@ -327,7 +327,8 @@ Ajude o cliente a escolher. Entenda pedidos informais como "queria algo para ofe
     return await handler(agent, prompt, systemInstruction, primarySignal);
   } catch (error) {
     const { kind, status } = providerError(error, primarySignal);
-    console.warn("[AI Engine] Primary provider unavailable", { provider: handler ? provider : "unknown", kind, status });
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[AI Engine] Primary provider unavailable", { provider: handler ? provider : "unknown", kind, status, message });
   }
 
   const sharedGeminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -339,7 +340,8 @@ Ajude o cliente a escolher. Entenda pedidos informais como "queria algo para ofe
     return await runGemini({ model: fallbackGeminiModel() }, prompt, systemInstruction, fallbackSignal);
   } catch (error) {
     const { kind, status } = providerError(error, fallbackSignal);
-    console.warn("[AI Engine] Shared Gemini unavailable", { kind, status });
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("[AI Engine] Shared Gemini unavailable", { kind, status, message });
     return null;
   }
 }
@@ -993,13 +995,21 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
       if (context.length > 10) context = context.slice(-10);
       contextCache.set(contextKey, context);
 
-      await whatsappManager.log(userId, "info", `Agente IA respondeu para ${jid}`, { 
-        provider: agent.provider, 
-        response: containsPaymentInstructions(finalReply) ? "Foram consultadas as instruções do pedido." : finalReply,
-        intent: parsed?.intent,
-        action: parsed?.tool || parsed?.action,
-        action_success: actionResult?.success
-      });
+      if (!localReply && !providerReply) {
+        await whatsappManager.log(userId, "error", `Falha do provedor IA (${agent.provider}) para ${jid} — menu enviado`, {
+          provider: agent.provider,
+          fallback_sent: true,
+          response: containsPaymentInstructions(finalReply) ? "Foram consultadas as instruções do pedido." : finalReply,
+        });
+      } else {
+        await whatsappManager.log(userId, "info", `Agente IA respondeu para ${jid}`, {
+          provider: providerReply ? agent.provider : "local",
+          response: containsPaymentInstructions(finalReply) ? "Foram consultadas as instruções do pedido." : finalReply,
+          intent: parsed?.intent,
+          action: parsed?.tool || parsed?.action,
+          action_success: actionResult?.success
+        });
+      }
     }
   } catch (err) {
     console.error("Agent handler error:", err);

@@ -19,15 +19,14 @@ import { readAgentPaymentMethods, readAgentPaymentReply } from "./agentPaymentRe
 import { requestHumanHandoff } from "./humanHandoff.ts";
 import { acceptSellerQuote, saveSellerQuote } from "./sellerQuotes.ts";
 import { clearGuidedCatalogState, processGuidedCatalogStep, saveGuidedCatalogList } from "./guidedCatalog.ts";
+import { getBookingLinkTool } from "../tools/automations/getBookingLink.ts";
 
 export const SALES_COMMANDS_HELP =
-  "Comandos rápidos disponíveis:\n" +
-  "• *catálogo* — ver produtos e preços\n" +
-  "• *quero N produto* — fazer pedido (ex: quero 2 camisetas)\n" +
-  "• *meu pedido* — ver estado do pedido\n" +
-  "• *quero pagar* — ver dados de pagamento\n" +
-  "• *cancelar pedido* — cancelar pedido em aberto\n" +
-  "• *falar com a equipa* — atendimento humano";
+  "Olá! Como posso ajudar-te hoje? Responde com o número da opção:\n\n" +
+  "1. Ver catálogo e preços\n" +
+  "2. Meu pedido e pagamento\n" +
+  "3. Marcar agendamento\n" +
+  "4. Falar com a equipa";
 
 const salesListCache = new Map<string, string[]>();
 
@@ -216,6 +215,49 @@ export async function handleSalesMessage(
     if (guidedReply) {
       await whatsappManager.sendMessage(userId, jid, guidedReply);
       return true;
+    }
+
+    // 4C. Clean numbered main menu (only when NOT inside an active guided catalog step)
+    if (/^[1-4]$/.test(text.trim())) {
+      const choice = text.trim();
+      if (choice === "1") {
+        const menuCatalog = readCatalogReply("catálogo", liveProducts, []);
+        if (menuCatalog?.listedProductIds?.length) {
+          salesListCache.set(contextKey, menuCatalog.listedProductIds);
+          await saveGuidedCatalogList(userId, resolvedContactId, menuCatalog.listedProductIds);
+        }
+        return await sendAndSaveQuote(
+          menuCatalog?.text || "Ainda não existem produtos publicados no catálogo.",
+          menuCatalog?.offer
+        );
+      }
+      if (choice === "2") {
+        const reply = await readAgentPaymentReply({ userId, phone: toolPhone, orderNumber });
+        await whatsappManager.sendMessage(userId, jid, reply);
+        return true;
+      }
+      if (choice === "3") {
+        const booking = await getBookingLinkTool.execute({}, toolContext).catch(() => null);
+        const bookingMsg = booking?.success
+          ? booking.message
+          : "Para marcar um agendamento, diz-me qual serviço, data e horário preferes que a nossa equipa ajuda-te a confirmar.";
+        await whatsappManager.sendMessage(userId, jid, bookingMsg);
+        return true;
+      }
+      if (choice === "4") {
+        await clearGuidedCatalogState(userId, resolvedContactId);
+        if (resolvedContactId && sourceMessageId) {
+          const res = await requestHumanHandoff(userId, resolvedContactId, sourceMessageId);
+          const msg =
+            res === "missing"
+              ? "Não consegui encaminhar agora. Aguarda um momento ou tenta novamente."
+              : "Encaminhei a tua conversa para a nossa equipa humana. Em breve alguém irá responder-te.";
+          await whatsappManager.sendMessage(userId, jid, msg);
+        } else {
+          await whatsappManager.sendMessage(userId, jid, "Encaminhei a tua conversa para a nossa equipa humana.");
+        }
+        return true;
+      }
     }
 
     const explicitPurchase = isExplicitPurchase(text);
