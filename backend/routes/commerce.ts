@@ -310,6 +310,12 @@ router.post("/orders/:id/cancel", salesTeam, async (req: CommerceRequest, res) =
   }
 
   try {
+    const { data: previous } = await supabaseAdmin.from("orders")
+      .select("status,order_number,customer_phone")
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
     const request = organizationId ? supabaseAdmin.rpc("agentx_seller_team_cancel_order", {
       p_actor: actorId, p_org: organizationId, p_order: orderId
     }) : supabaseAdmin.rpc("agentx_seller_cancel_order", { p_user: userId, p_order: orderId });
@@ -321,6 +327,24 @@ router.post("/orders/:id/cancel", salesTeam, async (req: CommerceRequest, res) =
     }
     if (error || data?.id !== orderId || !["cancelled", "expired"].includes(data.status)) {
       throw new Error("Cancellation was not acknowledged");
+    }
+    if (data.status === "cancelled" && previous?.status !== "cancelled") {
+      void (async () => {
+        const phone = normalizeContactPhone(data.customer_phone ?? previous?.customer_phone);
+        const orderNumber = data.order_number ?? previous?.order_number ?? orderId;
+        if (!phone || whatsappManager.getSession(userId)?.status !== "connected") return;
+        const msg = `O teu pedido *${orderNumber}* foi cancelado.\n\nResponde *1* para ver o catálogo novamente ou *4* para falar com a equipa.`;
+        await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, msg);
+      })().catch(() => console.warn("[Commerce] Could not send admin order cancellation notice"));
+    }
+    if (data.status === "cancelled" && previous?.status !== "cancelled") {
+      void (async () => {
+        const phone = normalizeContactPhone(data.customer_phone ?? previous?.customer_phone);
+        const orderNumber = data.order_number ?? previous?.order_number ?? orderId;
+        if (!phone || whatsappManager.getSession(userId)?.status !== "connected") return;
+        const msg = `O teu pedido *${orderNumber}* foi cancelado.\n\nResponde *1* para ver o catálogo novamente ou *4* para falar com a equipa.`;
+        await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, msg);
+      })().catch(() => console.warn("[Commerce] Could not send admin order cancellation notice"));
     }
     return res.json({ success: true, data: role === "owner" ? data : { id: data.id, status: data.status } });
   } catch {
