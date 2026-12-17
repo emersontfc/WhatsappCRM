@@ -18,7 +18,7 @@ export interface GuidedCatalogState {
 
 const memoryFallback = new Map<string, GuidedCatalogState>();
 const TTL_MS = 30 * 60 * 1000;
-const formatMoney = (value: number) => new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 }).format(value);
+const formatMoney = (value: number) => new Intl.NumberFormat("pt-MZ", { maximumFractionDigits: 2 }).format(value);
 
 const METHOD_SHORT_LABELS: Record<SellerMethod, string> = {
   mpesa: sellerMethods.mpesa,
@@ -101,11 +101,20 @@ export async function clearGuidedCatalogState(userId: string, contactId?: string
 }
 
 function isFreeFormEscape(text: string): boolean {
-  const normalized = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  const trimmed = text.trim();
+  if (trimmed.endsWith("?")) return true;
+  const normalized = trimmed.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   if (/^(?:catalogo|produtos|meu pedido|meus pedidos|quero pagar|cancelar pedido)$/.test(normalized)) {
     return true;
   }
-  if (isExplicitPurchase(text) || requestedCatalogQuantity(text) !== null) {
+  if (/^(?:ola|oi|bom dia|boa tarde|boa noite|obrigad[oa]|valeu|tchau|ate logo|ate ja)(?:\s|[!.,])*$/.test(normalized)) {
+    return true;
+  }
+  if (isExplicitPurchase(trimmed) || requestedCatalogQuantity(trimmed) !== null) {
+    return true;
+  }
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  if (tokens.length > 3 && !/^[1-9]\d*$/.test(trimmed)) {
     return true;
   }
   return false;
@@ -225,11 +234,18 @@ export async function processGuidedCatalogStep(params: {
     const chosenMethod = methods[idx];
     const productId = state.selected_product_id;
     const qty = state.quantity;
-    await clearGuidedCatalogState(userId, contactId);
     if (!productId || !qty) {
+      await clearGuidedCatalogState(userId, contactId);
       return "Não foi possível recuperar os dados do pedido. Escreve «catálogo» para recomeçar.";
     }
-    return await executeOrder(productId, qty, chosenMethod);
+    try {
+      const reply = await executeOrder(productId, qty, chosenMethod);
+      await clearGuidedCatalogState(userId, contactId);
+      return reply;
+    } catch (error) {
+      console.warn("[GuidedCatalog] Order execution failed; keeping state for retry:", error instanceof Error ? error.message : error);
+      return "Não foi possível concluir o pedido agora. Tenta escolher o método de pagamento novamente ou envia 0 para cancelar.";
+    }
   }
 
   return null;
