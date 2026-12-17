@@ -23,30 +23,50 @@ export default function ActivityLog() {
   const [searchTerm, setSearchTerm] = useState("");
 
   useEffect(() => {
-    const fetchLogs = async () => {
-      const userId = await getUserId();
-      if (!userId) return;
+    let active = true;
+    let refreshing = false;
 
-      const { data, error } = await supabase
-        .from("logs")
-        .select("*")
-        .eq("user_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(100);
+    const fetchLogs = async (silent = false) => {
+      if (!active || (silent && (refreshing || document.hidden))) return;
+      if (silent) refreshing = true;
+      try {
+        const userId = await getUserId();
+        if (!userId || !active) return;
 
-      if (error) console.error("Error fetching logs:", error);
-      else {
-        const normalized = (data || []).map((l: any) => ({
-          ...l,
-          level: l.type || l.level || 'info',
-          details: l.metadata || l.details || {}
-        }));
-        setLogs(normalized);
+        const { data, error } = await supabase
+          .from("logs")
+          .select("*")
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .limit(100);
+
+        if (!active) return;
+        if (error) {
+          console.error("Error fetching logs:", error);
+        } else {
+          const normalized = (data || []).map((l: any) => ({
+            ...l,
+            level: l.type || l.level || 'info',
+            details: l.metadata || l.details || {}
+          }));
+          setLogs(normalized);
+        }
+      } finally {
+        if (silent) refreshing = false;
+        if (!silent && active) setLoading(false);
       }
-      setLoading(false);
     };
 
-    fetchLogs();
+    void fetchLogs(false);
+    const poll = () => { void fetchLogs(true); };
+    const timer = window.setInterval(poll, 8_000);
+    document.addEventListener("visibilitychange", poll);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
   }, []);
 
   const filteredLogs = logs.filter(log => 
