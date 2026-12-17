@@ -4,6 +4,7 @@ import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { appointmentNotificationManageUrl } from "./appointmentManagement.ts";
+import { setReminderActionState } from "./guidedAppointments.ts";
 
 export type AppointmentNotificationKind = "confirmation" | "manual" | "reminder_24h" | "reminder_2h";
 type NotificationStatus = "sending" | "sent" | "retry" | "uncertain" | "ineligible";
@@ -51,6 +52,13 @@ async function sendClaimedNotification(userId: string, appointmentId: string, re
       if (result?.key?.id) {
         messageId = result.key.id;
         status = "sent";
+        if (kind === "reminder_24h" || kind === "reminder_2h" || kind === "manual") {
+          try {
+            const { data: appRow } = await supabaseAdmin.from("appointments")
+              .select("contact_id").eq("id", appointmentId).eq("user_id", userId).maybeSingle();
+            setReminderActionState(userId, appRow?.contact_id, appointmentId, appointment.time_zone);
+          } catch { /* non-blocking */ }
+        }
       }
     }
   } catch (error) {
