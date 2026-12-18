@@ -129,7 +129,7 @@ export default function Seller() {
                 <dt className="text-slate-600">Aviso por WhatsApp</dt>
                 <dd>{overview.settings.notification_phone ? `+${overview.settings.notification_phone}` : "Apenas no painel"}</dd>
               </dl>
-            : <PaymentSettings settings={overview.settings} onSave={(settings) => {
+            : <PaymentSettings settings={overview.settings} onCancel={overview.settings ? () => setEditing(false) : undefined} onSave={(settings) => {
                 setOverview((current) => current && { ...current, settings });
                 setEditing(false);
               }} />}
@@ -194,7 +194,7 @@ function SetupStep({ ready, title, detail, href, onClick }: {
     : <button type="button" className={className} onClick={onClick}>{content}</button>}</li>;
 }
 
-function PaymentSettings({ settings, onSave }: { settings: SellerSettings | null; onSave: (settings: SellerSettings) => void }) {
+function PaymentSettings({ settings, onSave, onCancel }: { settings: SellerSettings | null; onSave: (settings: SellerSettings) => void; onCancel?: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -248,6 +248,9 @@ function PaymentSettings({ settings, onSave }: { settings: SellerSettings | null
       </label>
     </div>
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    <div><Button type="submit" disabled={saving}>{saving ? "A guardar…" : "Guardar métodos"}</Button></div>
+    <div className="flex flex-wrap items-center gap-2">
+      <Button type="submit" disabled={saving}>{saving ? "A guardar…" : "Guardar métodos"}</Button>
+      {onCancel && <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>Cancelar</Button>}
+    </div>
   </form>;
 }

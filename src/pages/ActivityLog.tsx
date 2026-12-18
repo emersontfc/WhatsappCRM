@@ -21,6 +21,7 @@ export default function ActivityLog() {
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [levelFilter, setLevelFilter] = useState("ALL");
 
   useEffect(() => {
     let active = true;
@@ -69,10 +70,18 @@ export default function ActivityLog() {
     };
   }, []);
 
-  const filteredLogs = logs.filter(log => 
-    log.message?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    log.level?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredLogs = logs.filter((log) => {
+    const level = String(log.level || "").toLowerCase();
+    const matchesSearch =
+      log.message?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      level.includes(searchTerm.toLowerCase());
+    const matchesLevel =
+      levelFilter === "ALL" ||
+      (levelFilter === "WARNING"
+        ? level === "warn" || level === "warning"
+        : level === levelFilter.toLowerCase());
+    return matchesSearch && matchesLevel;
+  });
 
   const getLevelIcon = (level: string) => {
     switch (level) {
@@ -112,10 +121,21 @@ export default function ActivityLog() {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <Button variant="outline" className="rounded-xl border-slate-200">
-          <Filter size={16} className="mr-2" />
-          Filtrar por Nível
-        </Button>
+        <div className="relative flex items-center">
+          <Filter size={16} className="pointer-events-none absolute left-3 text-slate-400" />
+          <select
+            aria-label="Filtrar por Nível"
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value)}
+            className="h-10 rounded-xl border border-slate-200 bg-white pl-9 pr-8 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+          >
+            <option value="ALL">Todos os níveis</option>
+            <option value="INFO">INFO</option>
+            <option value="SUCCESS">SUCCESS</option>
+            <option value="WARNING">WARNING</option>
+            <option value="ERROR">ERROR</option>
+          </select>
+        </div>
       </div>
 
       {loading ? (

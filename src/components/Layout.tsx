@@ -343,7 +343,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         )}>
           <div className={cn(
             "max-w-7xl mx-auto w-full",
-            location.pathname.startsWith("/messages") ? "flex-1 flex flex-col min-h-0 min-w-0" : "pb-16 sm:pb-20"
+            location.pathname.startsWith("/messages") ? "flex-1 flex flex-col min-h-0 min-w-0" : "pb-24 sm:pb-28"
           )}>
             {children}
           </div>
