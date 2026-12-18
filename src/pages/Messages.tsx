@@ -967,12 +967,12 @@ export default function Messages() {
   });
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden sm:gap-4">
+    <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden sm:gap-3 2xl:gap-4">
       {/* ═══════════════════════════════════════════════════════════════════ */}
       {/* COLUNA 1 (ESQUERDA): LISTA DE CONVERSAS & FILTROS                  */}
       {/* ═══════════════════════════════════════════════════════════════════ */}
       <Card className={cn(
-        "w-full lg:w-80 shrink-0 flex flex-col overflow-hidden transition-all duration-300 border-slate-100 shadow-sm bg-white h-full",
+        "w-full lg:w-64 2xl:w-80 shrink-0 flex flex-col overflow-hidden transition-all duration-300 border-slate-100 shadow-sm bg-white h-full",
         showChatOnMobile ? "hidden lg:flex" : "flex"
       )}>
         {/* Search Header */}
@@ -1131,7 +1131,7 @@ export default function Messages() {
           <>
             {/* Header com Modo Humano / IA */}
             <div className="p-2 sm:p-4 border-b border-slate-100 flex items-center justify-between bg-white z-10 shrink-0 gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-3 min-w-0 flex-1 overflow-hidden">
                 <Button
                   variant="ghost"
                   size="icon"
@@ -1203,13 +1203,13 @@ export default function Messages() {
                   {selectedContact.ai_paused ? (
                     <>
                       <Bot size={14} className="sm:mr-1.5" />
-                      <span className="hidden sm:inline">Retomar IA</span>
+                      <span className={showCrmPanel ? "hidden 2xl:inline" : "hidden sm:inline"}>Retomar IA</span>
                       <span className="sm:hidden text-[10px]">IA</span>
                     </>
                   ) : (
                     <>
                       <UserCheck size={14} className="sm:mr-1.5" />
-                      <span className="hidden sm:inline">Assumir Conversa</span>
+                      <span className={showCrmPanel ? "hidden 2xl:inline" : "hidden sm:inline"}>Assumir Conversa</span>
                       <span className="sm:hidden text-[10px]">Humano</span>
                     </>
                   )}
@@ -1581,7 +1581,7 @@ export default function Messages() {
       {selectedContact && showCrmPanel && (
         <>
           {/* Desktop: Coluna 3 fixada (>= xl) */}
-          <Card className="w-80 shrink-0 hidden xl:flex flex-col overflow-hidden border-slate-100 shadow-sm bg-white animate-in slide-in-from-right-4 duration-300 h-full">
+          <Card className="w-64 2xl:w-80 shrink-0 hidden xl:flex flex-col overflow-hidden border-slate-100 shadow-sm bg-white animate-in slide-in-from-right-4 duration-300 h-full">
             <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <User size={16} className="text-emerald-600" />
