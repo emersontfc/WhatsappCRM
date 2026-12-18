@@ -159,11 +159,23 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     }
   ];
 
+  // Hide irrelevant navigation items for non-admin users based on business mode
+  const NICHE_HIDDEN_PATHS: Partial<Record<CanonicalBusinessType, ReadonlySet<string>>> = {
+    retail: new Set(["/appointments", "/groups"]),
+    restaurant: new Set(["/appointments", "/groups"]),
+    clinic: new Set(["/seller", "/orders", "/team", "/groups"]),
+    services: new Set(["/seller", "/orders", "/team", "/groups"]),
+   };
+ const hiddenPaths = isAdmin || activeNiche === "general" ? undefined : NICHE_HIDDEN_PATHS[activeNiche];
+  
   // Filter sections based on plan
   const visibleSections = sections.map(section => ({
     ...section,
     items: section.items.filter(item => {
       if ("premiumOnly" in item && item.premiumOnly && (!userPlan || userPlan === "Free")) {
+        return false;
+      }
+      if (hiddenPaths?.has(item.path)) {
         return false;
       }
       return true;
@@ -245,6 +257,19 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         </nav>
 
         <div className="p-6 border-t-2 border-slate-50 bg-slate-50/30">
+          {!isAdmin && (
+            <Link
+              to="/settings?tab=niche"
+              className="flex items-center justify-between px-4 py-2 mb-2 rounded-xl text-[11px] font-medium text-slate-500 hover:text-emerald-700 hover:bg-emerald-50/70 transition-colors"
+            >
+              <span className="truncate">
+                Modo: {NICHE_CONFIGS[activeNiche]?.label || "Geral"}
+              </span>
+              <span className="text-[10px] font-semibold text-emerald-600 shrink-0 ml-2">
+                Alterar
+              </span>
+            </Link>
+          )}
           <Button
             variant="ghost"
             className="w-full justify-start gap-3 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all font-medium text-sm"
