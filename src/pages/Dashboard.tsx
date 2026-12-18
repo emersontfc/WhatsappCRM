@@ -71,16 +71,18 @@ const WeeklyActivityChart = ({
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   
-  const maxCount = Math.max(...data.map(d => d.count), 5);
+  const rawMax = Math.max(...data.map(d => d.count), 4);
+  const maxCount = rawMax % 2 === 0 ? rawMax : rawMax + 1;
   const width = 500;
   const height = 145;
-  const paddingX = 25;
+  const paddingLeft = 36;
+  const paddingRight = 20;
   const paddingY = 22;
-  const graphWidth = width - paddingX * 2;
+  const graphWidth = width - paddingLeft - paddingRight;
   const graphHeight = height - paddingY * 2;
 
   const points = data.map((d, idx) => {
-    const x = paddingX + (idx / Math.max(data.length - 1, 1)) * graphWidth;
+    const x = paddingLeft + (idx / Math.max(data.length - 1, 1)) * graphWidth;
     const y = height - paddingY - (d.count / maxCount) * graphHeight;
     return { x, y, ...d };
   });
@@ -113,16 +115,25 @@ const WeeklyActivityChart = ({
         {[0, 0.5, 1].map((ratio, i) => {
           const y = height - paddingY - ratio * graphHeight;
           return (
-            <line
-              key={i}
-              x1={paddingX}
-              y1={y}
-              x2={width - paddingX}
-              y2={y}
-              stroke="#f1f5f9"
-              strokeDasharray="4 4"
-              strokeWidth="1"
-            />
+            <g key={i}>
+              <line
+                x1={paddingLeft}
+                y1={y}
+                x2={width - paddingRight}
+                y2={y}
+                stroke="#f1f5f9"
+                strokeDasharray="4 4"
+                strokeWidth="1"
+              />
+              <text
+                x={paddingLeft - 8}
+                y={y + 3}
+                textAnchor="end"
+                className="text-[9px] font-bold fill-slate-400"
+              >
+                {Math.round(ratio * maxCount)}
+              </text>
+            </g>
           );
         })}
 
@@ -809,7 +820,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
               <Kpi3Icon size={18} className="sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Ações do agente</p>
+              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 leading-tight mb-0.5">Ações do agente</p>
               <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.actions}</p>
             </div>
           </div>
@@ -1002,7 +1013,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
             <CardHeader className="p-5 border-b border-slate-50">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base font-bold text-slate-900">Conexão WhatsApp</CardTitle>
-                <Badge variant={status === "connected" ? "success" : "warning"} className="text-[10px] font-bold">
+                <Badge variant={status === "connected" ? "success" : "warning"} className="text-[10px] font-bold whitespace-nowrap shrink-0">
                   {status === "connected" ? "Instância Ativa" : "Desconectado"}
                 </Badge>
               </div>
