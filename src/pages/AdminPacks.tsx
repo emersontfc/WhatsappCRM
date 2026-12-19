@@ -105,7 +105,7 @@ export default function AdminPacks() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-slate-900">Gerenciar Model Packs</h1>
+      <h1 className="text-2xl font-bold text-slate-900">Gerir Model Packs</h1>
       
       <Card className="p-6 space-y-4">
         <h2 className="text-lg font-semibold text-slate-900">Modelo JSON</h2>
