@@ -32,10 +32,10 @@ const DigitalOrders = lazy(() => import("./pages/DigitalOrders"));
 const PublicBooking = lazy(() => import("./pages/PublicBooking"));
 const Docs = lazy(() => import("./pages/Docs"));
 
-function PageLoading({ label }: { label: string }) {
+function PageLoading({ label }: { label: string }) { const isLanding = window.location.pathname === "/";
   return (
-    <div className="flex h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600" role="status">
-      <div aria-hidden="true" className="h-8 w-8 animate-spin rounded-full border-4 border-emerald-600 border-t-transparent" />
+    <div className={`flex h-screen flex-col items-center justify-center gap-3 ${isLanding ? "bg-[#030712] text-slate-300" : "bg-slate-50 text-slate-600"}`} role="status">
+      <div aria-hidden="true" className={`h-8 w-8 animate-spin rounded-full border-4 border-t-transparent ${isLanding ? "border-emerald-400" : "border-emerald-600"}`} />
       <span>{label}</span>
     </div>
   );

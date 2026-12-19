@@ -11,8 +11,7 @@ export const AgentXIcon = ({ size = 28, className }: { size?: number; className?
   return (
     <img
       src={`${import.meta.env.BASE_URL}agentx-mark-v2.svg`}
-      alt=""
-      aria-hidden="true"
+     alt="AgentX 2.0 by Kazix"
       width={size}
       height={size}
       className={cn("shrink-0", className)}
