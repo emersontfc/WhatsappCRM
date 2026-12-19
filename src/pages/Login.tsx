@@ -29,15 +29,15 @@ export default function Login() {
 
     // Basic Validation
     if (!email || !password) {
-      setError("Por favor, preencha todos os campos.");
+      setError("Por favor, preenche todos os campos.");
       return;
     }
     if (isRegistering && !name) {
-      setError("Por favor, informe seu nome.");
+      setError("Por favor, indica o teu nome.");
       return;
     }
     if (password.length < 6) {
-      setError("A senha deve ter pelo menos 6 caracteres.");
+      setError("A palavra-passe deve ter pelo menos 6 caracteres.");
       return;
     }
 
@@ -54,7 +54,7 @@ export default function Login() {
 
       const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (signInError?.code === "invalid_credentials" || signInError?.message === "Invalid login credentials") {
-        throw new Error("E-mail ou senha incorretos.");
+        throw new Error("E-mail ou palavra-passe incorretos.");
       }
       if (signInError) throw signInError;
 
@@ -71,7 +71,7 @@ export default function Login() {
       ) {
         setError("Não foi possível contactar o serviço de autenticação. Tenta novamente em instantes.");
       } else {
-        setError(raw || "Falha na autenticação. Tente novamente.");
+        setError(raw || "Falha na autenticação. Tenta novamente.");
       }
     } finally {
       setLoading(false);
@@ -81,19 +81,19 @@ export default function Login() {
   return (
     <div className="min-h-[100dvh] bg-slate-50 flex flex-col lg:flex-row overflow-x-hidden">
       {/* Left Side - Visual/Branding */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-white items-center justify-center p-12 overflow-hidden border-r border-slate-200">
+      <div className="hidden lg:flex lg:w-1/2 lg:flex-col relative bg-white justify-between p-10 xl:p-12 overflow-hidden border-r border-slate-200">
         <div className="absolute top-0 left-0 w-full h-full opacity-10">
           <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-emerald-500 blur-[120px] rounded-full"></div>
           <div className="absolute bottom-[-10%] right-[-10%] w-[60%] h-[60%] bg-blue-500 blur-[120px] rounded-full"></div>
         </div>
         
         <motion.div 
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-          className="relative z-10 space-y-8 max-w-lg"
+          initial={{ y: 8 }}
+          animate={{ y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="relative z-10 my-auto space-y-6 xl:space-y-8 max-w-lg"
         >
-          <Link to="/" className="flex items-center gap-4 group mb-12">
+          <Link to="/" className="flex items-center gap-4 group mb-6 xl:mb-10">
             <AgentXLogo size="lg" />
           </Link>
           
@@ -136,7 +136,7 @@ export default function Login() {
         </motion.div>
 
         {/* Decorative elements */}
-        <div className="absolute bottom-10 left-10 text-[10px] uppercase tracking-[0.5em] text-slate-300 font-black italic">
+        <div className="relative z-10 pt-10 text-[10px] uppercase tracking-[0.5em] text-slate-300 font-black italic">
           AgentX · CRM para WhatsApp
         </div>
       </div>
@@ -179,7 +179,7 @@ export default function Login() {
                     <motion.div
                       role="alert"
                       initial={{ opacity: 0, y: -10 }}
-                      animate={{ opacity: 1, y: 0 }}
+                      animate={{ y: 0 }}
                       className="p-4 rounded-xl bg-red-50 text-red-600 text-sm font-bold border border-red-100"
                     >
                     {error}
