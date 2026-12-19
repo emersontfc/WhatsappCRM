@@ -184,7 +184,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
 
   // Add conditional items to the System section
   if (isAdmin) {
-    visibleSections.find(s => s.title === "Sistema")?.items.push({ name: "Gerenciar Packs", path: "/admin/packs", icon: Package });
+    visibleSections.find(s => s.title === "Sistema")?.items.push({ name: "Gerir Packs", path: "/admin/packs", icon: Package });
   }
 
   if (userPlan === "Free") {
