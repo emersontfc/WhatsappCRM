@@ -665,7 +665,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     {accessError ? <>
       <p role="alert" className="text-sm text-rose-800">{accessError}</p>
       <div className="flex flex-wrap items-center gap-4">
-        <Button onClick={fetchData} variant="outline" disabled={loading}>Verificar acesso</Button>
+        <Button onClick={() => fetchData()} variant="outline" disabled={loading}>Verificar acesso</Button>
         <Link to={teamHref} className="text-sm font-semibold text-emerald-800 underline">Voltar à equipa</Link>
       </div>
     </> : <p role="status" className="text-sm text-slate-600">A verificar o teu acesso…</p>}
@@ -691,7 +691,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           {scoped && <Link to={teamHref} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">
             Voltar à equipa
           </Link>}
-          <Button variant="outline" size="sm" onClick={fetchData} className="gap-2">
+          <Button variant="outline" size="sm" onClick={() => fetchData()} className="gap-2">
             <RefreshCw size={16} className={cn(loading && "animate-spin")} /> Atualizar
           </Button>
           {canManageSales && <Button variant="outline" onClick={() => setShowProductModal(true)} className="gap-2 border-slate-200">
@@ -947,7 +947,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           {loading ? <p role="status">A carregar comprovativos…</p> : proofsUnavailable ? (
             <div role="status" className="rounded-xl border p-4">
               <p className="mb-2 text-sm">Não foi possível consultar os comprovativos.</p>
-              <Button size="sm" onClick={fetchData}>Tentar novamente</Button>
+              <Button size="sm" onClick={() => fetchData()}>Tentar novamente</Button>
             </div>
           ) : pendingProofs.length === 0 ? (
             <Card className="border-dashed border-2 py-12 text-center text-slate-400">
