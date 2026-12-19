@@ -646,7 +646,7 @@ export default function Appointments() {
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
                 <CalendarIcon size={16} className="text-slate-400" />
                 <input
-                  type="date"
+                  type="date" lang="pt-MZ"
                   value={filterDate}
                   onChange={(e) => setFilterDate(e.target.value)}
                   className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
@@ -1097,7 +1097,7 @@ export default function Appointments() {
           <div role="dialog" aria-modal="true" aria-labelledby="appointment-heading"
             className="max-h-[calc(100dvh-2rem)] w-full max-w-lg space-y-4 overflow-y-auto rounded-3xl border border-slate-100 bg-white p-4 shadow-2xl sm:p-6">
             <div className="flex justify-between items-center border-b pb-3">
-              <h3 id="appointment-heading" className="text-base font-bold text-slate-900">{editingAppointment ? "Editar" : "Marcar"} {appointmentLabel}</h3>
+              <h3 id="appointment-heading" className="text-base font-bold text-slate-900">{editingAppointment ? `Editar ${appointmentLabel}` : clinic ? "Marcar consulta" : salon ? "Marcar atendimento" : "Nova marcação"}</h3>
               <button type="button" disabled={savingAppointment} aria-label="Fechar" onClick={() => setShowAppModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
             </div>
 
@@ -1163,7 +1163,7 @@ export default function Appointments() {
                   <div>
                     <label htmlFor="appointment-date" className="block mb-1">Data *</label>
                     <input id="appointment-date"
-                      type="date"
+                      type="date" lang="pt-MZ"
                       required
                       value={appForm.appointment_date}
                       onChange={e => setAppForm({...appForm, appointment_date: e.target.value})}
