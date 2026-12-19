@@ -121,7 +121,8 @@ type Plan = {
 type Plans =
   | { state: "loading" | "error" }
   | { state: "loaded"; items: Plan[] };
-
+const formatNumber = (value: number) =>
+    Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 function Pricing() {
   const [plans, setPlans] = useState<Plans>({ state: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -147,17 +148,17 @@ function Pricing() {
           <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">Compara os limites e os recursos disponíveis para a tua operação.</p>
         </div>
         {plans.state === "loaded" && plans.items.length > 0 ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             {plans.items.map((plan) => (
               <article key={plan.id} className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-5 sm:p-6">
                 <h3 className="text-lg font-semibold">{plan.name}</h3>
                 <p className="mt-3 text-3xl font-bold tracking-tight">
-                  {new Intl.NumberFormat("pt-MZ").format(plan.price)} <span className="text-sm font-medium tracking-normal text-slate-300">MT/mês</span>
+                  {formatNumber(plan.price)} <span className="text-sm font-medium tracking-normal text-slate-300">MT/mês</span>
                 </p>
                 <ul className="my-5 flex-1 space-y-2 text-sm leading-relaxed text-slate-300">
                   <li>Ligação ao WhatsApp</li>
-                  <li>{plan.max_contacts === 999999 ? "Contactos ilimitados" : `${plan.max_contacts} contactos`}</li>
-                  <li>{plan.max_messages_per_day} mensagens por dia</li>
+                  <li>{plan.max_contacts >= 999999 ? "Contactos ilimitados" : `${formatNumber(plan.max_contacts)} contactos`}</li>
+                  <li>{plan.max_messages_per_day >= 999999 ? "Mensagens ilimitadas" : `${formatNumber(plan.max_messages_per_day)} mensagens por dia`}</li>
                   {plan.ai_enabled && <li>Agente de IA disponível</li>}
                 </ul>
                 <Link to="/login" className={secondaryLink}>Aceder ao AgentX <ArrowRight size={16} aria-hidden="true" /></Link>
