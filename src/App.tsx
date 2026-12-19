@@ -14,6 +14,7 @@ const Onboarding = lazy(() => import("./pages/Onboarding"));
 const Contacts = lazy(() => import("./pages/Contacts"));
 const Messages = lazy(() => import("./pages/Messages"));
 const Settings = lazy(() => import("./pages/Settings"));
+const Connectors = lazy(() => import("./pages/Connectors"));
 const Automations = lazy(() => import("./pages/Automations"));
 const Schedule = lazy(() => import("./pages/Schedule"));
 const Agent = lazy(() => import("./pages/Agent"));
@@ -135,6 +136,10 @@ export default function App() {
           <Route
             path="/activity"
             element={user ? <Layout user={user}><ActivityLog key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/connectors"
+            element={user ? <Layout user={user}><Connectors key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/settings"
