@@ -3,6 +3,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { readContactPhone } from "../../shared/contactPhone.ts";
 import { appointmentZone, getAppointmentTimeZone } from "./appointmentReminders.ts";
+import { syncAppointmentToGoogleCalendar } from "./googleCalendar.ts";
 
 export type AppointmentStep = "choose_service" | "choose_slot" | "reminder_action" | "reschedule_slot";
 
@@ -193,7 +194,7 @@ export async function processGuidedAppointmentStep(params: {
       return "Não consegui identificar o teu número de telefone para concluir a marcação. Envia 4 para falar com a equipa.";
     }
     try {
-      const { error } = await supabaseAdmin.rpc("agentx_save_appointment", {
+      const { data: saved, error } = await supabaseAdmin.rpc("agentx_save_appointment", {
         p_user: userId,
         p_appointment: null,
         p_input: {
@@ -213,6 +214,11 @@ export async function processGuidedAppointmentStep(params: {
         }
         throw error;
       }
+      if (saved?.appointment) {
+        void syncAppointmentToGoogleCalendar(saved.appointment).catch((err) =>
+          console.error("[GuidedAppointments] Google Calendar sync failed on create:", err instanceof Error ? err.message : err)
+        );
+      }
       clearGuidedAppointmentState(userId, contactId);
       return `Marcação confirmada! *${state.selectedService?.name ?? "Serviço"}* em *${chosen.label}* (${state.timeZone}).`;
     } catch (err) {
@@ -224,12 +230,17 @@ export async function processGuidedAppointmentStep(params: {
   if (state.step === "reminder_action" && state.appointmentId) {
     if (trimmed === "1") {
       try {
-        await supabaseAdmin.rpc("agentx_save_appointment", {
+        const { data: saved } = await supabaseAdmin.rpc("agentx_save_appointment", {
           p_user: userId,
           p_appointment: state.appointmentId,
           p_input: { status: "confirmed" },
           p_public: false,
         }).abortSignal(AbortSignal.timeout(8_000));
+        if (saved?.appointment) {
+          void syncAppointmentToGoogleCalendar(saved.appointment).catch((err) =>
+            console.error("[GuidedAppointments] Google Calendar sync failed on confirm:", err instanceof Error ? err.message : err)
+          );
+        }
         clearGuidedAppointmentState(userId, contactId);
         return "Presença confirmada! Até breve.";
       } catch {
@@ -250,12 +261,17 @@ export async function processGuidedAppointmentStep(params: {
     }
     if (trimmed === "3") {
       try {
-        await supabaseAdmin.rpc("agentx_save_appointment", {
+        const { data: saved } = await supabaseAdmin.rpc("agentx_save_appointment", {
           p_user: userId,
           p_appointment: state.appointmentId,
           p_input: { status: "cancelled" },
           p_public: false,
         }).abortSignal(AbortSignal.timeout(8_000));
+        if (saved?.appointment) {
+          void syncAppointmentToGoogleCalendar(saved.appointment).catch((err) =>
+            console.error("[GuidedAppointments] Google Calendar sync failed on cancel:", err instanceof Error ? err.message : err)
+          );
+        }
         clearGuidedAppointmentState(userId, contactId);
         return "A tua marcação foi cancelada e o horário ficou livre novamente.";
       } catch {
@@ -273,7 +289,7 @@ export async function processGuidedAppointmentStep(params: {
     }
     const chosen = slots[idx];
     try {
-      const { error } = await supabaseAdmin.rpc("agentx_save_appointment", {
+      const { data: saved, error } = await supabaseAdmin.rpc("agentx_save_appointment", {
         p_user: userId,
         p_appointment: state.appointmentId,
         p_input: { appointment_date: chosen.date, start_time: chosen.startTime },
@@ -284,6 +300,11 @@ export async function processGuidedAppointmentStep(params: {
           return "Esse horário acabou de ser ocupado. Escolhe outro número da lista (ou 0 para cancelar).";
         }
         throw error;
+      }
+      if (saved?.appointment) {
+        void syncAppointmentToGoogleCalendar(saved.appointment).catch((err) =>
+          console.error("[GuidedAppointments] Google Calendar sync failed on reschedule:", err instanceof Error ? err.message : err)
+        );
       }
       clearGuidedAppointmentState(userId, contactId);
       return `Marcação remarcada com sucesso para *${chosen.label}* (${state.timeZone}).`;

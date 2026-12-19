@@ -25,6 +25,7 @@ import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
+import integrationRoutes from "./backend/routes/integrations.ts";
 import { startScheduler } from "./backend/scheduler.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import fs from "fs";
@@ -136,6 +137,7 @@ async function startServer() {
   app.use("/api/catalog-campaigns", authenticate, catalogCampaignRoutes);
   app.use("/api/v2/commerce", authenticate, v2CommerceRoutes);
   app.use("/api/company", authenticate, companyRoutes);
+  app.use("/api/integrations", integrationRoutes);
 
   // Secure uploads access with strict Path Traversal sanitization
   const uploadsDir = path.join(process.cwd(), "uploads");

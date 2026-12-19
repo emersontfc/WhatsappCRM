@@ -27,7 +27,8 @@ import {
   UserPlus,
   CalendarCheck,
   BookOpen,
-  ShoppingCart
+  ShoppingCart,
+  Plug
 } from "lucide-react";
 import AgentXLogo from "./AgentXLogo";
 import { supabase } from "../supabase";
@@ -154,6 +155,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       items: [
         { name: "Atividade", path: "/activity", icon: Activity },
         { name: "Documentação", path: "/docs", icon: BookOpen },
+        { name: "Conectores", path: "/connectors", icon: Plug },
         { name: "Configurações", path: "/settings", icon: Settings },
       ]
     }

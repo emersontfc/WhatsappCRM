@@ -8,6 +8,7 @@ import { appointmentInstant, appointmentZone, getAppointmentTimeZone } from "../
 import { dispatchAppointmentNotification, manualAppointmentKind } from "../services/appointmentDelivery.ts";
 import { appointmentManageHash, appointmentManagePath, appointmentManageToken, appointmentManageTokenPattern,
   appointmentManageUrl } from "../services/appointmentManagement.ts";
+import { deleteAppointmentFromGoogleCalendar, syncAppointmentToGoogleCalendar } from "../services/googleCalendar.ts";
 
 const router = Router();
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -91,8 +92,9 @@ function saveFields(body: Record<string, unknown>) {
 
 type Appointment = {
   id: string; user_id: string; schedule_revision: string; appointment_date: string; start_time: string;
-  end_time: string; start_at: string | null; time_zone: string | null; customer_phone: string | null; status: string;
-  service_id: string | null; professional_id: string | null;
+  end_time: string; start_at: string | null; time_zone: string | null; customer_name?: string | null;
+  customer_phone: string | null; notes?: string | null; status: string;
+  service_id: string | null; professional_id: string | null; google_event_id?: string | null;
 };
 type ServiceLabel = { id: string; name: string; price: number; duration_minutes: number };
 type ProfessionalLabel = { id: string; name: string; role: string | null };
@@ -185,6 +187,9 @@ router.post("/public/book", async (req, res) => {
     if (!manageAvailable) return res.status(409).json({ error: "Esta marcação já foi registada. Usa o link privado recebido ou fala com o estabelecimento." });
     const managePath = appointmentManagePath(userId, token);
 
+    void syncAppointmentToGoogleCalendar(appointment).catch((err) =>
+      console.error("[Appointments] Google Calendar sync failed on public book:", err instanceof Error ? err.message : err)
+    );
     const [labels, delivery] = await Promise.allSettled([
       appointmentLabels(userId, [appointment]),
       dispatchAppointmentNotification(userId, appointment.id, appointment.schedule_revision, "confirmation")
@@ -234,12 +239,28 @@ function manageAppointment(action: "read" | "slots" | "reschedule" | "cancel") {
       if (action === "reschedule" && !data.replayed) {
         void dispatchAppointmentNotification(data.userId, data.data.id, data.data.revision, "confirmation")
           .catch(() => console.warn("[Appointments] Could not immediately send reschedule confirmation"));
+        void (async () => {
+          const { data: row } = await supabaseAdmin.from("appointments")
+            .select("id,user_id,appointment_date,start_time,end_time,time_zone,status,customer_name,customer_phone,notes,service_id,professional_id,google_event_id")
+            .eq("id", data.data.id).eq("user_id", data.userId).maybeSingle();
+          if (row) await syncAppointmentToGoogleCalendar(row);
+        })().catch((err) => console.error("[Appointments] Google Calendar sync failed on reschedule:", err instanceof Error ? err.message : err));
       }
       if (action === "cancel" && !data.replayed) {
         void (async () => {
           const { data: row } = await supabaseAdmin.from("appointments")
-            .select("customer_phone,appointment_date,start_time")
+            .select("customer_phone,appointment_date,start_time,google_event_id")
             .eq("id", data.data.id).eq("user_id", data.userId).maybeSingle();
+          if (row?.google_event_id) {
+            try {
+              await deleteAppointmentFromGoogleCalendar(data.userId, row.google_event_id);
+              await supabaseAdmin.from("appointments")
+                .update({ google_event_id: null })
+                .eq("id", data.data.id).eq("user_id", data.userId);
+            } catch (err) {
+              console.error("[Appointments] Google Calendar delete failed on self-service cancel:", err instanceof Error ? err.message : err);
+            }
+          }
           const phone = readContactPhone(row?.customer_phone);
           if (!phone || whatsappManager.getSession(data.userId)?.status !== "connected") return;
           const timeText = typeof row?.start_time === "string" ? row.start_time.slice(0, 5) : "";
@@ -315,6 +336,11 @@ router.post("/", async (req: AuthRequest, res) => {
     const body = req.body ?? {};
     const requestId = isUuid(body.request_id) ? body.request_id : randomUUID();
     const { appointment, replayed } = await saveAppointment(userId, null, { ...body, request_id: requestId }, false);
+    if (!replayed) {
+      void syncAppointmentToGoogleCalendar(appointment).catch((err) =>
+        console.error("[Appointments] Google Calendar sync failed on create:", err instanceof Error ? err.message : err)
+      );
+    }
     const phone = readContactPhone(appointment.customer_phone);
     if (phone && !replayed) {
       try {
@@ -347,6 +373,9 @@ router.put("/:id", async (req: AuthRequest, res) => {
       .abortSignal(AbortSignal.timeout(5_000))
       .maybeSingle();
     const { appointment } = await saveAppointment(userId, req.params.id, req.body ?? {}, false);
+    void syncAppointmentToGoogleCalendar(appointment).catch((err) =>
+      console.error("[Appointments] Google Calendar sync failed on update:", err instanceof Error ? err.message : err)
+    );
     if (appointment.status === "cancelled" && previous?.status !== "cancelled") {
       void (async () => {
         const phone = readContactPhone(appointment.customer_phone);
@@ -399,11 +428,22 @@ router.post("/:id/reminder", async (req: AuthRequest, res) => {
 router.delete("/:id", async (req: AuthRequest, res) => {
   if (!isUuid(req.params.id)) return res.status(404).json({ error: "Marcação não encontrada." });
   try {
+    const { data: existing } = await supabaseAdmin.from("appointments")
+      .select("google_event_id")
+      .eq("id", req.params.id)
+      .eq("user_id", req.user!.id)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
     const { data, error } = await supabaseAdmin.rpc("agentx_delete_appointment", {
       p_user: req.user!.id, p_appointment: req.params.id
     }).abortSignal(AbortSignal.timeout(8_000));
     if (error) throw error;
     if (!data) return res.status(404).json({ error: "Marcação não encontrada." });
+    if (existing?.google_event_id) {
+      void deleteAppointmentFromGoogleCalendar(req.user!.id, existing.google_event_id).catch((err) =>
+        console.error("[Appointments] Google Calendar delete failed on delete:", err instanceof Error ? err.message : err)
+      );
+    }
     return res.json({ success: true });
   } catch (error) {
     return appointmentError(res, error);
