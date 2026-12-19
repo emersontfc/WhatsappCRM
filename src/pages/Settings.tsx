@@ -545,16 +545,16 @@ export default function Settings() {
                       <p className="text-xs font-bold uppercase text-slate-500">Plano Atual</p>
                       <div className={cn(
                         "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase",
-                        profile.plan === "Premium" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-700"
+                        (profile.role === "admin" || profile.role === "superadmin") ? "bg-emerald-100 text-emerald-700" : profile.plan === "Premium" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-700"
                       )}>
-                        {profile.plan || "Gratuito"}
+                        {(profile.role === "admin" || profile.role === "superadmin") ? "Admin" : (profile.plan || "Gratuito")}
                       </div>
                     </div>
 
                     <div className="space-y-1">
                       <p className="text-xs font-bold uppercase text-slate-500">Status</p>
                       <p className="text-sm font-medium">
-                        {profile.plan === "Free" ? (
+                        {(profile.role === "admin" || profile.role === "superadmin") ? (<span className="text-emerald-600">Ativo (Administrador)</span>) : profile.plan === "Free" ? (
                           <span className="text-slate-600">Ativo (Plano Gratuito)</span>
                         ) : (
                           <span className="text-emerald-600">Ativo</span>
@@ -565,9 +565,9 @@ export default function Settings() {
                     <div className="space-y-1">
                       <p className="text-xs font-bold uppercase text-slate-500">Data de Expiração</p>
                       <p className="text-sm font-medium text-slate-900">
-                        {profile.plan === "Free" ? "Perpétuo" : (profile.expires_at ? new Date(profile.expires_at).toLocaleDateString() : "N/A")}
+                        {(profile.role === "admin" || profile.role === "superadmin" || profile.plan === "Free") ? "Perpétuo" : (profile.expires_at ? new Date(profile.expires_at).toLocaleDateString("pt-MZ", { day: "2-digit", month: "2-digit", year: "numeric" }) : "N/A")}
                       </p>
-                      {profile.plan !== "Free" && profile.expires_at && (
+                      {profile.role !== "admin" && profile.role !== "superadmin" && profile.plan !== "Free" && profile.expires_at && (
                         <p className="text-[10px] text-slate-500">
                           {Math.max(0, Math.ceil((new Date(profile.expires_at).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)))} dias restantes
                         </p>
@@ -874,7 +874,7 @@ export default function Settings() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <select 
+                          {(user.role === "admin" || user.role === "superadmin") ? (<span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-700">Admin</span>) : (<select 
                             className="bg-transparent border-none text-xs font-bold uppercase focus:ring-0 cursor-pointer text-slate-700"
                             value={user.plan || "Free"}
                             onChange={(e) => updateUserSubscription(user.id, e.target.value, user.expires_at)}
@@ -882,16 +882,16 @@ export default function Settings() {
                             {plans.map(plan => (
                               <option key={plan.id} value={plan.name}>{plan.name}</option>
                             ))}
-                          </select>
+                          </select>)}
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
-                            {user.plan === "Free" ? (
+                            {(user.role === "admin" || user.role === "superadmin" || user.plan === "Free") ? (
                               <span className="text-xs font-bold text-slate-500">Perpétuo</span>
                             ) : (
                               <>
                                 <Input 
-                                  type="date"
+                                  type="date" lang="pt-MZ"
                                   className="h-7 text-[10px] w-32 p-1"
                                   value={user.expires_at ? new Date(user.expires_at).toISOString().split('T')[0] : ""}
                                   onChange={(e) => {
