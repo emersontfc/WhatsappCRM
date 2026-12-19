@@ -98,13 +98,13 @@ export default function Login() {
           </Link>
           
           <h2 className="text-6xl font-black uppercase italic tracking-tighter leading-none text-slate-900">
-            Domine o <br />
+            Domina o <br />
             <span className="text-emerald-600 text-7xl">WhatsApp</span> <br />
             em Moçambique.
           </h2>
           
           <p className="text-xl text-slate-600 font-medium leading-relaxed">
-            A plataforma definitiva para automação, CRM e Inteligência Artificial. Feito para empresas moçambicanas que não aceitam limites.
+            A plataforma definitiva para automação, CRM e Inteligência Artificial. Feita para empresas moçambicanas que não aceitam limites.
           </p>
 
           <div className="grid grid-cols-2 gap-6 pt-8">
@@ -130,7 +130,7 @@ export default function Login() {
             </div>
             <div className="flex items-center gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-              <span className="text-sm text-slate-600 font-medium">Upgrade quando estiver pronto</span>
+              <span className="text-sm text-slate-600 font-medium">Upgrade quando estiveres pronto</span>
             </div>
           </div>
         </motion.div>
@@ -161,8 +161,8 @@ export default function Login() {
               </h1>
               <p className="text-sm sm:text-base text-slate-500 font-medium">
                 {isRegistering 
-                  ? "Comece sua jornada de automação agora. Plano Free incluso!" 
-                  : "Acesse sua conta para gerenciar seu negócio."}
+                  ? "Começa a tua jornada de automação agora. Plano Free incluído!" 
+                  : "Acede à tua conta para gerir o teu negócio."}
               </p>
             </div>
 
@@ -195,7 +195,7 @@ export default function Login() {
                         type="text"
                         required
                         className="w-full bg-white border border-slate-200 rounded-2xl px-12 py-4 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                        placeholder="Seu Nome"
+                        placeholder="O teu nome"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                       />
@@ -211,7 +211,7 @@ export default function Login() {
                       type="email"
                       required
                       className="w-full bg-white border border-slate-200 rounded-2xl px-12 py-4 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
-                      placeholder="seu@email.com"
+                      placeholder="teu@email.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
@@ -220,9 +220,9 @@ export default function Login() {
                 
                 <div className="space-y-2">
                   <div className="flex justify-between items-center ml-1">
-                    <label className="text-xs font-black uppercase tracking-widest text-slate-400">Senha</label>
+                    <label className="text-xs font-black uppercase tracking-widest text-slate-400">Palavra-passe</label>
                     {!isRegistering && (
-                      <Link to="#" className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-500">Esqueceu?</Link>
+                      <Link to="#" className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-500">Esqueceste-te?</Link>
                     )}
                   </div>
                   <div className="relative">
@@ -270,14 +270,14 @@ export default function Login() {
                 onClick={() => setIsRegistering(!isRegistering)}
               >
                 {isRegistering 
-                  ? "Já tem uma conta? Entre aqui" 
-                  : "Não tem uma conta? Cadastre-se agora"}
+                  ? "Já tens uma conta? Entra aqui" 
+                  : "Não tens uma conta? Cria conta agora"}
               </button>
             </div>
 
             <div className="pt-8 flex items-center justify-center gap-6">
               <Link to="/" className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 hover:text-slate-600 flex items-center gap-2">
-                <ArrowLeft size={12} /> Voltar para Home
+                <ArrowLeft size={12} /> Voltar ao início
               </Link>
             </div>
           </motion.div>
