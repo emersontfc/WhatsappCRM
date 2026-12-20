@@ -922,7 +922,7 @@ export default function Settings() {
                                 <option value="enterprise">Enterprise</option>
                               </select>
                             );
-                          })()})}
+                          })()}
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
