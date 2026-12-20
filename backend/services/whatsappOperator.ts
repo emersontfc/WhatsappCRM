@@ -3,6 +3,7 @@ import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { executeToolByName } from "../tools/index.ts";
 import { saveContactIdentity } from "./contactIdentity.ts";
 import { commerceService } from "./commerceService.ts";
+import { markCyclePaid } from "./paymentSubscriptions.ts";
 
 type LinkedIdentity = { id?: string; lid?: string; phoneNumber?: string } | null | undefined;
 type SenderEvidence = {
@@ -298,8 +299,20 @@ export async function handleAdminProofDecision(
   messageId: string,
   evidence: SenderEvidence = {}
 ): Promise<boolean> {
-  const choice = text.trim();
-  if (choice !== "1" && choice !== "2") return false;
+  // [SUBSCRIPTION_ADMIN_APPROVAL_V1]
+  const foldedChoice = text
+    .trim()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[.!?]+$/g, "");
+  const choice =
+    foldedChoice === "1" || foldedChoice === "aprovar" || foldedChoice === "confirmar"
+      ? "1"
+      : foldedChoice === "2" || foldedChoice === "recusar" || foldedChoice === "rejeitar"
+        ? "2"
+        : "";
+  if (!choice) return false;
   if (!messageId || messageId.length > 200) return false;
 
   const operator = await authorizedOperator(transport, userId, jid, fromMe, evidence);
@@ -349,7 +362,98 @@ export async function handleAdminProofDecision(
     proof = latestProof;
   }
 
-  if (!proof) return false;
+  if (!proof) {
+    const { data: subCycle, error: subCycleError } = await supabaseAdmin
+      .from("payment_subscription_cycles")
+      .select("id,subscription_id,due_at,amount,currency,status,payment_reference")
+      .eq("user_id", userId)
+      .eq("status", "awaiting_proof")
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
+    if (subCycleError) throw subCycleError;
+    if (!subCycle) return false;
+
+    const { data: sub, error: subError } = await supabaseAdmin
+      .from("payment_subscriptions")
+      .select("id,title,customer_name,customer_phone")
+      .eq("id", subCycle.subscription_id)
+      .eq("user_id", userId)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
+    if (subError) throw subError;
+    if (!sub) return false;
+
+    const { data: claimedSub, error: claimSubError } = await supabaseAdmin
+      .from("whatsapp_operator_commands")
+      .upsert({ user_id: userId, message_id: messageId }, { onConflict: "user_id,message_id", ignoreDuplicates: true })
+      .select("message_id")
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
+    if (claimSubError) throw claimSubError;
+    if (!claimedSub) return true;
+
+    const cleanCustomerPhone = readContactPhone(sub.customer_phone);
+    const customerJid = cleanCustomerPhone ? `${cleanCustomerPhone}@s.whatsapp.net` : null;
+    const customerLabel = sub.customer_name || sub.customer_phone || "Cliente";
+    const refSuffix = subCycle.payment_reference ? ` (ref. ${subCycle.payment_reference})` : "";
+    let subReply: string;
+
+    try {
+      if (choice === "1") {
+        const result = await markCyclePaid(userId, subCycle.id, subCycle.payment_reference);
+        subReply = result.nextCycle
+          ? `Pagamento da cobrança *${sub.title}* (${customerLabel})${refSuffix} confirmado! O próximo ciclo foi agendado automaticamente.`
+          : `Pagamento da cobrança *${sub.title}* (${customerLabel})${refSuffix} confirmado!`;
+        if (customerJid) {
+          try {
+            await transport.sendMessage(
+              userId,
+              customerJid,
+              `Pagamento confirmado! Recebemos o teu pagamento da cobrança *${sub.title}*${refSuffix}. Obrigado! 🙌`
+            );
+          } catch (notifyErr) {
+            console.warn("[Subscriptions Approval] Failed notifying customer (paid):", (notifyErr as Error)?.message || notifyErr);
+          }
+        }
+      } else {
+        const revertedStatus = new Date(subCycle.due_at).getTime() < Date.now() ? "overdue" : "pending";
+        const { error: revertError } = await supabaseAdmin
+          .from("payment_subscription_cycles")
+          .update({
+            status: revertedStatus,
+            payment_reference: null,
+            proof_text: null,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", subCycle.id)
+          .eq("user_id", userId)
+          .eq("status", "awaiting_proof");
+        if (revertError) throw revertError;
+        const statusLabel = revertedStatus === "overdue" ? "em atraso" : "pendente";
+        subReply = `Comprovativo da cobrança *${sub.title}* (${customerLabel}) recusado. O ciclo voltou a *${statusLabel}* e o cliente foi avisado.`;
+        if (customerJid) {
+          try {
+            await transport.sendMessage(
+              userId,
+              customerJid,
+              `Não conseguimos confirmar o teu comprovativo da cobrança *${sub.title}*. Por favor, verifica o SMS e cola aqui novamente o texto oficial de confirmação (M-Pesa ou e-Mola).`
+            );
+          } catch (notifyErr) {
+            console.warn("[Subscriptions Approval] Failed notifying customer (rejected):", (notifyErr as Error)?.message || notifyErr);
+          }
+        }
+      }
+    } catch (err) {
+      const msg = (err as { message?: string } | null)?.message || "Erro ao processar decisão.";
+      subReply = `Não foi possível concluir a ação na cobrança: ${msg}`;
+    }
+
+    await transport.sendMessage(userId, jid, `AgentX: ${subReply}`);
+    return true;
+  }
 
   const { data: claimed, error: claimError } = await supabaseAdmin.from("whatsapp_operator_commands")
     .upsert({ user_id: userId, message_id: messageId }, { onConflict: "user_id,message_id", ignoreDuplicates: true })

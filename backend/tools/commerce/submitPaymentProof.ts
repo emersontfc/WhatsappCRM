@@ -157,7 +157,7 @@ async function notifyAdminsSubscriptionProof(
       "",
       `SMS: _${preview}_`,
       "",
-      "Confirma o recebimento no painel (Cobranças) para marcar como pago.",
+      "Responde *1* para confirmar pagamento ou *2* para recusar.",
     ];
     const message = lines.join("\n");
 
