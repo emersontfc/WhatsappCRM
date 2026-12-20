@@ -2,11 +2,13 @@ import { readContactPhone } from "../../shared/contactPhone.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { executeToolByName } from "../tools/index.ts";
 import { saveContactIdentity } from "./contactIdentity.ts";
+import { commerceService } from "./commerceService.ts";
 
 type LinkedIdentity = { id?: string; lid?: string; phoneNumber?: string } | null | undefined;
 type SenderEvidence = {
   remoteJidAlt?: string | null;
   resolveLid?: (jid: string) => Promise<string | null | undefined>;
+  quotedMessageId?: string | null;
 };
 type OperatorTransport = {
   getMe(userId: string): LinkedIdentity;
@@ -76,10 +78,14 @@ async function authorizedOperator(transport: OperatorTransport, userId: string, 
   }
   if (!phone) return null;
 
-  const { data, error } = await supabaseAdmin.from("users").select("phone,admin_phones")
-    .eq("id", userId).abortSignal(AbortSignal.timeout(5_000)).maybeSingle();
+  const [{ data, error }, { data: seller }] = await Promise.all([
+    supabaseAdmin.from("users").select("phone,admin_phones")
+      .eq("id", userId).abortSignal(AbortSignal.timeout(5_000)).maybeSingle(),
+    supabaseAdmin.from("agentx_seller_settings").select("notification_phone")
+      .eq("user_id", userId).abortSignal(AbortSignal.timeout(5_000)).maybeSingle(),
+  ]);
   if (error) throw error;
-  const configured = [data?.phone, ...(data?.admin_phones ?? "").split(/[\n,;]+/)];
+  const configured = [data?.phone, seller?.notification_phone, ...(data?.admin_phones ?? "").split(/[\n,;]+/)];
   return configured.some((value) => !value?.includes("@") && readContactPhone(value) === phone) ? { phone } : null;
 }
 
@@ -281,4 +287,105 @@ export async function alertOperator(transport: OperatorTransport, userId: string
   const { data, error } = await supabaseAdmin.rpc("agentx_claim_contact_alert", { p_user: userId, p_contact: contactId });
   if (error) throw error;
   if (data === true) await transport.sendMessage(userId, recipient, "AgentX: recebeste uma mensagem de cliente. Abre a aba Mensagens para consultar a conversa.");
+}
+
+export async function handleAdminProofDecision(
+  transport: OperatorTransport,
+  userId: string,
+  jid: string,
+  fromMe: boolean,
+  text: string,
+  messageId: string,
+  evidence: SenderEvidence = {}
+): Promise<boolean> {
+  const choice = text.trim();
+  if (choice !== "1" && choice !== "2") return false;
+  if (!messageId || messageId.length > 200) return false;
+
+  const operator = await authorizedOperator(transport, userId, jid, fromMe, evidence);
+  if (!operator) return false;
+
+  let proof: {
+    id: string;
+    order_id: string;
+    provider: string | null;
+    transaction_reference: string | null;
+    amount: number | string | null;
+  } | null = null;
+
+  if (evidence.quotedMessageId) {
+    const { data: notice } = await supabaseAdmin
+      .from("agentx_seller_notices")
+      .select("order_id,proof_id")
+      .eq("user_id", userId)
+      .eq("kind", "proof_review")
+      .eq("whatsapp_message_id", evidence.quotedMessageId)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
+    if (notice?.proof_id) {
+      const { data: quotedProof } = await supabaseAdmin
+        .from("payment_verifications")
+        .select("id,order_id,provider,transaction_reference,amount")
+        .eq("user_id", userId)
+        .eq("id", notice.proof_id)
+        .eq("status", "pending")
+        .abortSignal(AbortSignal.timeout(5_000))
+        .maybeSingle();
+      proof = quotedProof;
+    }
+  }
+
+  if (!proof) {
+    const { data: latestProof } = await supabaseAdmin
+      .from("payment_verifications")
+      .select("id,order_id,provider,transaction_reference,amount")
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .abortSignal(AbortSignal.timeout(5_000))
+      .maybeSingle();
+    proof = latestProof;
+  }
+
+  if (!proof) return false;
+
+  const { data: claimed, error: claimError } = await supabaseAdmin.from("whatsapp_operator_commands")
+    .upsert({ user_id: userId, message_id: messageId }, { onConflict: "user_id,message_id", ignoreDuplicates: true })
+    .select("message_id").abortSignal(AbortSignal.timeout(5_000)).maybeSingle();
+  if (claimError) throw claimError;
+  if (!claimed) return true;
+
+  let reply: string;
+  try {
+    if (choice === "1") {
+      const amount = proof.amount != null ? String(proof.amount) : null;
+      const result = await commerceService.approveOrder(proof.order_id, userId, {
+        verified: true,
+        method: proof.provider || null,
+        reference: proof.transaction_reference || null,
+        amount,
+        proofId: proof.id,
+      });
+      const orderNum = result.order?.order_number || proof.order_id;
+      reply = result.fulfillment?.delivered
+        ? `Pedido *${orderNum}* aprovado e entrega digital enviada ao cliente com sucesso!`
+        : `Pedido *${orderNum}* aprovado. ${result.fulfillment?.message || "Verifica a entrega no painel."}`;
+    } else {
+      await commerceService.rejectOrder(
+        proof.order_id,
+        userId,
+        "Comprovativo rejeitado pelo administrador.",
+        proof.id
+      );
+      reply = "Comprovativo rejeitado. O cliente será notificado no WhatsApp.";
+    }
+  } catch (err) {
+    const msg = (err as { message?: string } | null)?.message || "Erro ao processar decisão.";
+    reply = `Não foi possível concluir a ação: ${msg}`;
+  }
+
+  await transport.sendMessage(userId, jid, `AgentX: ${reply}`);
+  return true;
 }

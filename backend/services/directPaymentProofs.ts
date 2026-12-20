@@ -90,6 +90,11 @@ export async function processDirectPaymentProof(input: Intake, selection: Direct
   if (selection.status !== "matched") return unmatchedReply(input, selection.status);
 
   const { userId, contactId, sourceMessageId, candidate } = input;
+  const parsedCaption = parseMozambicanReceiptSMS(candidate.caption);
+  if (!parsedCaption || !parsedCaption.transactionReference || parsedCaption.amount <= 0) {
+    return `Para validar o pagamento do pedido *${selection.orderNumber}*, por favor copia e cola aqui o *texto do SMS oficial* do M-Pesa ou e-Mola (com o valor e a referência da transação). Não aceitamos fotos, capturas de ecrã ou PDFs.`;
+  }
+
   const { data: existing, error: existingError } = await supabaseAdmin.from("payment_verifications").select("id,order_id")
     .eq("user_id",userId).eq("source_message_id",`direct:${sourceMessageId}`).abortSignal(AbortSignal.timeout(4_000)).maybeSingle();
   if (existingError) throw existingError;

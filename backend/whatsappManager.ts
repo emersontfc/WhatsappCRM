@@ -2,7 +2,7 @@ import { groupContentRule, isGroupJid, moderateGroupMessage, welcomeGroupPartici
 import { parseGroupSalesCommand, processGroupSales } from "./services/groupSales.ts";
 import { GROUP_PROOF_LIMIT, groupProofOrderNumber, processGroupPaymentProof } from "./services/groupPaymentProofs.ts";
 import { directProofCandidate, processDirectPaymentProof, selectDirectPaymentProof } from "./services/directPaymentProofs.ts";
-import { alertOperator, handleOperatorCommand, isOperatorSelfChat, parseOperatorCommand } from "./services/whatsappOperator.ts";
+import { alertOperator, handleAdminProofDecision, handleOperatorCommand, isOperatorSelfChat, parseOperatorCommand } from "./services/whatsappOperator.ts";
 import makeWASocket, {
   Contact as BaileysContact,
   downloadMediaMessage,
@@ -452,6 +452,16 @@ export class WhatsAppManager implements IWhatsAppTransport {
             });
           }
           continue;
+        }
+        if (text && (text.trim() === "1" || text.trim() === "2") && age >= -30_000 && age < 2 * 60_000 && typeof isMe === "boolean") {
+          const contentForQuote = extractMessageContent(msg.message);
+          const quotedMessageId = contentForQuote?.extendedTextMessage?.contextInfo?.stanzaId ?? null;
+          const handledDecision = await handleAdminProofDecision(this, userId, jid, isMe, text, msgKeyId, {
+            remoteJidAlt: msg.key.remoteJidAlt,
+            resolveLid: async (lid) => socket.signalRepository?.lidMapping?.getPNForLID(lid),
+            quotedMessageId,
+          });
+          if (handledDecision) continue;
         }
 
         // If it's a message sent to self ("chat with yourself" / notes), allow automations and agent to process
