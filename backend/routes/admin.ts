@@ -36,21 +36,43 @@ router.post("/keys", async (req, res) => {
   }
 
   try {
-    // Fetch plan_id
-    const { data: planData, error: planError } = await supabaseAdmin
-      .from("plans")
-      .select("id")
-      .eq("name", plan || "Premium")
-      .single();
+    // Validate against AgentX 2.0 plan_catalog (accepts legacy Starter/Pro/Premium too)
+    const AGENTX_VALID_KEY_TIERS = new Set(["free", "essential", "growth", "team", "enterprise"]);
+    const LEGACY_MAP: Record<string, string> = {
+      starter: "essential",
+      pro: "growth",
+      premium: "team",
+      gratuito: "free",
+      essencial: "essential",
+      crescimento: "growth",
+      coletivo: "team",
+      "pacote coletivo": "team",
+    };
+    const rawKeyPlan = String(plan || "growth").trim().toLowerCase();
+    const resolvedKeyPlan = AGENTX_VALID_KEY_TIERS.has(rawKeyPlan)
+      ? rawKeyPlan
+      : (LEGACY_MAP[rawKeyPlan] || "");
 
-    if (planError || !planData) {
+    if (!resolvedKeyPlan) {
       return res.status(400).json({ success: false, error: "Plano inválido." });
     }
+
+    // Optional legacy plan_id lookup (only for backwards compatibility if table/row exists)
+    let legacyPlanId: string | null = null;
+    try {
+      const { data: legacyRow } = await supabaseAdmin
+        .from("plans")
+        .select("id")
+        .eq("name", plan || "Premium")
+        .maybeSingle();
+      legacyPlanId = legacyRow?.id ?? null;
+    } catch { /* ignore */ }
+    const planData = { id: legacyPlanId };
 
     const { data, error } = await supabaseAdmin.from("license_keys").insert({
       code,
       duration_days: duration,
-      plan: plan || "growth",
+      plan: resolvedKeyPlan,
       is_used: false,
       created_at: new Date().toISOString(),
     }).select("id, code, duration_days, plan, is_used, created_at").single();
