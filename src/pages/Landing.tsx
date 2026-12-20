@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, BookOpen, CalendarCheck, CheckCircle2, Clock3, ContactRound, FileCheck2, FileText,
+  ArrowRight, BookOpen, CalendarCheck, Check, CheckCircle2, Clock3, ContactRound, FileCheck2, FileText,
   Menu, MessageCircle, PackageCheck, ShieldCheck, ShoppingBag, Terminal, UsersRound, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
-import { apiFetch } from "../lib/api";
 
 const navItems = [
   { href: "#ai-agent", label: "Vendas" },
@@ -110,76 +109,246 @@ function SalePreview() {
   );
 }
 
-type Plan = {
+type BillingCycle = "monthly" | "annual";
+
+type LandingPlan = {
   id: string;
   name: string;
-  price: number;
-  max_contacts: number;
-  max_messages_per_day: number;
-  ai_enabled: boolean;
+  monthlyPriceMt: number | null;
+  priceRef?: boolean;
+  badge?: string;
+  highlighted?: boolean;
+  tagline: string;
+  features: string[];
+  ctaLabel: string;
 };
-type Plans =
-  | { state: "loading" | "error" }
-  | { state: "loaded"; items: Plan[] };
-const formatNumber = (value: number) =>
-    Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-function Pricing() {
-  const [plans, setPlans] = useState<Plans>({ state: "loading" });
-  const [attempt, setAttempt] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void apiFetch("/api/auth/plans", { authenticate: false, timeout: 8_000, signal: controller.signal })
-      .then((result) => {
-        if (!result?.success || !Array.isArray(result.data)) throw new Error("Planos indisponíveis");
-        if (!controller.signal.aborted) setPlans({ state: "loaded", items: result.data });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setPlans({ state: "error" });
-      });
-    return () => controller.abort();
-  }, [attempt]);
+const ANNUAL_DISCOUNT_RATE = 0.18;
+
+const AGENTX_PLANS: LandingPlan[] = [
+  {
+    id: "free",
+    name: "Gratuito",
+    monthlyPriceMt: 0,
+    tagline: "Para começares e testares o teu atendimento no WhatsApp.",
+    features: [
+      "1 WhatsApp",
+      "1 lugar",
+      "Menu 1–4",
+      "Catálogo até 10 itens",
+      "100 respostas IA/mês"
+    ],
+    ctaLabel: "Começar grátis"
+  },
+  {
+    id: "essential",
+    name: "Essencial",
+    monthlyPriceMt: 790,
+    priceRef: true,
+    tagline: "Ideal para gerires vendas, pedidos e marcações sem limites.",
+    features: [
+      "1 WhatsApp",
+      "1 lugar",
+      "Catálogo e pedidos ilimitados",
+      "Marcações guiadas",
+      "Google Calendar",
+      "1 000 respostas IA/mês (IA híbrida)"
+    ],
+    ctaLabel: "Escolher Essencial"
+  },
+  {
+    id: "growth",
+    name: "Crescimento",
+    monthlyPriceMt: 1490,
+    priceRef: true,
+    badge: "Mais popular",
+    highlighted: true,
+    tagline: "Para automatizares grupos, campanhas e cobranças recorrentes.",
+    features: [
+      "Tudo do Essencial",
+      "Publicações agendadas",
+      "Gestão de grupos (@todos, sorteios, broadcast, promoções recorrentes)",
+      "Cobranças e subscrições",
+      "3 000 respostas IA/mês"
+    ],
+    ctaLabel: "Escolher Crescimento"
+  },
+  {
+    id: "team",
+    name: "Pacote Coletivo",
+    monthlyPriceMt: 2990,
+    priceRef: true,
+    tagline: "Pensado para a tua equipa atender junta e organizada.",
+    features: [
+      "Tudo do Crescimento",
+      "4 lugares (3 agentes + 1 supervisor)",
+      "Distribuição round-robin",
+      "Notas internas e funções da equipa",
+      "6 000 respostas IA/mês"
+    ],
+    ctaLabel: "Escolher Coletivo"
+  },
+  {
+    id: "enterprise",
+    name: "Enterprise",
+    monthlyPriceMt: null,
+    tagline: "Operação à medida para vários números e equipas grandes.",
+    features: [
+      "10+ lugares",
+      "Múltiplas sessões WhatsApp (2+)",
+      "Todas as funcionalidades ativas",
+      "Limite de IA personalizado",
+      "Apoio prioritário"
+    ],
+    ctaLabel: "Falar connosco"
+  }
+];
+
+const PLAN_ADDONS = [
+  { price: "+590 MT", label: "WhatsApp extra" },
+  { price: "+390 MT", label: "lugar extra" },
+  { price: "+450 MT", label: "+2 000 respostas IA" }
+];
+
+const formatMt = (value: number) =>
+  Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+function Pricing() {
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
+  const isAnnual = billingCycle === "annual";
 
   return (
     <section id="pricing" aria-labelledby="landing-plans" className="scroll-mt-24 border-y border-white/10 bg-[#08111e] py-14 sm:py-20">
       <div className={container}>
-        <div className="mb-7 max-w-xl sm:mb-9">
-          <h2 id="landing-plans" className="text-3xl font-bold tracking-tight sm:text-4xl">Planos</h2>
-          <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">Compara os limites e os recursos disponíveis para a tua operação.</p>
+        <div className="mb-8 flex flex-col gap-5 sm:mb-10 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-xl">
+            <h2 id="landing-plans" className="text-3xl font-bold tracking-tight sm:text-4xl">Planos AgentX 2.0</h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-300 sm:text-base">
+              Escolhe o plano que acompanha o ritmo do teu negócio. Podes começar grátis e evoluir quando precisares.
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Ciclo de faturação"
+            className="inline-flex w-fit items-center rounded-xl border border-white/10 bg-white/[0.04] p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={!isAnnual}
+              onClick={() => setBillingCycle("monthly")}
+              className={
+                "rounded-lg px-4 py-2 text-sm font-semibold transition-colors " +
+                (!isAnnual ? "bg-emerald-400 text-slate-950 shadow-sm" : "text-slate-300 hover:text-white") +
+                " " + focus
+              }
+            >
+              Mensal
+            </button>
+            <button
+              type="button"
+              aria-pressed={isAnnual}
+              onClick={() => setBillingCycle("annual")}
+              className={
+                "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors " +
+                (isAnnual ? "bg-emerald-400 text-slate-950 shadow-sm" : "text-slate-300 hover:text-white") +
+                " " + focus
+              }
+            >
+              <span>Anual</span>
+              <span
+                className={
+                  "rounded-md px-1.5 py-0.5 text-xs font-bold " +
+                  (isAnnual ? "bg-slate-950/15 text-slate-950" : "bg-emerald-400/15 text-emerald-300")
+                }
+              >
+                −18%
+              </span>
+            </button>
+          </div>
         </div>
-        {plans.state === "loaded" && plans.items.length > 0 ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-            {plans.items.map((plan) => (
-              <article key={plan.id} className="flex flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-5 sm:p-6">
-                <h3 className="text-lg font-semibold">{plan.name}</h3>
-                <p className="mt-3 text-3xl font-bold tracking-tight">
-                  {formatNumber(plan.price)} <span className="text-sm font-medium tracking-normal text-slate-300">MT/mês</span>
-                </p>
-                <ul className="my-5 flex-1 space-y-2 text-sm leading-relaxed text-slate-300">
-                  <li>Ligação ao WhatsApp</li>
-                  <li>{plan.max_contacts >= 999999 ? "Contactos ilimitados" : `${formatNumber(plan.max_contacts)} contactos`}</li>
-                  <li>{plan.max_messages_per_day >= 999999 ? "Mensagens ilimitadas" : `${formatNumber(plan.max_messages_per_day)} mensagens por dia`}</li>
-                  {plan.ai_enabled && <li>Agente de IA disponível</li>}
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {AGENTX_PLANS.map((plan) => {
+            const displayPrice =
+              plan.monthlyPriceMt === null
+                ? null
+                : isAnnual
+                  ? Math.round(plan.monthlyPriceMt * (1 - ANNUAL_DISCOUNT_RATE))
+                  : plan.monthlyPriceMt;
+
+            return (
+              <article
+                key={plan.id}
+                className={
+                  "relative flex h-full flex-col rounded-2xl border p-5 transition-colors " +
+                  (plan.highlighted
+                    ? "border-emerald-400/60 bg-emerald-400/[0.07] shadow-xl shadow-emerald-950/40"
+                    : "border-white/10 bg-white/[0.04] hover:border-white/20")
+                }
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-lg font-semibold text-white">{plan.name}</h3>
+                  {plan.badge && (
+                    <span className="shrink-0 rounded-full bg-emerald-400 px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
+                      {plan.badge}
+                    </span>
+                  )}
+                </div>
+
+                <p className="mt-2 min-h-[2.5rem] text-xs leading-relaxed text-slate-300">{plan.tagline}</p>
+
+                <div className="mt-4">
+                  {displayPrice === null ? (
+                    <p className="text-2xl font-bold tracking-tight text-white">Sob consulta</p>
+                  ) : (
+                    <>
+                      <p className="flex flex-wrap items-baseline gap-x-1.5">
+                        <span className="text-3xl font-bold tracking-tight text-white">{formatMt(displayPrice)}</span>
+                        <span className="text-sm font-medium text-slate-300">MT/mês</span>
+                      </p>
+                      <p className="mt-1 min-h-[1rem] text-[11px] text-slate-400">
+                        {plan.priceRef && isAnnual && plan.monthlyPriceMt !== null
+                          ? `Antes ${formatMt(plan.monthlyPriceMt)} MT · valor ref. anual`
+                          : plan.priceRef
+                            ? "Valor de referência"
+                            : "Sem cartão necessário"}
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                <ul className="my-5 flex-1 space-y-2.5 text-sm leading-snug text-slate-200">
+                  {plan.features.map((feature) => (
+                    <li key={feature} className="flex items-start gap-2">
+                      <Check size={15} className="mt-0.5 shrink-0 text-emerald-300" aria-hidden="true" />
+                      <span>{feature}</span>
+                    </li>
+                  ))}
                 </ul>
-                <Link to="/login" className={secondaryLink}>Aceder ao AgentX <ArrowRight size={16} aria-hidden="true" /></Link>
+
+                <Link
+                  to="/login"
+                  className={(plan.highlighted ? primaryLink : secondaryLink) + " w-full px-4"}
+                >
+                  <span>{plan.ctaLabel}</span>
+                  <ArrowRight size={15} aria-hidden="true" />
+                </Link>
               </article>
+            );
+          })}
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-3.5 text-sm text-slate-300">
+          <p className="font-semibold text-white">Add-ons opcionais</p>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {PLAN_ADDONS.map((addon) => (
+              <span key={addon.label} className="inline-flex items-baseline gap-1.5">
+                <span className="font-semibold text-emerald-300">{addon.price}</span>
+                <span>{addon.label}</span>
+              </span>
             ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5 text-sm text-slate-300">
-            {plans.state === "loading" && <p role="status">A consultar os planos…</p>}
-            {plans.state === "loaded" && <p role="status">Ainda não há planos disponíveis para consulta.</p>}
-            {plans.state === "error" && (
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p role="status">De momento, a consulta de planos está indisponível.</p>
-                <button type="button" className={secondaryLink} onClick={() => {
-                  setPlans({ state: "loading" });
-                  setAttempt((previous) => previous + 1);
-                }}>Tentar novamente</button>
-              </div>
-            )}
-          </div>
-        )}
+          </p>
+        </div>
       </div>
     </section>
   );
