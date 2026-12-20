@@ -172,7 +172,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     clinic: new Set(["/seller", "/orders", "/groups"]),
     services: new Set(["/seller", "/orders", "/groups"]),
    };
- const hiddenPaths = isAdmin || activeNiche === "general" ? undefined : NICHE_HIDDEN_PATHS[activeNiche];
+ const hiddenPaths: ReadonlySet<string> | undefined = undefined;
   
   // Filter sections based on plan
   const PLAN_PATH_FEATURES: Record<string, PlanFeature> = {
@@ -198,9 +198,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       if (!canSeePlanPath(item.path)) {
         return false;
       }
-      if ("premiumOnly" in item && item.premiumOnly && (!userPlan || String(userPlan).trim().toLowerCase() === "free")) {
-        return false;
-      }
+      // premiumOnly legado substituído por canSeePlanPath (fonte única: plan_catalog / billing_tier)
       if (hiddenPaths?.has(item.path)) {
         return false;
       }
