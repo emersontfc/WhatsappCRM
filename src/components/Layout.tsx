@@ -158,6 +158,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "Atividade", path: "/activity", icon: Activity },
         { name: "Documentação", path: "/docs", icon: BookOpen },
         { name: "Conectores", path: "/connectors", icon: Plug },
+        { name: "Planos", path: "/plans", icon: CreditCard },
         { name: "Configurações", path: "/settings", icon: Settings },
       ]
     }

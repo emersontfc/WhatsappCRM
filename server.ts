@@ -23,6 +23,7 @@ import groupProofRoutes from "./backend/routes/groupProofs.ts";
 import commerceRoutes from "./backend/routes/commerce.ts";
 import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import teamRoutes from "./backend/routes/team.ts";
+import plansRoutes from "./backend/routes/plans.ts";
 import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
@@ -138,6 +139,7 @@ async function startServer() {
   app.use("/api/subscriptions", authenticate, subscriptionRoutes);
   app.use("/api/seller-team", authenticate, sellerTeamRoutes);
   app.use("/api/team", authenticate, teamRoutes);
+  app.use("/api/plans", authenticate, plansRoutes);
   app.use("/api/catalog-campaigns", authenticate, catalogCampaignRoutes);
   app.use("/api/v2/commerce", authenticate, v2CommerceRoutes);
   app.use("/api/company", authenticate, companyRoutes);
