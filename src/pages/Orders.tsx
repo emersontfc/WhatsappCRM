@@ -139,6 +139,12 @@ async function saveProof(id: string, commerceFetch: typeof apiFetch) {
   }
 }
 
+function safeOrderError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  if (!msg || /supabase|postgrest|pgrst|jwt|relation\s+"/i.test(msg)) return fallback;
+  return msg;
+}
+
 export default function Orders() {
   const [searchParams] = useSearchParams();
   const organizationId = searchParams.get("empresa");
@@ -244,9 +250,33 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       toast.success(`Produto "${productToDelete.name}" apagado com sucesso.`);
       setProductToDelete(null);
     } catch (err: any) {
-      toast.error(err?.message || "Não foi possível apagar o produto.");
+      toast.error(safeOrderError(err, "Não foi possível apagar o produto."));
     } finally {
       setDeletingProduct(false);
+    }
+  };
+
+  const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
+  const [deletingOrder, setDeletingOrder] = useState(false);
+
+  const handleDeleteOrder = async () => {
+    if (!orderToDelete || deletingOrder) return;
+    setDeletingOrder(true);
+    try {
+      const res = await commerceFetch(`/api/commerce/orders/${encodeURIComponent(orderToDelete.id)}`, {
+        method: "DELETE"
+      });
+      if (!res?.success) {
+        throw new Error(res?.error || "Não foi possível apagar o pedido.");
+      }
+      setOrders((prev) => prev.filter((o) => o.id !== orderToDelete.id));
+      toast.success(`Pedido ${orderToDelete.order_number} apagado.`);
+      setOrderToDelete(null);
+      void fetchData(true);
+    } catch (err: unknown) {
+      toast.error(safeOrderError(err, "Não foi possível apagar o pedido. Tenta novamente."));
+    } finally {
+      setDeletingOrder(false);
     }
   };
 
@@ -921,6 +951,22 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                                 setCancellationError(null);
                                 setCancellation(order);
                               }}>Cancelar pedido</Button>}
+                            {role === "owner" && (() => {
+                              const locked = ["paid", "fulfilled", "completed", "delivered"].includes(order.status);
+                              return (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={locked}
+                                  onClick={() => setOrderToDelete(order)}
+                                  title={locked ? "Pedidos pagos ou entregues não podem ser apagados." : `Apagar pedido ${order.order_number}`}
+                                  aria-label={`Apagar pedido ${order.order_number}`}
+                                  className={locked ? "text-slate-300 cursor-not-allowed" : "text-slate-400 hover:text-rose-600 hover:bg-rose-50"}
+                                >
+                                  <Trash2 size={15} />
+                                </Button>
+                              );
+                            })()}
                           </div>
                         </td>
                       </tr>
@@ -1355,6 +1401,33 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                 </Button>
               </div>
             </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Delete Order Confirmation Modal */}
+      {role === "owner" && orderToDelete && (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <Card className="w-full max-w-md shadow-2xl bg-white">
+            <CardHeader>
+              <CardTitle className="text-lg font-black text-slate-900">Apagar pedido {orderToDelete.order_number}?</CardTitle>
+              <CardDescription>
+                Tens a certeza que queres apagar este pedido de <strong>{orderToDelete.customer_name || orderToDelete.customer_phone}</strong>? Esta ação não pode ser desfeita e liberta qualquer reserva de stock associada.
+              </CardDescription>
+            </CardHeader>
+            <div className="p-6 pt-2 flex justify-end gap-3">
+              <Button variant="ghost" disabled={deletingOrder} onClick={() => setOrderToDelete(null)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deletingOrder}
+                onClick={() => void handleDeleteOrder()}
+                className="font-bold"
+              >
+                {deletingOrder ? "A apagar..." : "Apagar pedido"}
+              </Button>
+            </div>
           </Card>
         </div>
       )}

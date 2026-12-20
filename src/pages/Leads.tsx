@@ -21,7 +21,8 @@ import {
   Target,
   BarChart2,
   Briefcase,
-  ShoppingCart
+  ShoppingCart,
+  Trash2
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
@@ -35,6 +36,12 @@ import { apiFetch } from "../lib/api";
 import { cn } from "../lib/utils";
 import { readContactPhone } from "../../shared/contactPhone";
 import { Lead, LeadStage, LEAD_STAGES, Contact } from "../types";
+
+function safeLeadError(err: unknown, fallback: string): string {
+  const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  if (!msg || /supabase|postgrest|pgrst|jwt|relation\s+"/i.test(msg)) return fallback;
+  return msg;
+}
 
 export default function Leads() {
   const navigate = useNavigate();
@@ -228,6 +235,32 @@ export default function Leads() {
     }
   };
 
+  const [leadToDelete, setLeadToDelete] = useState<Lead | null>(null);
+  const [deletingLead, setDeletingLead] = useState(false);
+
+  const handleDeleteLead = async () => {
+    if (!leadToDelete || deletingLead) return;
+    setDeletingLead(true);
+    try {
+      const res = await apiFetch(`/api/leads/${encodeURIComponent(leadToDelete.id)}`, {
+        method: "DELETE"
+      });
+      if (!res?.success) {
+        throw new Error(res?.error || "Não foi possível apagar a oportunidade.");
+      }
+      setLeads((prev) => prev.filter((l) => l.id !== leadToDelete.id));
+      if (selectedLead?.id === leadToDelete.id) {
+        setSelectedLead(null);
+      }
+      toast.success("Oportunidade apagada.");
+      setLeadToDelete(null);
+    } catch (err: unknown) {
+      toast.error(safeLeadError(err, "Não foi possível apagar a oportunidade. Tenta novamente."));
+    } finally {
+      setDeletingLead(false);
+    }
+  };
+
   // Create new manual lead
   const handleCreateLead = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -268,7 +301,7 @@ export default function Leads() {
       await fetchLeadsAndContacts();
     } catch (err: any) {
       console.error("Error creating manual lead:", err);
-      toast.error(err.message || "Erro ao cadastrar lead.");
+      toast.error(safeLeadError(err, "Não foi possível criar a oportunidade."));
     } finally {
       setCreatingLead(false);
     }
@@ -954,6 +987,49 @@ export default function Leads() {
                 className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs h-10 shadow-sm"
               >
                 {savingLead ? "A guardar alterações..." : "Guardar Alterações do Lead"}
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLeadToDelete(selectedLead)}
+                className="w-full border-rose-200 text-rose-700 hover:bg-rose-50 hover:border-rose-300 rounded-xl font-bold text-xs h-10 flex items-center justify-center gap-2"
+              >
+                <Trash2 size={14} />
+                Apagar oportunidade
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirmar remoção de oportunidade */}
+      {leadToDelete && (
+        <div
+          onClick={() => !deletingLead && setLeadToDelete(null)}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-100 p-6 space-y-4"
+          >
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-black text-slate-900">Apagar oportunidade?</h3>
+              <p className="text-sm text-slate-600">
+                Tens a certeza que queres apagar <strong>{leadToDelete.name || leadToDelete.phone}</strong>? O histórico de pedidos ligados será mantido, apenas sem esta ligação.
+              </p>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="ghost" disabled={deletingLead} onClick={() => setLeadToDelete(null)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deletingLead}
+                onClick={() => void handleDeleteLead()}
+                className="font-bold"
+              >
+                {deletingLead ? "A apagar..." : "Confirmar remoção"}
               </Button>
             </div>
           </div>

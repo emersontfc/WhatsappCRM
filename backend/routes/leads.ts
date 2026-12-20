@@ -66,4 +66,28 @@ router.post("/", async (req: AuthRequest, res) => {
   }
 });
 
+router.delete("/:id", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Inicia sessão para apagar a oportunidade." });
+  const leadId = req.params.id.toLowerCase();
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(leadId)) {
+    return res.status(400).json({ error: "Oportunidade inválida." });
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("leads")
+      .delete()
+      .eq("id", leadId)
+      .eq("user_id", userId)
+      .select("id")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: "Oportunidade não encontrada." });
+    return res.json({ success: true, data: { id: data.id } });
+  } catch {
+    return res.status(503).json({ error: "Não foi possível apagar a oportunidade. Tenta novamente." });
+  }
+});
+
 export default router;

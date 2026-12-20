@@ -356,6 +356,49 @@ router.post("/orders/:id/cancel", salesTeam, async (req: CommerceRequest, res) =
   }
 });
 
+router.delete("/orders/:id", ownerOnly, async (req: CommerceRequest, res) => {
+  const { accountId: userId } = req.commerce!;
+  const orderId = req.params.id.toLowerCase();
+  if (!orderUuid.test(orderId)) {
+    return res.status(400).json({ error: "Pedido inválido." });
+  }
+
+  try {
+    const { data: order, error: lookupError } = await supabaseAdmin
+      .from("orders")
+      .select("id,status,order_number")
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!order) return res.status(404).json({ error: "Pedido não encontrado." });
+
+    if (["paid", "fulfilled", "completed", "delivered"].includes(order.status)) {
+      return res.status(409).json({
+        error: "Não podes apagar um pedido já pago ou entregue. Mantém o registo para controlo de stock e pagamentos."
+      });
+    }
+
+    const { error: deleteError } = await supabaseAdmin
+      .from("orders")
+      .delete()
+      .eq("id", orderId)
+      .eq("user_id", userId);
+    if (deleteError) {
+      if ((deleteError as { code?: string }).code === "23503") {
+        return res.status(409).json({
+          error: "Este pedido tem um registo financeiro associado e não pode ser apagado."
+        });
+      }
+      throw deleteError;
+    }
+
+    return res.json({ success: true, data: { id: orderId } });
+  } catch {
+    return res.status(503).json({ error: "Não foi possível apagar o pedido. Tenta novamente." });
+  }
+});
+
 router.post("/orders/:id/approve", financeTeam, async (req: CommerceRequest, res) => {
   const { accountId: userId, actorId, organizationId, role } = req.commerce!;
   if (!orderUuid.test(req.params.id)) return res.status(400).json({ error: "Pedido inválido." });
