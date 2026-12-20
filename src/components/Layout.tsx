@@ -195,7 +195,10 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const visibleSections = sections.map(section => ({
     ...section,
     items: section.items.filter(item => {
-      if ("premiumOnly" in item && item.premiumOnly && (!userPlan || userPlan === "Free")) {
+      if (!canSeePlanPath(item.path)) {
+        return false;
+      }
+      if ("premiumOnly" in item && item.premiumOnly && (!userPlan || String(userPlan).trim().toLowerCase() === "free")) {
         return false;
       }
       if (hiddenPaths?.has(item.path)) {
