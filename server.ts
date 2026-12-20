@@ -31,6 +31,7 @@ import integrationRoutes from "./backend/routes/integrations.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import { startScheduler } from "./backend/scheduler.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
+import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
 
 import { whatsappManager } from "./backend/whatsappManager.ts";
@@ -102,7 +103,8 @@ async function startServer() {
   });
 
   // API Routes
-  app.use("/api/whatsapp/groups/:jid/payment-proofs", authenticate, groupProofRoutes);
+  app.use("/api/whatsapp/groups/:jid/payment-proofs", authenticate, requireFeature("groups"), groupProofRoutes);
+  app.use("/api/whatsapp/groups", authenticate, requireFeature("groups"));
   app.use("/api/whatsapp", authenticate, whatsappRoutes);
   app.use("/api/contacts", authenticate, contactRoutes);
   app.use("/api/leads", authenticate, leadRoutes);
@@ -134,15 +136,22 @@ async function startServer() {
   app.use("/api/media", authenticate, mediaRoutes);
   app.use("/api/menus", authenticate, menuRoutes);
   app.use("/api/appointments", appointmentRoutes);
-  app.use("/api/schedule", authenticate, scheduleRoutes);
+  app.use("/api/schedule", authenticate, requireFeature("schedule_posts"), scheduleRoutes);
   app.use("/api/commerce", authenticate, commerceRoutes);
-  app.use("/api/subscriptions", authenticate, subscriptionRoutes);
+  app.use("/api/subscriptions", authenticate, requireFeature("billing_subscriptions"), subscriptionRoutes);
   app.use("/api/seller-team", authenticate, sellerTeamRoutes);
   app.use("/api/team", authenticate, teamRoutes);
   app.use("/api/plans", authenticate, plansRoutes);
   app.use("/api/catalog-campaigns", authenticate, catalogCampaignRoutes);
   app.use("/api/v2/commerce", authenticate, v2CommerceRoutes);
   app.use("/api/company", authenticate, companyRoutes);
+  app.use("/api/integrations/google-calendar", (req, res, next) => {
+    if (req.path === "/callback" || req.path === "/callback/") return next();
+    return authenticate(req, res, (err?: unknown) => {
+      if (err) return next(err);
+      return requireFeature("google_calendar")(req, res, next);
+    });
+  });
   app.use("/api/integrations", integrationRoutes);
 
   // Secure uploads access with strict Path Traversal sanitization

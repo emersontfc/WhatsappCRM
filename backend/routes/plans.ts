@@ -6,6 +6,7 @@ import {
   countUsedSeats,
   resolveWorkspaceContext,
 } from "../services/organizations.ts";
+import { getMonthlyAiUsage } from "../services/aiUsage.ts";
 import {
   ANNUAL_DISCOUNT_RATE,
   PLAN_ADD_ONS,
@@ -60,10 +61,11 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
     const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
     const limits = resolvePlanLimits(orgWithTier);
 
-    const [seatsUsed, catalogItems, whatsappSessions] = await Promise.all([
+    const [seatsUsed, catalogItems, whatsappSessions, aiRepliesUsed] = await Promise.all([
       countUsedSeats(ctx.organization.id),
       safeCount("products", "user_id", ctx.ownerUserId),
       safeCount("whatsapp_sessions", "user_id", ctx.ownerUserId),
+      getMonthlyAiUsage(ctx.organization.id),
     ]);
 
     return res.json({
@@ -89,7 +91,7 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
           whatsappSessionsMax: limits.maxWhatsappSessions,
           catalogItemsUsed: catalogItems,
           catalogItemsMax: limits.maxCatalogItems,
-          aiRepliesUsed: 0,
+          aiRepliesUsed,
           aiRepliesMax: limits.monthlyAiLimit,
         },
         annualDiscountRate: ANNUAL_DISCOUNT_RATE,

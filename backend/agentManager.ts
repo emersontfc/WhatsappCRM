@@ -25,6 +25,8 @@ import {
   extractAiQuickOptions,
   formatQuickOptionsFooter,
 } from "./services/aiQuickOptions.ts";
+import { resolveWorkspaceContext } from "./services/organizations.ts";
+import { checkAiQuota, incrementAiUsage } from "./services/aiUsage.ts";
 
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || "your-fallback-encryption-key-32-chars-long";
 const IV_LENGTH = 16;
@@ -962,10 +964,29 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         }
       }
     }
-    const providerReply = localReply ? null : await requestAgentReply(agent, text, context, role, catalogContext);
+    let orgIdForUsage: string | null = null;
+    let quotaExceeded = false;
+    let quotaFallbackReply: string | null = null;
+    if (!localReply) {
+      try {
+        const wsCtx = await resolveWorkspaceContext(userId);
+        orgIdForUsage = wsCtx.organization.id;
+        const quota = await checkAiQuota(wsCtx.organization as typeof wsCtx.organization & Record<string, unknown>);
+        if (!quota.allowed) {
+          quotaExceeded = true;
+          console.log(`[AI Engine] Monthly AI quota exceeded for org ${orgIdForUsage} (${quota.used}/${quota.limit}). Skipping LLM call.`);
+          quotaFallbackReply = role === "admin"
+            ? `Atingiste o limite mensal de respostas IA (${quota.used}/${quota.limit}). Faz upgrade do teu plano para continuares a usar a IA livre.`
+            : "O limite mensal de respostas automáticas por IA foi atingido. Escreve \"quero falar com a equipa\" para te ajudarmos diretamente.";
+        }
+      } catch (quotaErr) {
+        console.warn("[AI Engine] Could not verify monthly AI quota; continuing:", quotaErr);
+      }
+    }
+    const providerReply = (localReply || quotaExceeded) ? null : await requestAgentReply(agent, text, context, role, catalogContext);
     await whatsappManager.sendPresenceUpdate(userId, jid, "paused");
     let smartMenuFallbackSent = false;
-    if (!localReply && !providerReply && role === "lead" && !explicitPurchase && !catalogueFallback && !agentFallbackReply(text, null) && isCatalogAgent) {
+    if (!localReply && !quotaExceeded && !providerReply && role === "lead" && !explicitPurchase && !catalogueFallback && !agentFallbackReply(text, null) && isCatalogAgent) {
       const activeMenu = await loadActiveSmartMenu(userId);
       if (activeMenu) {
         await whatsappManager.sendMenu(userId, jid, activeMenu).catch(() => {});
@@ -975,7 +996,7 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         smartMenuFallbackSent = true;
       }
     }
-    const responseText = smartMenuFallbackSent ? null : (localReply ?? providerReply ?? (role === "lead"
+    const responseText = smartMenuFallbackSent ? null : (localReply ?? quotaFallbackReply ?? providerReply ?? (role === "lead"
       ? explicitPurchase ? confirmPurchase : catalogueFallback ?? agentFallbackReply(text, null) ?? continueConversation
       : "O provedor de IA está indisponível. Usa a opção Testar agente em Agente IA para verificar a ligação."));
 
@@ -1095,6 +1116,9 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         }
 
         const sent = await whatsappManager.sendMessage(userId, jid, finalReply);
+        if (providerReply && orgIdForUsage) {
+          await incrementAiUsage(orgIdForUsage);
+        }
         if (role === "lead" && contactData?.id && offeredProduct && sent?.key?.id &&
             sent?.savedMessage?.contact_id === contactData.id) {
           try {
@@ -1118,7 +1142,7 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
       if (context.length > 10) context = context.slice(-10);
       contextCache.set(contextKey, context);
 
-      if (!localReply && !providerReply) {
+      if (!localReply && !providerReply && !quotaExceeded) {
         await whatsappManager.log(userId, "error", `Falha do provedor IA (${agent.provider}) para ${jid} — menu enviado`, {
           provider: agent.provider,
           fallback_sent: true,
