@@ -129,6 +129,64 @@ function configuredApiKey(value: unknown): string {
   return text && text !== "********" ? decrypt(text).trim() : "";
 }
 
+export async function isAiAgentReady(userId: string): Promise<boolean> {
+  try {
+    const { data: agents, error } = await supabaseAdmin
+      .from("agents")
+      .select("is_active, provider, api_key, api_url")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    if (error || !agents || agents.length === 0) return false;
+    const agent = agents[0];
+    if (!agent?.is_active) return false;
+
+    const provider = typeof agent.provider === "string" ? agent.provider.trim().toLowerCase() : "gemini";
+    const key = configuredApiKey(agent.api_key);
+    const sharedGeminiKey = process.env.GEMINI_API_KEY?.trim() || "";
+    const hasProviderConfig =
+      provider === "custom"
+        ? Boolean(agent.api_url?.trim())
+        : provider === "gemini"
+          ? Boolean(key || sharedGeminiKey)
+          : Boolean(key);
+
+    if (!hasProviderConfig) return false;
+
+    const { data: userData } = await supabaseAdmin
+      .from("users")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const isAdmin = userData?.role === "admin" || userData?.role === "superadmin";
+    if (!isAdmin) {
+      const { data: subs } = await supabaseAdmin
+        .from("subscriptions")
+        .select("plan, plan_id, end_date, messages_used")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      const sub = subs?.[0];
+      if (!sub) return false;
+      if (sub.plan !== "Free" && sub.end_date && new Date(sub.end_date) < new Date()) return false;
+
+      const { data: planData, error: planError } = await supabaseAdmin
+        .from("plans")
+        .select("max_messages_per_day, ai_enabled")
+        .eq("id", sub.plan_id)
+        .maybeSingle();
+      if (planError || !planData || !planData.ai_enabled) return false;
+      if ((sub.messages_used || 0) >= planData.max_messages_per_day) return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function requestProvider(url: string, body: unknown, signal: AbortSignal, headers: Record<string, string> = {}) {
   try {
     const response = await fetch(url, {

@@ -347,7 +347,14 @@ export async function handleIncomingMessage(
       }
     }
 
-    // 1. Check automations
+    // 1. Check automations (when AI is active & ready, bypass keyword menu automations unless explicitly requested)
+    const foldedText = foldText(text);
+    const isExplicitMenuRequest = /^(?:menu|0|opcoes)$/.test(foldedText);
+    const isGroup = jid.includes("@g.us");
+    const aiPriority = !isGroup && !isExplicitMenuRequest
+      ? await (await import("./agentManager.ts")).isAiAgentReady(userId)
+      : false;
+
     const { data: automations, error } = await supabaseAdmin
       .from("automations")
       .select("*")
@@ -374,6 +381,11 @@ export async function handleIncomingMessage(
             shouldTrigger = true;
             console.log(`[Automation] Matched keyword in automation: ${automation.name}`);
           }
+        }
+
+        if (shouldTrigger && aiPriority && automation.response_type === "menu") {
+          console.log(`[Automation] AI priority active — bypassing keyword menu "${automation.name}" for ${jid}`);
+          continue;
         }
 
         if (shouldTrigger) {
@@ -432,6 +444,19 @@ export async function handleIncomingMessage(
       }
     } else {
       console.log(`[Automation] No active automations found for ${userId}`);
+    }
+
+    // 1b. Explicit "menu" / "0" / "opções" always opens the active smart menu even if no keyword automation matched
+    if (!triggered && !isGroup && isExplicitMenuRequest) {
+      const explicitMenu = await loadActiveSmartMenu(userId);
+      if (explicitMenu) {
+        triggered = true;
+        await whatsappManager.sendMenu(userId, jid, explicitMenu);
+        if (Array.isArray(explicitMenu.options)) {
+          await saveMenuState(userId, jid, explicitMenu.id, explicitMenu.options);
+        }
+        await whatsappManager.log(userId, "success", `Menu explícito "${explicitMenu.name}" disparado para ${jid}`, { trigger: normalizedText });
+      }
     }
 
     // 2. Check quick_replies if not already triggered by automation
