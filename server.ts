@@ -23,7 +23,7 @@ import groupProofRoutes from "./backend/routes/groupProofs.ts";
 import commerceRoutes from "./backend/routes/commerce.ts";
 import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import teamRoutes from "./backend/routes/team.ts";
-import plansRoutes from "./backend/routes/plans.ts";
+import plansRoutes, { handleGetPlanCatalog, handleAdminUpdatePlan } from "./backend/routes/plans.ts";
 import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
@@ -129,6 +129,8 @@ async function startServer() {
   
   // Protected Routes
   app.use("/api/ai", authenticate, aiRoutes);
+  app.get("/api/plans/catalog", handleGetPlanCatalog);
+  app.put("/api/admin/plans/:id", authenticate, handleAdminUpdatePlan);
   app.use("/api/admin", authenticate, adminRoutes);
   app.use("/api/agent", authenticate, agentRoutes);
   app.use("/api/templates", authenticate, templateRoutes);

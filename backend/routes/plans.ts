@@ -202,4 +202,299 @@ router.patch("/organization", async (req: AuthRequest, res: Response) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// AgentX 2.0 plan_catalog helpers (public catalog + Super-Admin edit API)
+// ---------------------------------------------------------------------------
+export interface PlanCatalogRow {
+  id: string;
+  name: string;
+  tagline: string;
+  monthly_price_mt: number | null;
+  annual_discount_rate: number;
+  is_price_ref: boolean;
+  badge: string | null;
+  is_highlighted: boolean;
+  sort_order: number;
+  max_agents: number;
+  max_whatsapp_sessions: number;
+  monthly_ai_limit: number | null;
+  max_catalog_items: number | null;
+  features: string[];
+  cta_label: string;
+  is_active: boolean;
+  updated_at: string;
+}
+
+const DEFAULT_CTA_LABELS: Record<BillingTier, string> = {
+  free: "Começar grátis",
+  essential: "Escolher Essencial",
+  growth: "Escolher Crescimento",
+  team: "Escolher Coletivo",
+  enterprise: "Falar connosco",
+};
+
+const DEFAULT_ADMIN_EMAIL = "emersontorres42@gmail.com";
+
+export function isPlatformAdmin(user?: AuthRequest["user"]): boolean {
+  if (!user) return false;
+  if (user.role === "admin" || user.role === "superadmin") return true;
+  const email = (user.email || "").trim().toLowerCase();
+  const configured = (process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL).trim().toLowerCase();
+  return Boolean(email && (email === configured || email === DEFAULT_ADMIN_EMAIL));
+}
+
+function buildFallbackCatalog(): PlanCatalogRow[] {
+  const now = new Date().toISOString();
+  return PLAN_CATALOG.map((def, idx) => ({
+    id: def.id,
+    name: def.name,
+    tagline: def.tagline,
+    monthly_price_mt: def.monthlyPriceMt,
+    annual_discount_rate: ANNUAL_DISCOUNT_RATE,
+    is_price_ref: def.monthlyPriceMt !== null && def.monthlyPriceMt > 0,
+    badge: def.highlighted ? "Mais popular" : null,
+    is_highlighted: Boolean(def.highlighted),
+    sort_order: idx + 1,
+    max_agents: def.maxAgents,
+    max_whatsapp_sessions: def.maxWhatsappSessions,
+    monthly_ai_limit: def.monthlyAiLimit,
+    max_catalog_items: def.maxCatalogItems,
+    features: def.highlights,
+    cta_label: DEFAULT_CTA_LABELS[def.id],
+    is_active: true,
+    updated_at: now,
+  }));
+}
+
+export async function fetchPlanCatalog(activeOnly = true): Promise<PlanCatalogRow[]> {
+  if (!supabaseAdmin) return buildFallbackCatalog();
+  try {
+    let query = supabaseAdmin
+      .from("plan_catalog")
+      .select(
+        "id, name, tagline, monthly_price_mt, annual_discount_rate, is_price_ref, badge, is_highlighted, sort_order, max_agents, max_whatsapp_sessions, monthly_ai_limit, max_catalog_items, features, cta_label, is_active, updated_at",
+      )
+      .order("sort_order", { ascending: true });
+    if (activeOnly) query = query.eq("is_active", true);
+    const { data, error } = await query;
+    if (error || !Array.isArray(data) || data.length === 0) {
+      return buildFallbackCatalog();
+    }
+    return data.map((row: Record<string, unknown>, idx: number) => ({
+      id: String(row.id ?? ""),
+      name: String(row.name ?? ""),
+      tagline: String(row.tagline ?? ""),
+      monthly_price_mt:
+        row.monthly_price_mt === null || row.monthly_price_mt === undefined
+          ? null
+          : Number(row.monthly_price_mt),
+      annual_discount_rate:
+        typeof row.annual_discount_rate === "number" && Number.isFinite(row.annual_discount_rate)
+          ? row.annual_discount_rate
+          : ANNUAL_DISCOUNT_RATE,
+      is_price_ref: Boolean(row.is_price_ref),
+      badge: row.badge ? String(row.badge) : null,
+      is_highlighted: Boolean(row.is_highlighted),
+      sort_order: Number.isFinite(Number(row.sort_order)) ? Number(row.sort_order) : idx + 1,
+      max_agents: Number.isFinite(Number(row.max_agents)) ? Number(row.max_agents) : 1,
+      max_whatsapp_sessions: Number.isFinite(Number(row.max_whatsapp_sessions))
+        ? Number(row.max_whatsapp_sessions)
+        : 1,
+      monthly_ai_limit:
+        row.monthly_ai_limit === null || row.monthly_ai_limit === undefined
+          ? null
+          : Number(row.monthly_ai_limit),
+      max_catalog_items:
+        row.max_catalog_items === null || row.max_catalog_items === undefined
+          ? null
+          : Number(row.max_catalog_items),
+      features: Array.isArray(row.features) ? row.features.map(String) : [],
+      cta_label: String(row.cta_label ?? "Escolher plano"),
+      is_active: row.is_active !== false,
+      updated_at: String(row.updated_at ?? new Date().toISOString()),
+    }));
+  } catch {
+    return buildFallbackCatalog();
+  }
+}
+
+export async function handleGetPlanCatalog(_req: AuthRequest, res: Response) {
+  try {
+    const rows = await fetchPlanCatalog(true);
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    return handleError(res, err, "Não foi possível carregar o catálogo de planos.");
+  }
+}
+
+export async function handleAdminUpdatePlan(req: AuthRequest, res: Response) {
+  try {
+    const user = getUser(req);
+    if (!isPlatformAdmin(user)) {
+      return res.status(403).json({
+        success: false,
+        error: "Apenas o administrador da plataforma pode editar planos.",
+      });
+    }
+    if (!supabaseAdmin) {
+      throw new OrgError(503, "Base de dados indisponível neste momento.");
+    }
+
+    const id = String(req.params.id || "").trim();
+    if (!isBillingTier(id)) {
+      return res.status(400).json({
+        success: false,
+        error: "ID de plano inválido.",
+      });
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const payload: Record<string, unknown> = {
+      updated_at: new Date().toISOString(),
+    };
+
+    if (typeof body.name === "string" && body.name.trim()) {
+      payload.name = body.name.trim().slice(0, 80);
+    }
+    if (typeof body.tagline === "string") {
+      payload.tagline = body.tagline.trim().slice(0, 240);
+    }
+    if (body.monthly_price_mt === null) {
+      payload.monthly_price_mt = null;
+    } else if (body.monthly_price_mt !== undefined) {
+      const price = Number(body.monthly_price_mt);
+      if (!Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ success: false, error: "Preço mensal inválido." });
+      }
+      payload.monthly_price_mt = Math.round(price);
+    }
+    if (body.annual_discount_rate !== undefined) {
+      const rate = Number(body.annual_discount_rate);
+      if (!Number.isFinite(rate) || rate < 0 || rate > 0.9) {
+        return res.status(400).json({ success: false, error: "Desconto anual inválido (0 a 0.9)." });
+      }
+      payload.annual_discount_rate = Number(rate.toFixed(4));
+    }
+    if (typeof body.is_price_ref === "boolean") {
+      payload.is_price_ref = body.is_price_ref;
+    }
+    if (body.badge === null) {
+      payload.badge = null;
+    } else if (typeof body.badge === "string") {
+      const trimmed = body.badge.trim();
+      payload.badge = trimmed ? trimmed.slice(0, 40) : null;
+    }
+    if (typeof body.is_highlighted === "boolean") {
+      payload.is_highlighted = body.is_highlighted;
+    }
+    if (typeof body.is_active === "boolean") {
+      payload.is_active = body.is_active;
+    }
+    if (body.sort_order !== undefined) {
+      const sortOrder = Number(body.sort_order);
+      if (Number.isFinite(sortOrder)) payload.sort_order = Math.round(sortOrder);
+    }
+    if (body.max_agents !== undefined) {
+      const val = Number(body.max_agents);
+      if (!Number.isFinite(val) || val < 1) {
+        return res.status(400).json({ success: false, error: "Lugares de equipa inválidos." });
+      }
+      payload.max_agents = Math.floor(val);
+    }
+    if (body.max_whatsapp_sessions !== undefined) {
+      const val = Number(body.max_whatsapp_sessions);
+      if (!Number.isFinite(val) || val < 1) {
+        return res.status(400).json({ success: false, error: "Sessões WhatsApp inválidas." });
+      }
+      payload.max_whatsapp_sessions = Math.floor(val);
+    }
+    if (body.monthly_ai_limit === null) {
+      payload.monthly_ai_limit = null;
+    } else if (body.monthly_ai_limit !== undefined) {
+      const val = Number(body.monthly_ai_limit);
+      if (!Number.isFinite(val) || val < 0) {
+        return res.status(400).json({ success: false, error: "Limite mensal de IA inválido." });
+      }
+      payload.monthly_ai_limit = Math.floor(val);
+    }
+    if (body.max_catalog_items === null) {
+      payload.max_catalog_items = null;
+    } else if (body.max_catalog_items !== undefined) {
+      const val = Number(body.max_catalog_items);
+      if (!Number.isFinite(val) || val < 0) {
+        return res.status(400).json({ success: false, error: "Limite de catálogo inválido." });
+      }
+      payload.max_catalog_items = Math.floor(val);
+    }
+    if (Array.isArray(body.features)) {
+      payload.features = body.features
+        .map((item) => String(item).trim())
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+    if (typeof body.cta_label === "string" && body.cta_label.trim()) {
+      payload.cta_label = body.cta_label.trim().slice(0, 60);
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("plan_catalog")
+      .update(payload)
+      .eq("id", id)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      console.error("[Admin Plan Catalog Update Error]", error);
+      return res.status(500).json({
+        success: false,
+        error: "Não foi possível guardar alterações em plan_catalog.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: `Plano ${data.name || id} atualizado.`,
+      data,
+    });
+  } catch (err) {
+    return handleError(res, err, "Erro ao atualizar plano no catálogo.");
+  }
+}
+
+// GET /api/plans/me — resumo do plano atual sincronizado com public.plan_catalog
+router.get("/me", async (req: AuthRequest, res: Response) => {
+  try {
+    const user = getUser(req);
+    const ctx = await resolveWorkspaceContext(user.id, user.email);
+    const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
+    const limits = resolvePlanLimits(orgWithTier);
+    const catalog = await fetchPlanCatalog(true);
+    const matched = catalog.find((p) => p.id === limits.tier) || null;
+
+    return res.json({
+      success: true,
+      data: {
+        tier: limits.tier,
+        plan: {
+          id: limits.tier,
+          name: matched?.name || limits.planName,
+          tagline: matched?.tagline || "",
+          monthly_price_mt: matched?.monthly_price_mt ?? null,
+          max_agents: matched?.max_agents ?? limits.maxAgents,
+          max_whatsapp_sessions: matched?.max_whatsapp_sessions ?? limits.maxWhatsappSessions,
+          monthly_ai_limit: matched?.monthly_ai_limit ?? limits.monthlyAiLimit,
+          max_catalog_items: matched?.max_catalog_items ?? limits.maxCatalogItems,
+        },
+        limits: {
+          ...limits,
+          planName: matched?.name || limits.planName,
+        },
+        isAdmin: isPlatformAdmin(user),
+      },
+    });
+  } catch (err) {
+    return handleError(res, err, "Não foi possível obter o teu plano atual.");
+  }
+});
+
 export default router;

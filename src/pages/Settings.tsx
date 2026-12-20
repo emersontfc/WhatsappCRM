@@ -47,6 +47,7 @@ export default function Settings() {
   const [savingTimeZone, setSavingTimeZone] = useState(false);
   const [newKey, setNewKey] = useState({ duration: "30", plan: "Premium" });
   const [plans, setPlans] = useState<any[]>([]);
+  const [agentxPlan, setAgentxPlan] = useState<{ name: string; tier: string; monthly_price_mt: number | null } | null>(null);
   const [globalSettings, setGlobalSettings] = useState<any>({
     maintenance_mode: false,
     welcome_message: "",
@@ -194,6 +195,17 @@ export default function Settings() {
       // Check if user is admin via backend
       const checkAdmin = async () => {
         try {
+          apiFetch("/api/plans/me")
+            .then((planRes) => {
+              if (planRes?.success && planRes.data?.plan) {
+                setAgentxPlan({
+                  name: planRes.data.plan.name,
+                  tier: planRes.data.tier,
+                  monthly_price_mt: planRes.data.plan.monthly_price_mt ?? null,
+                });
+              }
+            })
+            .catch(() => {});
           const response = await apiFetch("/api/ai/subscription");
           if (response.success && response.data) {
             setProfile(response.data);
@@ -574,15 +586,33 @@ export default function Settings() {
                       )}
                     </div>
 
-                    {profile.plan !== "Premium" && profile.role !== "admin" && profile.role !== "superadmin" && (
-                      <Button 
-                        variant="outline" 
-                        className="w-full border-amber-200 text-amber-700 hover:bg-amber-50"
-                        onClick={() => navigate("/activate")}
-                      >
-                        Fazer Upgrade de Plano
-                      </Button>
-                    )}
+                    <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+                      <p className="text-[11px] font-bold uppercase text-emerald-800">AgentX 2.0</p>
+                      <p className="text-sm font-semibold text-slate-900">
+                        Estás no plano {agentxPlan?.name || "Gratuito"}.
+                      </p>
+                      <div className="flex flex-col gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full justify-between border-emerald-200 text-emerald-800 hover:bg-emerald-100/70"
+                          onClick={() => navigate("/plans")}
+                        >
+                          <span>Ver planos e limites</span>
+                          <ArrowRight size={14} />
+                        </Button>
+                        {isAdmin && (
+                          <Button
+                            type="button"
+                            className="w-full justify-between"
+                            onClick={() => navigate("/admin/plans")}
+                          >
+                            <span>Editar catálogo de planos</span>
+                            <ArrowRight size={14} />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
                 
                 <div className="pt-6 border-t border-slate-100">
                   <div className="space-y-1 mb-4">
@@ -944,92 +974,31 @@ export default function Settings() {
       {activeTab === "plans" && isAdmin && (
         <Card>
           <CardHeader>
-            <CardTitle>Gerenciar Planos</CardTitle>
-            <CardDescription>Configure os limites e preços dos planos disponíveis.</CardDescription>
+            <CardTitle className="flex items-center gap-2">
+              <Sparkles className="text-emerald-600" size={18} />
+              Gerir o teu plano AgentX 2.0
+            </CardTitle>
+            <CardDescription>
+              Os planos antigos foram substituídos pelo catálogo AgentX 2.0 sincronizado com o site e o painel.
+            </CardDescription>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {plans.map((plan) => (
-                <Card key={plan.id} className="border-slate-200">
-                  <CardHeader className="bg-slate-50 pb-4">
-                    <CardTitle className="text-lg">{plan.name}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="pt-4 space-y-4">
-                    <div className="space-y-2">
-                      <label className="text-xs font-semibold text-slate-500 uppercase">Preço (MZN)</label>
-                      <Input 
-                        type="number" 
-                        value={plan.price} 
-                        onChange={(e) => {
-                          const newPlans = [...plans];
-                          const index = newPlans.findIndex(p => p.id === plan.id);
-                          newPlans[index].price = Number(e.target.value);
-                          setPlans(newPlans);
-                        }}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-semibold text-slate-500 uppercase">Conexões WhatsApp</label>
-                      <Input 
-                        type="number" 
-                        value={plan.max_connections} 
-                        onChange={(e) => {
-                          const newPlans = [...plans];
-                          const index = newPlans.findIndex(p => p.id === plan.id);
-                          newPlans[index].max_connections = Number(e.target.value);
-                          setPlans(newPlans);
-                        }}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-semibold text-slate-500 uppercase">Contatos Máximos</label>
-                      <Input 
-                        type="number" 
-                        value={plan.max_contacts} 
-                        onChange={(e) => {
-                          const newPlans = [...plans];
-                          const index = newPlans.findIndex(p => p.id === plan.id);
-                          newPlans[index].max_contacts = Number(e.target.value);
-                          setPlans(newPlans);
-                        }}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-xs font-semibold text-slate-500 uppercase">Mensagens / Dia</label>
-                      <Input 
-                        type="number" 
-                        value={plan.max_messages_per_day} 
-                        onChange={(e) => {
-                          const newPlans = [...plans];
-                          const index = newPlans.findIndex(p => p.id === plan.id);
-                          newPlans[index].max_messages_per_day = Number(e.target.value);
-                          setPlans(newPlans);
-                        }}
-                      />
-                    </div>
-                    <div className="flex items-center justify-between pt-2">
-                      <label className="text-xs font-semibold text-slate-500 uppercase">IA Ativada</label>
-                      <input 
-                        type="checkbox" 
-                        checked={plan.ai_enabled}
-                        onChange={(e) => {
-                          const newPlans = [...plans];
-                          const index = newPlans.findIndex(p => p.id === plan.id);
-                          newPlans[index].ai_enabled = e.target.checked;
-                          setPlans(newPlans);
-                        }}
-                        className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
-                      />
-                    </div>
-                    <Button 
-                      className="w-full mt-4" 
-                      onClick={() => updatePlan(plan.id, plan)}
-                    >
-                      Salvar Alterações
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
+          <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase text-slate-500">Plano atual da tua conta</p>
+              <p className="text-lg font-bold text-slate-900">
+                {agentxPlan?.name || "Gratuito"}
+              </p>
+              <p className="text-xs text-slate-500">
+                Podes consultar os limites do teu plano ou editar preços e funcionalidades do catálogo público.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => navigate("/plans")} className="gap-1.5">
+                Ver planos <ArrowRight size={14} />
+              </Button>
+              <Button onClick={() => navigate("/admin/plans")} className="gap-1.5">
+                Gerir catálogo <ArrowRight size={14} />
+              </Button>
             </div>
           </CardContent>
         </Card>

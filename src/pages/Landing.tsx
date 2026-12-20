@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, BookOpen, CalendarCheck, Check, CheckCircle2, Clock3, ContactRound, FileCheck2, FileText,
   Menu, MessageCircle, PackageCheck, ShieldCheck, ShoppingBag, Terminal, UsersRound, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
+import { resolveApiUrl } from "../lib/api";
 
 const navItems = [
   { href: "#ai-agent", label: "Vendas" },
@@ -215,7 +216,38 @@ const formatMt = (value: number) =>
 
 function Pricing() {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>("monthly");
+  const [plans, setPlans] = useState<LandingPlan[]>(AGENTX_PLANS);
+  const [annualDiscountRate, setAnnualDiscountRate] = useState(ANNUAL_DISCOUNT_RATE);
   const isAnnual = billingCycle === "annual";
+
+  useEffect(() => {
+    let active = true;
+    fetch(resolveApiUrl("/api/plans/catalog"), { headers: { Accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data) || json.data.length === 0) return;
+        const mapped: LandingPlan[] = json.data.map((row: any) => ({
+          id: String(row.id),
+          name: String(row.name),
+          monthlyPriceMt: row.monthly_price_mt === null || row.monthly_price_mt === undefined ? null : Number(row.monthly_price_mt),
+          priceRef: Boolean(row.is_price_ref),
+          badge: row.badge ? String(row.badge) : undefined,
+          highlighted: Boolean(row.is_highlighted),
+          tagline: String(row.tagline || ""),
+          features: Array.isArray(row.features) ? row.features.map(String) : [],
+          ctaLabel: String(row.cta_label || "Escolher plano"),
+        }));
+        setPlans(mapped);
+        const firstRate = json.data.find((row: any) => typeof row.annual_discount_rate === "number")?.annual_discount_rate;
+        if (typeof firstRate === "number" && firstRate >= 0 && firstRate < 1) {
+          setAnnualDiscountRate(firstRate);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <section id="pricing" aria-labelledby="landing-plans" className="scroll-mt-24 border-y border-white/10 bg-[#08111e] py-14 sm:py-20">
@@ -261,19 +293,19 @@ function Pricing() {
                   (isAnnual ? "bg-slate-950/15 text-slate-950" : "bg-emerald-400/15 text-emerald-300")
                 }
               >
-                −18%
+                −{Math.round(annualDiscountRate * 100)}%
               </span>
             </button>
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {AGENTX_PLANS.map((plan) => {
+          {plans.map((plan) => {
             const displayPrice =
               plan.monthlyPriceMt === null
                 ? null
                 : isAnnual
-                  ? Math.round(plan.monthlyPriceMt * (1 - ANNUAL_DISCOUNT_RATE))
+                  ? Math.round(plan.monthlyPriceMt * (1 - annualDiscountRate))
                   : plan.monthlyPriceMt;
 
             return (
