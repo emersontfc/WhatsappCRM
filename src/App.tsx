@@ -32,6 +32,8 @@ const SellerTeam = lazy(() => import("./pages/SellerTeam"));
 const DigitalOrders = lazy(() => import("./pages/DigitalOrders"));
 const PublicBooking = lazy(() => import("./pages/PublicBooking"));
 const Docs = lazy(() => import("./pages/Docs"));
+const Privacy = lazy(() => import("./pages/Privacy"));
+const Terms = lazy(() => import("./pages/Terms"));
 
 function PageLoading({ label }: { label: string }) { const isLanding = window.location.pathname === "/";
   return (
@@ -79,6 +81,8 @@ export default function App() {
           <Route path="/book/:userId" element={<PublicBooking />} />
           <Route path="/docs" element={<Docs />} />
           <Route path="/documentacao" element={<Docs />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
 
           {/* Privadas */}
           <Route
