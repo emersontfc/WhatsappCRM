@@ -30,6 +30,7 @@ const Orders = lazy(() => import("./pages/Orders"));
 const Seller = lazy(() => import("./pages/Seller"));
 const SellerTeam = lazy(() => import("./pages/SellerTeam"));
 const DigitalOrders = lazy(() => import("./pages/DigitalOrders"));
+const BillingSubscriptions = lazy(() => import("./pages/BillingSubscriptions"));
 const PublicBooking = lazy(() => import("./pages/PublicBooking"));
 const Docs = lazy(() => import("./pages/Docs"));
 const Privacy = lazy(() => import("./pages/Privacy"));
@@ -108,6 +109,10 @@ export default function App() {
           <Route
             path="/orders"
             element={user ? <Layout user={user}><Orders key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/subscriptions"
+            element={user ? <Layout user={user} pageTitle="Cobranças e subscrições"><BillingSubscriptions key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/digital-orders"

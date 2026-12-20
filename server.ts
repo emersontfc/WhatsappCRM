@@ -26,6 +26,7 @@ import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
 import integrationRoutes from "./backend/routes/integrations.ts";
+import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import { startScheduler } from "./backend/scheduler.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import fs from "fs";
@@ -133,6 +134,7 @@ async function startServer() {
   app.use("/api/appointments", appointmentRoutes);
   app.use("/api/schedule", authenticate, scheduleRoutes);
   app.use("/api/commerce", authenticate, commerceRoutes);
+  app.use("/api/subscriptions", authenticate, subscriptionRoutes);
   app.use("/api/seller-team", authenticate, sellerTeamRoutes);
   app.use("/api/catalog-campaigns", authenticate, catalogCampaignRoutes);
   app.use("/api/v2/commerce", authenticate, v2CommerceRoutes);

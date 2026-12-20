@@ -28,6 +28,7 @@ import {
   CalendarCheck,
   BookOpen,
   ShoppingCart,
+  Repeat,
   Plug
 } from "lucide-react";
 import AgentXLogo from "./AgentXLogo";
@@ -133,6 +134,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       items: [
         { name: "Vendedor", path: "/seller", icon: ShoppingCart },
         { name: "Catálogo e pedidos", path: "/orders", icon: ShoppingCart },
+        { name: "Cobranças e subscrições", path: "/subscriptions", icon: Repeat },
         { name: "Equipa e tarefas", path: "/team", icon: Users2 },
         { name: "Contactos", path: "/contacts", icon: Users },
         { name: "Leads", path: "/leads", icon: UserPlus },

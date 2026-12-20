@@ -4,6 +4,7 @@ import { processGroupAccessSchedules } from "./services/groupAccessSchedule.ts";
 import { processHumanHandoffs } from "./services/humanHandoff.ts";
 import { processSellerNotices } from "./services/sellerNotices.ts";
 import { processExpiringReservationReminders } from "./services/reservationReminder.ts";
+import { processPaymentSubscriptions } from "./services/paymentSubscriptions.ts";
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { whatsappManager } from "./whatsappManager.ts";
 
@@ -97,6 +98,21 @@ export function startScheduler() {
   const reservationTimer = setInterval(expireReservations, 60_000);
   void expireReservations();
 
+  let subscriptionsRunning = false;
+  const processSubscriptions = async () => {
+    if (subscriptionsRunning) return;
+    subscriptionsRunning = true;
+    try {
+      await processPaymentSubscriptions(whatsappManager, new Date());
+    } catch (error) {
+      if (!isSchemaError(error)) console.warn("[Scheduler] Payment subscriptions unavailable:", (error as { code?: string })?.code);
+    } finally {
+      subscriptionsRunning = false;
+    }
+  };
+  const subscriptionTimer = setInterval(processSubscriptions, 60_000);
+  void processSubscriptions();
+
   async function dispatchDue(table: "scheduled_messages" | "scheduled_status", now: string) {
     const { data, error } = await supabaseAdmin.from(table).select("id,user_id")
       .eq("status", "pending").lte("scheduled_at", now).or(`retry_at.is.null,retry_at.lte.${now}`)
@@ -185,5 +201,6 @@ export function startScheduler() {
     clearInterval(handoffTimer);
     clearInterval(sellerNoticeTimer);
     clearInterval(reservationTimer);
+    clearInterval(subscriptionTimer);
   } };
 }
