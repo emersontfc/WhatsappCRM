@@ -1,5 +1,6 @@
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { getStarterMenuTemplate, type CanonicalBusinessType } from "../../shared/smartMenuTemplates.ts";
+import { clearUserMenuStates } from "../automationManager.ts";
 
 export interface ProvisionStarterResult {
   action: "created" | "updated" | "unchanged" | "kept_custom";
@@ -13,8 +14,21 @@ async function ensureStarterAutomation(
   menuId: string,
   name: string,
   keywords: string,
+  fallbackMessage: string,
   forceReplace: boolean
 ) {
+  // Deactivate orphaned menu automations pointing to missing menus so they never fire blank replies
+  try {
+    await supabaseAdmin
+      .from("automations")
+      .update({ active: false })
+      .eq("user_id", userId)
+      .eq("response_type", "menu")
+      .is("smart_menu_id", null);
+  } catch {
+    // Non-fatal cleanup
+  }
+
   const { data: existing } = await supabaseAdmin
     .from("automations")
     .select("*")
@@ -24,7 +38,7 @@ async function ensureStarterAutomation(
     .maybeSingle();
 
   if (existing) {
-    if (!forceReplace && existing.active) {
+    if (!forceReplace && existing.active && existing.name === `Gatilho — ${name}` && existing.response) {
       return existing;
     }
     const { data: updated, error } = await supabaseAdmin
@@ -33,7 +47,9 @@ async function ensureStarterAutomation(
         name: `Gatilho — ${name}`,
         trigger: "keyword",
         keyword: forceReplace ? keywords : existing.keyword || keywords,
+        response: fallbackMessage,
         response_type: "menu",
+        smart_menu_id: menuId,
         active: true,
       })
       .eq("id", existing.id)
@@ -51,7 +67,7 @@ async function ensureStarterAutomation(
       name: `Gatilho — ${name}`,
       trigger: "keyword",
       keyword: keywords,
-      response: "",
+      response: fallbackMessage,
       response_type: "menu",
       smart_menu_id: menuId,
       delay: 0,
@@ -99,6 +115,7 @@ export async function provisionStarterFlowForNiche(
         starterMenu.id,
         starterMenu.name || template.name,
         template.keywords,
+        starterMenu.message || template.message,
         false
       );
       return {
@@ -133,8 +150,11 @@ export async function provisionStarterFlowForNiche(
       updatedMenu.id,
       template.name,
       template.keywords,
-      forceReplace
+      template.message,
+      true
     );
+
+    await clearUserMenuStates(userId);
 
     return {
       action: "updated",
@@ -167,8 +187,11 @@ export async function provisionStarterFlowForNiche(
     createdMenu.id,
     template.name,
     template.keywords,
+    template.message,
     false
   );
+
+  await clearUserMenuStates(userId);
 
   return {
     action: "created",

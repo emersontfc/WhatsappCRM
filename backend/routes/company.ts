@@ -2,6 +2,7 @@ import { Router } from "express";
 import { AuthRequest } from "../middleware/auth.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { provisionStarterFlowForNiche } from "../services/nicheFlows.ts";
+import { clearUserMenuStates } from "../automationManager.ts";
 
 const router = Router();
 
@@ -178,6 +179,7 @@ router.put("/profile", async (req: AuthRequest, res) => {
 
     let starterFlow: any = null;
     if (!existing || normalizeBusinessType(existing.type) !== canonicalType) {
+      await clearUserMenuStates(userId);
       try {
         starterFlow = await provisionStarterFlowForNiche(userId, canonicalType);
       } catch (flowErr: any) {

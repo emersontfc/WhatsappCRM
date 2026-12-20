@@ -67,6 +67,18 @@ async function clearMenuState(userId: string, jid: string) {
   }
 }
 
+export async function clearUserMenuStates(userId: string) {
+  const prefix = `${userId}:`;
+  for (const key of menuStateCache.keys()) {
+    if (key.startsWith(prefix)) menuStateCache.delete(key);
+  }
+  try {
+    await supabaseAdmin.from("smart_menu_states").delete().eq("user_id", userId);
+  } catch {
+    // Non-fatal
+  }
+}
+
 async function isContactAiPaused(userId: string, jid: string, savedContactId?: string | null): Promise<boolean> {
   try {
     if (savedContactId) {
@@ -237,8 +249,14 @@ export async function handleIncomingMessage(
             await whatsappManager.sendMessage(userId, jid, "Encaminhei a tua conversa para a nossa equipa humana.");
           }
         } else {
-          // Send static response (automatically persisted and deduplicated by whatsappManager)
-          await whatsappManager.sendMessage(userId, jid, selectedOption.response, selectedOption.media_url, selectedOption.response_type);
+          const staticText = typeof selectedOption.response === "string" ? selectedOption.response.trim() : "";
+          const hasMedia = Boolean(selectedOption.media_url);
+          if (staticText || hasMedia) {
+            await whatsappManager.sendMessage(userId, jid, staticText, selectedOption.media_url, selectedOption.response_type);
+          } else {
+            console.warn(`[Automation] Skipping blank menu option "${selectedOption.label}" for user ${userId}`);
+            triggered = false;
+          }
         }
         await whatsappManager.log(userId, "success", `Opção de menu "${selectedOption.label}" disparada para ${jid}`);
         
@@ -289,7 +307,12 @@ export async function handleIncomingMessage(
           await new Promise(resolve => setTimeout(resolve, 2000));
           await whatsappManager.sendPresenceUpdate(userId, jid, "paused");
 
-          if (automation.response_type === "menu" && automation.smart_menu_id) {
+          if (automation.response_type === "menu") {
+            if (!automation.smart_menu_id) {
+              console.warn(`[Automation] Menu automation "${automation.name}" has no smart_menu_id (user ${userId}); skipping.`);
+              triggered = false;
+              continue;
+            }
             const { data: menu, error: menuError } = await supabaseAdmin
               .from("smart_menus")
               .select("*")
@@ -307,13 +330,20 @@ export async function handleIncomingMessage(
                 console.log(`[Automation] Saved menu state for ${userId}:${jid}`);
               }
             } else {
-              console.error("Error fetching menu for automation:", menuError);
-              await whatsappManager.sendMessage(userId, jid, "Desculpe, houve um erro ao carregar o menu.");
+              console.warn(`[Automation] Menu "${automation.smart_menu_id}" unavailable or paused for automation "${automation.name}"`);
+              triggered = false;
+              continue;
             }
           } else {
             const finalMediaType = automation.media_type || (automation.response_type === "audio" ? "audio" : undefined);
-            await whatsappManager.sendMessage(userId, jid, automation.response, automation.media_url, finalMediaType, undefined, automation.media_mimetype, automation.media_filename);
-            await whatsappManager.log(userId, "success", `Bot "${automation.name}" disparado para ${jid}`, { trigger: normalizedText, response: automation.response, media_type: finalMediaType });
+            const autoText = typeof automation.response === "string" ? automation.response.trim() : "";
+            if (!autoText && !automation.media_url) {
+              console.warn(`[Automation] Skipping blank automation "${automation.name}" for user ${userId}`);
+              triggered = false;
+              continue;
+            }
+            await whatsappManager.sendMessage(userId, jid, autoText, automation.media_url, finalMediaType, undefined, automation.media_mimetype, automation.media_filename);
+            await whatsappManager.log(userId, "success", `Bot "${automation.name}" disparado para ${jid}`, { trigger: normalizedText, response: autoText, media_type: finalMediaType });
           }
           
           break; // Stop processing other automations if one triggered

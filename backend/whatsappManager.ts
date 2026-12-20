@@ -1033,6 +1033,10 @@ export class WhatsAppManager implements IWhatsAppTransport {
         result = await session.socket.sendMessage(jid, voice, options);
       }
     } else {
+      if (!text || !text.trim()) {
+        console.warn(`[WhatsApp] Refused to send empty text message to ${jid} (user ${userId})`);
+        return { key: null, savedMessage: null };
+      }
       result = await session.socket.sendMessage(jid, { text }, options);
     }
 
