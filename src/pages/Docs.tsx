@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, Check, ChevronDown,
-  ChevronRight, Copy, Info, ListChecks, MessageCircle, Search, ShieldCheck, ShoppingBag, UsersRound, X
+  ChevronRight, Code2, Copy, Info, Lightbulb, ListChecks, Megaphone, MessageCircle,
+  Search, ShieldCheck, ShoppingBag, Trash2, UsersRound, Workflow, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
 import { guideGroups, guides, searchGuides } from "../lib/agentxGuides";
@@ -10,11 +11,14 @@ import { guideGroups, guides, searchGuides } from "../lib/agentxGuides";
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2";
 
 const startingPoints = [
-  { id: "first-test", label: "Preparar o primeiro teste", icon: ListChecks },
-  { id: "seller-catalog", label: "Vender produtos", icon: ShoppingBag },
-  { id: "seller-team", label: "Organizar a equipa", icon: UsersRound },
-  { id: "appointments-system", label: "Organizar marcações", icon: CalendarCheck },
-  { id: "groups-schedule", label: "Moderar grupos", icon: ShieldCheck },
+  { id: "automations-menus", label: "Menus por nicho", icon: Workflow },
+  { id: "seller-catalog", label: "Catálogo e vendas", icon: ShoppingBag },
+  { id: "appointments-system", label: "Marcações e Calendar", icon: CalendarCheck },
+  { id: "seller-payments", label: "Pagamentos por SMS", icon: ShieldCheck },
+  { id: "orders-leads-deletion", label: "Eliminar pedidos/leads", icon: Trash2 },
+  { id: "groups-growth", label: "Crescer grupos", icon: Megaphone },
+  { id: "first-test", label: "Primeiro teste", icon: ListChecks },
+  { id: "groups-schedule", label: "Moderar grupos", icon: UsersRound },
   { id: "messages-inbox", label: "Atender clientes", icon: MessageCircle }
 ];
 
@@ -126,9 +130,9 @@ export default function Docs() {
         <section aria-labelledby="docs-title"
           className="grid gap-7 rounded-3xl border border-emerald-950 bg-[#102c27] bg-[radial-gradient(ellipse_at_top_right,#255949_0%,transparent_70%)] p-6 text-white sm:p-9 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,25rem)] lg:items-end lg:gap-10">
           <div>
-            <h1 id="docs-title" className="text-[2rem] font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">Como usar o AgentX</h1>
-            <p className="mt-3 max-w-lg text-sm leading-6 text-emerald-50/90 sm:text-base">
-              Liga o WhatsApp, segue o primeiro teste e aprende a gerir vendas, tarefas da equipa, grupos e marcações.
+            <h1 id="docs-title" className="text-[2rem] font-bold leading-tight tracking-tight sm:text-4xl lg:text-[2.75rem]">Como funciona o AgentX 2.0</h1>
+            <p className="mt-3 max-w-xl text-sm leading-6 text-emerald-50/90 sm:text-base">
+              Explicado para todos: cada secção começa com um resumo simples para quem nunca usou automação e inclui uma camada técnica para programadores e utilizadores avançados.
             </p>
           </div>
           <div role="search" className="min-w-0">
@@ -136,7 +140,7 @@ export default function Docs() {
             <div className="flex items-center gap-2 rounded-xl border border-white/25 bg-white px-3 text-slate-900 shadow-sm focus-within:ring-2 focus-within:ring-emerald-300">
               <Search size={19} aria-hidden="true" className="shrink-0 text-emerald-700" />
               <input id="doc-search" ref={searchInput} type="search" autoComplete="off" value={query}
-                onChange={(event) => setQuery(event.target.value)} placeholder="Ex. comprovativos, áudio, agenda"
+                onChange={(event) => setQuery(event.target.value)} placeholder="Ex. sms, calendário, sorteio, 409, nicho"
                 className="min-h-12 min-w-0 flex-1 bg-transparent text-base placeholder:text-slate-500 focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:appearance-none" />
               {query && <button type="button" onClick={clearSearch} aria-label="Limpar pesquisa"
                 className={`inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 ${focusRing}`}>
@@ -192,7 +196,7 @@ export default function Docs() {
                   </ul>
                 ) : (
                   <div className="rounded-xl bg-slate-50 px-4 py-6 text-sm text-slate-700">
-                    <p>Tenta pesquisar por um assunto, como pagamento, grupo ou ligação.</p>
+                    <p>Tenta pesquisar por um assunto, como pagamento, grupo, nicho, endpoint ou calendário.</p>
                     <button type="button" onClick={clearSearch} className={`mt-3 rounded font-semibold text-emerald-800 underline underline-offset-4 ${focusRing}`}>
                       Limpar pesquisa e voltar ao guia
                     </button>
@@ -226,6 +230,18 @@ export default function Docs() {
                   </nav>
                 )}
 
+                {selected.simpleSummary && (
+                  <section aria-label="Em resumo (simples)" className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/75 p-4 sm:p-5">
+                    <h3 className="flex items-center gap-2 text-sm font-bold text-emerald-950">
+                      <Lightbulb size={17} aria-hidden="true" className="shrink-0 text-emerald-700" />
+                      Em resumo (simples)
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-emerald-950/90 sm:text-[0.95rem]">
+                      {selected.simpleSummary}
+                    </p>
+                  </section>
+                )}
+
                 <ol className="mt-7 space-y-4">
                   {selected.steps.map(({ title, detail, link }, index) => (
                     <li key={title} className="flex gap-3 border-t border-slate-100 pt-4 sm:gap-4">
@@ -244,6 +260,31 @@ export default function Docs() {
                     </li>
                   ))}
                 </ol>
+
+                {selected.technicalDetails && (
+                  <details className="group mt-7 rounded-2xl border border-slate-200 bg-slate-900 text-slate-100" open>
+                    <summary className={`flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-sm font-semibold [&::-webkit-details-marker]:hidden ${focusRing}`}>
+                      <span className="flex items-center gap-2">
+                        <Code2 size={17} aria-hidden="true" className="shrink-0 text-emerald-400" />
+                        Como funciona por trás (técnico)
+                      </span>
+                      <ChevronDown size={17} aria-hidden="true" className="shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
+                    </summary>
+                    <div className="border-t border-slate-800 px-4 pb-5 pt-4 sm:px-5">
+                      <p className="text-sm leading-6 text-slate-300">
+                        {selected.technicalDetails.summary}
+                      </p>
+                      <dl className="mt-4 divide-y divide-slate-800 rounded-xl border border-slate-800 bg-slate-950/60">
+                        {selected.technicalDetails.items.map(({ label, value }) => (
+                          <div key={label} className="grid gap-1 px-3.5 py-2.5 sm:grid-cols-[12.5rem_minmax(0,1fr)] sm:gap-4">
+                            <dt className="text-xs font-semibold uppercase tracking-wide text-emerald-300">{label}</dt>
+                            <dd className="break-words font-mono text-xs leading-5 text-slate-200">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  </details>
+                )}
 
                 {selected.commands && (
                   <div className="mt-6 space-y-2">
@@ -299,8 +340,16 @@ export default function Docs() {
               </article>
             )}
 
-            <footer className="mt-4 flex flex-wrap items-center justify-between gap-2 px-1 py-2 text-sm text-slate-600">
-              <span>Precisas de ajuda?</span>
+            <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1 py-2 text-sm text-slate-600">
+              <div className="flex flex-wrap items-center gap-4">
+                <span>Precisas de ajuda?</span>
+                <Link to="/privacy" className={`rounded font-medium text-slate-700 hover:text-emerald-800 hover:underline ${focusRing}`}>
+                  Privacidade
+                </Link>
+                <Link to="/terms" className={`rounded font-medium text-slate-700 hover:text-emerald-800 hover:underline ${focusRing}`}>
+                  Termos
+                </Link>
+              </div>
               <a href="https://wa.me/258848858288" target="_blank" rel="noreferrer"
                 className={`inline-flex min-h-9 items-center gap-1.5 rounded font-semibold text-emerald-800 hover:underline ${focusRing}`}>
                 Falar com o suporte <ArrowUpRight size={15} aria-hidden="true" />

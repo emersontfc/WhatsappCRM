@@ -1,6 +1,6 @@
 import {
   Bell, Bot, CalendarCheck, Clock, Download, ListChecks, Megaphone, MessageCircle, Mic,
-  Package, ShieldCheck, Terminal, UserRoundPlus, UsersRound, Workflow,
+  Package, ShieldCheck, Terminal, Trash2, UserRoundPlus, UsersRound, Workflow,
   type LucideIcon
 } from "lucide-react";
 
@@ -29,6 +29,11 @@ type Guide = {
   icon: LucideIcon;
   steps: Array<{ title: string; detail: string; link?: { label: string; to: string } }>;
   action: { label: string; to: string };
+  simpleSummary?: string;
+  technicalDetails?: {
+    summary: string;
+    items: Array<{ label: string; value: string }>;
+  };
   note?: { title: string; detail: string };
   commands?: Array<{ text: string; detail: string }>;
   keywords?: string;
@@ -127,10 +132,21 @@ export const guides: Guide[] = [
   {
     id: "seller-catalog",
     group: "Atendimento e vendas",
-    title: "Catálogo, pedidos e entregas",
-    summary: "Publica produtos, fecha pedidos no WhatsApp e acompanha a reserva de stock e a entrega.",
+    title: "Catálogo de produtos organizado",
+    summary: "Mostra os teus produtos por categoria, com preço e stock claros, para o cliente escolher só com um número.",
     icon: Package,
     action: { label: "Abrir Catálogo e pedidos", to: "/orders" },
+    simpleSummary: "Em vez de mandar um bloco confuso de texto, o AgentX organiza a tua loja por categorias (por exemplo: Bebidas, Comida, Acessórios) quando tens duas ou mais. Cada produto mostra o número, o preço e quantas unidades há. O cliente só precisa de responder «1» — ou escrever «quero 1», «ver 1» ou «#1» — e o sistema guia o resto do pedido.",
+    technicalDetails: {
+      summary: "Fluxo determinístico em guidedCatalog.ts que lê os produtos ativos e mantém compatibilidade com vários formatos de resposta numérica.",
+      items: [
+        { label: "Agrupamento", value: "Agrupa automaticamente por categoria quando existem 2+ categorias distintas; caso contrário, apresenta lista numerada direta com preço e stock." },
+        { label: "Parsing de escolha", value: "Regex /^(?:quero |ver |opcao |numero |n\\.? ?|#)?([1-9]\\d*)$/i — aceita «1», «quero 1», «ver 1», «opção 1», «n. 1» ou «#1»." },
+        { label: "Formatação monetária", value: "Intl.NumberFormat('pt-MZ', { maximumFractionDigits: 2 }) com moeda do produto (padrão MT)." },
+        { label: "Comandos rápidos", value: "catalogo, produtos, meu pedido, meus pedidos, quero pagar, cancelar pedido." },
+        { label: "Estado e tabelas", value: "smart_menu_states (42_smart_menu_states.sql) e estado guiado do catálogo (43_guided_catalog_state.sql); propostas duram 10 min e reservas de stock 30 min." }
+      ]
+    },
     steps: [
       { title: "Cria o produto", detail: "Em Catálogo e pedidos, escolhe Novo Produto. Guarda o nome, o preço, o stock, a categoria e a descrição que o agente pode usar na conversa. Para entrega pelo WhatsApp, anexa um PDF, EPUB ou imagem JPEG, PNG ou WebP de até 20 MiB, ou indica o conteúdo a entregar.", link: { label: "Abrir catálogo", to: "/orders?tab=products" } },
       { title: "Aceita a proposta no WhatsApp", detail: "Pede o catálogo ou pergunta pelo nome do produto. O agente usa o preço e o stock disponível. Responde «peço 1» à proposta atual para aceitar. A proposta dura 10 minutos e continua disponível se o servidor reiniciar nesse intervalo." },
@@ -143,10 +159,21 @@ export const guides: Guide[] = [
   {
     id: "seller-payments",
     group: "Atendimento e vendas",
-    title: "Aprovar comprovativos",
-    summary: "Recebe comprovativos no WhatsApp, abre o anexo privado e confirma o pagamento no painel.",
+    title: "Pagamentos M-Pesa e e-Mola por SMS",
+    summary: "Valida comprovativos lendo o SMS oficial do prestador, bloqueia referências repetidas e avisa o administrador para aprovar ou rejeitar.",
     icon: ShieldCheck,
     action: { label: "Abrir Comprovativos pendentes", to: "/orders?tab=verifications" },
+    simpleSummary: "Para evitar confusão e fraudes com capturas de ecrã, o cliente só precisa de colar ou reencaminhar o SMS de confirmação do M-Pesa ou e-Mola. O AgentX lê o valor e a referência sozinho (sem gastar IA e sem pedir fotos), bloqueia automaticamente SMS repetidos e envia um alerta ao administrador para responder «1» (Aprovar) ou «2» (Rejeitar). Quando aprovas, o recibo e o produto digital saem logo para o cliente.",
+    technicalDetails: {
+      summary: "Parser determinístico em backend/services/paymentProofSms.ts — zero tokens de IA, proteção contra duplicados na base e decisão rápida pelo WhatsApp.",
+      items: [
+        { label: "Leitura de SMS", value: "parseMozambicanReceiptSMS() extrai valor (parseLocalAmount), referência, timestamp e dados do destinatário; compareProofRecipient() / reviewProofRecipient() validam conta e titular." },
+        { label: "Sem fotos / sem IA", value: "Fluxo baseado em texto/SMS determinístico (0 tokens LLM), reduzindo falsos positivos e custo por transação." },
+        { label: "Antiduplicação", value: "Índice único na base de dados devolve erro PostgreSQL 23505 (HTTP 409) se a mesma referência já tiver sido usada noutro pedido." },
+        { label: "Aprovação do admin", value: "Alerta no WhatsApp privado do administrador com opções numéricas: 1 para Aprovar, 2 para Rejeitar; também disponível em POST /api/commerce/orders/:id/approve." },
+        { label: "Pós-aprovação", value: "Emite confirmação/recibo automático e dispara a entrega digital pendente quando o produto tem ficheiro ou conteúdo associado." }
+      ]
+    },
     steps: [
       { title: "Configura os meios de pagamento", detail: "Em Vendedor → Pagamento e avisos, guarda o destinatário e o titular para M-Pesa, e-Mola ou transferência bancária. Indica o WhatsApp que deve receber os avisos de comprovativos.", link: { label: "Configurar pagamentos no Vendedor", to: "/seller#seller-payment" } },
       { title: "Pede o comprovativo no WhatsApp privado", detail: "O cliente usa o mesmo número do pedido e envia o SMS do prestador, uma foto JPEG, PNG ou WebP, ou um PDF de até 5 MB. Pede que escreva o código AGX do pedido na legenda do ficheiro e o envie antes do fim da reserva." },
@@ -156,6 +183,32 @@ export const guides: Guide[] = [
     ],
     note: { title: "Quem pode confirmar pagamentos", detail: "A decisão é feita no painel pelo titular ou pelo responsável financeiro da empresa. O aviso no WhatsApp serve para indicar que existe um comprovativo para rever." },
     keywords: "mpesa m-pesa emola e-mola transferência banco recibo foto imagem jpeg png webp pdf anexo conversa privada código referência agx pagamento ambíguo invalidação"
+  },
+  {
+    id: "orders-leads-deletion",
+    group: "Atendimento e vendas",
+    title: "Pedidos e clientes (eliminação segura)",
+    summary: "Apaga pedidos antigos ou leads de teste sem estragar o histórico financeiro nem prender stock.",
+    icon: Trash2,
+    action: { label: "Abrir Catálogo e pedidos", to: "/orders?tab=orders" },
+    simpleSummary: "Criaste um pedido de teste ou um cliente desistiu antes de pagar? Podes apagar sem medo: o stock que estava reservado volta logo para a prateleira. Mas se um pedido já foi pago ou entregue, o sistema bloqueia a eliminação para proteger as tuas contas e o teu histórico de vendas.",
+    technicalDetails: {
+      summary: "Endpoints protegidos em backend/routes/commerce.ts e backend/routes/leads.ts com travas de estado e integridade referencial.",
+      items: [
+        { label: "Apagar pedido", value: "DELETE /api/commerce/orders/:id (middleware ownerOnly, validação UUID). Verifica existência (404) e posse por user_id." },
+        { label: "Proteção financeira", value: "Se status estiver em ['paid', 'fulfilled', 'completed', 'delivered'], devolve HTTP 409 e bloqueia a eliminação." },
+        { label: "Integridade FK", value: "Captura erro PostgreSQL 23503 e responde HTTP 409 caso exista um registo financeiro ligado ao pedido." },
+        { label: "Stock libertado", value: "Eliminar pedidos ainda não aprovados liberta automaticamente o stock que estava reservado." },
+        { label: "Apagar cliente / lead", value: "DELETE /api/leads/:id remove apenas o registo do utilizador autenticado no CRM." }
+      ]
+    },
+    steps: [
+      { title: "Verifica o estado do pedido", detail: "Em Catálogo e pedidos, confirma se o pedido ainda está pendente ou cancelado. Pedidos pagos ou entregues não podem ser apagados." },
+      { title: "Elimina pedidos de teste ou desistências", detail: "Como titular da conta, usa a opção de apagar no pedido não pago. As unidades reservadas ficam logo disponíveis para outros clientes." },
+      { title: "Limpa leads antigos", detail: "Em Leads, abre o contacto que já não queres acompanhar e apaga-o para manter o funil limpo." }
+    ],
+    note: { title: "Histórico protegido", detail: "O bloqueio HTTP 409 garante que nenhum pagamento liquidado desaparece por engano dos teus relatórios de caixa e stock." },
+    keywords: "apagar eliminar delete pedido lead cliente 409 stock reservado pago entregue completed fulfilled financeiro fk 23503"
   },
   {
     id: "seller-team",
@@ -236,6 +289,36 @@ export const guides: Guide[] = [
     keywords: "anti-link anti-spam antiflood moderação palavra avisos ban fechar abrir administrador promoção campanhas vendas /loja agx revisão imagem áudio vídeo boas-vindas"
   },
   {
+    id: "groups-growth",
+    group: "Operação diária",
+    title: "Grupos: vendas, engajamento e crescimento",
+    summary: "Votações, promoções recorrentes, transmissão multi-grupos, @todos silencioso, palavras-chave, sorteios, despedidas, resumo diário e ranking VIP.",
+    icon: Megaphone,
+    action: { label: "Abrir Grupos", to: "/groups" },
+    simpleSummary: "Transforma os teus grupos do WhatsApp numa máquina de comunidade e vendas. Podes lançar votações rápidas, programar promoções que se repetem nos dias certos, mandar um aviso para vários grupos de uma vez com calma (para evitar bloqueios), chamar @todos sem poluir o chat, responder automaticamente a palavras-chave, fazer sorteios justos, despedir quem sai, receber um resumo diário no teu WhatsApp privado e premiar os membros VIP mais ativos.",
+    technicalDetails: {
+      summary: "Suite completa em backend/routes/groups.ts e backend/services/groupGrowth.ts com fuso horário Africa/Maputo, cooldowns e proteção contra spam.",
+      items: [
+        { label: "Votações (Polls)", value: "POST /api/whatsapp/groups/:jid/polls — pergunta (1–255 chars), 2 a 12 opções únicas (1–100 chars), selectableCount de 1 até opções.length (escolha única ou múltipla)." },
+        { label: "Promoções recorrentes", value: "GET/POST/DELETE /:jid/scheduled-promotions na tabela scheduled_messages com repeat_weekdays (47_recurring_group_promotions.sql) e fuso Africa/Maputo." },
+        { label: "Transmissão multi-grupos", value: "POST /broadcast — verifica permissões por grupo antes de enviar e aplica atraso seguro entre 2s e 10s entre cada envio." },
+        { label: "@todos silencioso", value: "Restrito a administradores, com cooldown de 10 minutos (TAG_ALL_COOLDOWN_MS = 600_000 ms) guardado em group_growth_settings." },
+        { label: "Palavras-chave", value: "Tabela group_keyword_rules; responde no grupo ou em privado (DM) com cooldown de 30s (KEYWORD_COOLDOWN_MS = 30_000 ms)." },
+        { label: "Sorteios rápidos", value: "pickRaffleWinners() usa crypto.randomInt (CSPRNG) sem enviesamento; permite pré-visualizar e anunciar com @menção dos vencedores." },
+        { label: "Despedida, resumo e VIP", value: "Despedida automática via goodbyeGroupParticipants() com {user}; resumo diário privado via processDailyGroupSummaries() (group_daily_counters, agentx_group_events, orders); ranking VIP em group_member_stats." }
+      ]
+    },
+    steps: [
+      { title: "Cria votações para decidir com o grupo", detail: "Escolhe uma pergunta e de 2 a 12 opções. Podes permitir apenas uma escolha ou várias em simultâneo." },
+      { title: "Programa promoções que se repetem", detail: "Define a mensagem, a hora de Maputo e os dias da semana em repeat_weekdays. O agendador trata de publicar automaticamente." },
+      { title: "Envia transmissões com segurança", detail: "Usa a transmissão multi-grupos para comunicar novidades a vários grupos ao mesmo tempo, com pausa automática entre 2 e 10 segundos para proteger o teu número." },
+      { title: "Usa @todos, palavras-chave e sorteios", detail: "Chama todos os membros quando houver aviso importante (limite de 1 vez a cada 10 minutos), configura gatilhos que respondem no grupo ou no privado e faz sorteios justos com menção direta aos vencedores." },
+      { title: "Acompanha despedidas, resumo diário e VIPs", detail: "Personaliza a mensagem de saída com {user}, ativa o resumo diário enviado ao teu WhatsApp privado e consulta o ranking dos membros mais ativos." }
+    ],
+    note: { title: "Regras de proteção contra bloqueios", detail: "Os intervalos de 2–10 s nas transmissões, 10 min no @todos e 30 s nas palavras-chave existem para manter os grupos saudáveis e reduzir o risco de restrições no WhatsApp." },
+    keywords: "polls votação enquete promoção recorrente repeat_weekdays broadcast transmissão todos tag-all palavra-chave dm sorteio crypto.randomInt despedida resumo diário processDailyGroupSummaries vip group_member_stats maputo"
+  },
+  {
     id: "schedule-messages",
     group: "Operação diária",
     title: "Agendar mensagens e Status",
@@ -253,10 +336,21 @@ export const guides: Guide[] = [
   {
     id: "appointments-system",
     group: "Operação diária",
-    title: "Marcações e lembretes",
-    summary: "Publica horários, permite remarcar ou cancelar e acompanha lembretes de atendimento.",
+    title: "Agendamentos guiados + Google Calendar",
+    summary: "Marca consultas pelo WhatsApp mesmo sem chave de IA e sincroniza automaticamente com o teu Google Calendar.",
     icon: CalendarCheck,
     action: { label: "Abrir Marcações e lembretes", to: "/appointments" },
+    simpleSummary: "Os clientes conseguem marcar, remarcar ou cancelar diretamente pelo WhatsApp escolhendo números (1, 2, 3...) — funciona mesmo que não tenhas chave Gemini configurada. Se só tiveres um profissional, salta logo essa pergunta; se tiveres dois ou mais, pergunta com quem querem marcar. Quando o WhatsApp não revela o número real do cliente, o AgentX pede o telefone de Moçambique (ex.: 84 123 4567) e guarda tudo direitinho no painel e no teu Google Calendar.",
+    technicalDetails: {
+      summary: "Máquina de estados determinística em backend/services/guidedAppointments.ts + OAuth 2.0 REST v3 em backend/services/googleCalendar.ts.",
+      items: [
+        { label: "Zero IA obrigatória", value: "Passos: choose_service → choose_professional → choose_slot → ask_phone → ask_name (e reminder_action / reschedule_slot)." },
+        { label: "Profissionais", value: "Consulta tabela professionals; só entra em choose_professional quando existem 2+ profissionais ativos (com opção «Primeiro disponível»)." },
+        { label: "JIDs @lid e telefone MZ", value: "Quando o remetente vem como @lid, entra em ask_phone e normaliza ^8[2-7]\\d{7}$ para 258... via readContactPhone()." },
+        { label: "Google Calendar OAuth", value: "GET /api/integrations/google-calendar/status, GET /connect, GET /callback, DELETE /api/integrations/google-calendar; sync não bloqueante via syncAppointmentToGoogleCalendar()." },
+        { label: "Migração e conformidade", value: "45_google_calendar_integration.sql (google_calendar_connections com RLS + appointments.google_event_id). Páginas públicas /privacy e /terms preparadas para Google Limited Use." }
+      ]
+    },
     steps: [
       { title: "Define o que pode ser marcado", detail: "Cria um serviço ativo em Serviços & Preços, com duração e preço. Regista os profissionais e os períodos de atendimento, incluindo dias de descanso ou pausas.", link: { label: "Abrir Serviços & Preços", to: "/appointments?tab=services" } },
       { title: "Agenda o atendimento", detail: "Em Agenda & Horários, cria a marcação com cliente, contacto, serviço, data e hora. Partilha o endereço em Link de Agendamento para o cliente escolher um horário livre.", link: { label: "Abrir Link de Agendamento", to: "/appointments?tab=share" } },
@@ -268,10 +362,20 @@ export const guides: Guide[] = [
   {
     id: "automations-menus",
     group: "Operação diária",
-    title: "Automações e respostas rápidas",
-    summary: "Prepara respostas frequentes, gatilhos por palavra e menus para o atendimento.",
+    title: "Menus e automações dinâmicas por nicho",
+    summary: "Muda o tipo de negócio e o AgentX ajusta automaticamente os menus, as automações e limpa sessões antigas.",
     icon: Workflow,
     action: { label: "Abrir Automações", to: "/automations" },
+    simpleSummary: "Quando dizes ao AgentX que tipo de negócio tens — loja, restaurante, clínica, serviços ou geral — ele prepara logo um menu e automações pensados para ti. Se mais tarde mudares de nicho, o sistema atualiza tudo sozinho, apaga conversas de menu antigas para ninguém ficar preso num menu velho e garante que o bot nunca envia mensagens em branco.",
+    technicalDetails: {
+      summary: "Sincronização automática em backend/services/nicheFlows.ts acionada ao atualizar o perfil em backend/routes/company.ts e menus em backend/routes/menus.ts.",
+      items: [
+        { label: "Nichos suportados", value: "retail, restaurant, clinic, services e general (templates em shared/smartMenuTemplates.ts)." },
+        { label: "Provisionamento", value: "provisionStarterFlowForNiche(userId, canonicalType) sincroniza smart_menus e automations (desativando automações órfãs que apontem para menus inexistentes)." },
+        { label: "Limpeza de estado", value: "clearUserMenuStates(userId) limpa tanto menuStateCache (em memória) como a tabela smart_menu_states na base." },
+        { label: "Guarda de mensagens vazias", value: "automationManager.ts (opções de menu e automações sem texto) e whatsappManager.ts ignoram envios em branco e registam aviso no log." }
+      ]
+    },
     steps: [
       { title: "Escolhe palavras para o gatilho", detail: "Em Automações, prepara uma resposta para quando o cliente escrever uma palavra como catálogo ou horário. Confere se a regra deve corresponder ao texto completo ou apenas a uma parte." },
       { title: "Prepara atalhos e menus", detail: "Usa Respostas Rápidas para guardar mensagens que repetes ao atender. Quando o teu plano incluir Menu Inteligente, podes preparar opções para orientar o cliente." },
@@ -306,9 +410,11 @@ function searchable(value: string) {
 export function searchGuides(query: string) {
   const terms = searchable(query).trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return guides;
-  return guides.filter(({ id, title, summary, group, steps, action, note, commands, keywords }) => {
+  return guides.filter(({ id, title, summary, simpleSummary, technicalDetails, group, steps, action, note, commands, keywords }) => {
     const text = searchable([
-      id, title, summary, group, keywords, action.label, note?.title, note?.detail,
+      id, title, summary, simpleSummary, technicalDetails?.summary,
+      ...(technicalDetails?.items.flatMap(({ label, value }) => [label, value]) ?? []),
+      group, keywords, action.label, note?.title, note?.detail,
       ...steps.flatMap(({ title: name, detail, link }) => [name, detail, link?.label]),
       ...(commands?.flatMap(({ text: command, detail }) => [command, detail]) ?? [])
     ].join(" "));
