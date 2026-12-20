@@ -487,6 +487,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
       if (data.status === "connected") {
         setStatus("connected");
         setQr(null);
+        setPairingCode(null);
         if (manual) toast.success("Conectado com sucesso!");
         
         // Fetch 'me' info if connected
@@ -511,9 +512,14 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
         // Just wait if it's still connecting
         setStatus("connecting");
         setQr(null);
+      } else if (data.status === "pairing_code") {
+        setStatus("pairing_code");
+        setQr(null);
+        if (data.pairingCode) setPairingCode(data.pairingCode);
       } else {
         setStatus(data.status || "disconnected");
         setQr(null);
+        if (data.status === "disconnected") setPairingCode(null);
         if (manual && data.status === "disconnected") toast.info("Desconectado.");
       }
       
@@ -578,30 +584,36 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
   const handleRequestPairingCode = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!userId) return;
-    const cleanNumber = pairingPhone.replace(/\D/g, "");
-    if (!cleanNumber || cleanNumber.length < 8) {
-      toast.error("Por favor, digite um número de telefone válido com o código do país.");
+    const typedDigits = pairingPhone.replace(/\D/g, "");
+    const countryDigits = pairingCountryCode.replace(/\D/g, "");
+    const fullPhone = /^8[2-7]\d{7}$/.test(typedDigits)
+      ? `258${typedDigits}`
+      : typedDigits.length >= 10 && (!countryDigits || typedDigits.startsWith(countryDigits))
+        ? typedDigits
+        : `${countryDigits}${typedDigits}`;
+    if (!fullPhone || fullPhone.length < 10 || fullPhone.length > 15) {
+      toast.error("Escreve um número válido (ex: 84 123 4567 ou 258841234567).");
       return;
     }
-    const fullPhone = `${pairingCountryCode.replace(/\D/g, "")}${cleanNumber}`;
     setGeneratingCode(true);
     try {
-      toast.info("A gerar código de pareamento no WhatsApp...");
-      const data = await apiFetch("/api/whatsapp/pair-code", {
+      toast.info("A gerar código no WhatsApp...");
+      const data = await apiFetch("/api/whatsapp/pairing-code", {
         accountId: userId,
         method: "POST",
-        body: JSON.stringify({ phoneNumber: fullPhone })
+        body: JSON.stringify({ phone: fullPhone })
       });
-      if (data.success && data.code) {
-        setPairingCode(data.code);
+      const displayCode = data.formattedCode || data.code;
+      if (data.success && displayCode) {
+        setPairingCode(displayCode);
         setStatus("pairing_code");
-        toast.success("Código gerado! Digite-o no WhatsApp do seu telemóvel.");
+        toast.success("Código gerado! Escreve-o no WhatsApp do teu telemóvel.");
       } else {
-        throw new Error(data.error || "Não foi possível gerar o código");
+        throw new Error(data.error || "Não foi possível gerar o código.");
       }
     } catch (err: any) {
       console.error("Pairing code error:", err);
-      toast.error(err.message || "Erro ao solicitar código de conexão.");
+      toast.error(err.message || "Erro ao pedir código de ligação.");
     } finally {
       setGeneratingCode(false);
     }
@@ -1126,7 +1138,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                         )}
                       >
                         <Smartphone size={14} />
-                        Por Código
+                        Código por número
                       </button>
                     </div>
 
@@ -1150,7 +1162,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                                 className="w-full rounded-xl font-bold text-xs gap-1.5 border-emerald-300 text-emerald-700 hover:bg-emerald-100"
                               >
                                 {copiedCode ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-                                {copiedCode ? "Código Copiado!" : "Copiar Código"}
+                                {copiedCode ? "Código copiado!" : "Copiar código"}
                               </Button>
                             </div>
 
@@ -1160,10 +1172,9 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                                 <KeyRound size={14} className="text-emerald-600" /> No WhatsApp do telemóvel:
                               </p>
                               <ol className="text-[11px] text-slate-600 space-y-1 list-decimal list-inside font-medium leading-relaxed">
-                                <li>Abra <span className="font-semibold text-slate-800">Aparelhos Conectados</span>.</li>
-                                <li>Toque em <span className="font-semibold text-slate-800">Conectar um aparelho</span>.</li>
-                                <li>Selecione <span className="font-semibold text-emerald-700">Conectar com número de telefone</span> na base.</li>
-                                <li>Digite o código de 8 dígitos acima.</li>
+                                <li>Abre o WhatsApp no telemóvel.</li>
+                                <li>Vai a <span className="font-semibold text-slate-800">Dispositivos ligados</span> → <span className="font-semibold text-slate-800">Ligar um dispositivo</span>.</li>
+                                <li>Toca em <span className="font-semibold text-emerald-700">"Ligar com número de telefone"</span> e escreve este código.</li>
                               </ol>
                             </div>
 
