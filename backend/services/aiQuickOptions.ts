@@ -129,7 +129,7 @@ export function buildDefaultQuickOptions(params: {
     });
   }
 
-  if (spec === "agendamentos" || spec === "multifuncional") {
+  if (spec === "agendamentos" || (spec === "multifuncional" && !hasProducts)) {
     options.push({
       key: String(options.length + 1),
       label: "Marcar consulta / serviço",
@@ -157,6 +157,10 @@ export function buildDefaultQuickOptions(params: {
 }
 
 export function alreadyHasNumberedOptions(text: string): boolean {
+  const lower = text.toLowerCase();
+  if (/responde com\s*\*?1\*?\s+para\s+(?:encomendar|escolher|confirmar)/.test(lower)) {
+    return true;
+  }
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
