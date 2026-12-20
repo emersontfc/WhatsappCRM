@@ -302,24 +302,55 @@ router.patch("/users/:id/subscription", async (req, res) => {
   const { plan, expires_at } = req.body;
   
   try {
-    // Fetch plan_id
-    const { data: planData, error: planError } = await supabaseAdmin
-      .from("plans")
-      .select("id")
-      .eq("name", plan || "Starter")
-      .single();
-
-    if (planError || !planData) {
+    const AGENTX_SUB_VALID_TIERS = new Set(["free", "essential", "growth", "team", "enterprise"]);
+    const SUB_LEGACY_MAP: Record<string, string> = {
+      free: "free", gratuito: "free", starter: "essential", essential: "essential", essencial: "essential",
+      pro: "growth", growth: "growth", crescimento: "growth", premium: "team", team: "team",
+      coletivo: "team", "pacote coletivo": "team", enterprise: "enterprise",
+    };
+    const rawSubPlan = String(plan || "free").trim().toLowerCase();
+    const resolvedSubTier = AGENTX_SUB_VALID_TIERS.has(rawSubPlan) ? rawSubPlan : (SUB_LEGACY_MAP[rawSubPlan] || "");
+    if (!resolvedSubTier) {
       return res.status(400).json({ success: false, error: "Plano inválido." });
     }
-
     const { error } = await supabaseAdmin
       .from("users")
-      .update({ 
-        plan, 
-        expires_at
-      })
+      .update({ plan: resolvedSubTier, expires_at })
       .eq("id", id);
+    if (error) throw error;
+    const FALLBACK: Record<string, { max_agents: number; max_whatsapp_sessions: number; monthly_ai_limit: number | null }> = {
+      free: { max_agents: 1, max_whatsapp_sessions: 1, monthly_ai_limit: 100 },
+      essential: { max_agents: 1, max_whatsapp_sessions: 1, monthly_ai_limit: 1000 },
+      growth: { max_agents: 1, max_whatsapp_sessions: 1, monthly_ai_limit: 3000 },
+      team: { max_agents: 4, max_whatsapp_sessions: 1, monthly_ai_limit: 6000 },
+      enterprise: { max_agents: 10, max_whatsapp_sessions: 2, monthly_ai_limit: null },
+    };
+    let subLimits = FALLBACK[resolvedSubTier] || FALLBACK.free;
+    try {
+      const { data: catRow } = await supabaseAdmin
+        .from("plan_catalog")
+        .select("max_agents, max_whatsapp_sessions, monthly_ai_limit")
+        .eq("id", resolvedSubTier)
+        .maybeSingle();
+      if (catRow) {
+        subLimits = {
+          max_agents: Number(catRow.max_agents ?? subLimits.max_agents),
+          max_whatsapp_sessions: Number(catRow.max_whatsapp_sessions ?? subLimits.max_whatsapp_sessions),
+          monthly_ai_limit: catRow.monthly_ai_limit == null ? null : Number(catRow.monthly_ai_limit),
+        };
+      }
+    } catch {}
+    await supabaseAdmin
+      .from("organizations")
+      .update({
+        billing_tier: resolvedSubTier,
+        plan: resolvedSubTier,
+        max_agents: subLimits.max_agents,
+        max_whatsapp_sessions: subLimits.max_whatsapp_sessions,
+        monthly_ai_limit: subLimits.monthly_ai_limit,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("owner_user_id", id);
       
     if (error) throw error;
     
