@@ -21,6 +21,7 @@ import { apiFetch } from '../lib/api';
 import { GroupControls, type EditableGroup, type GroupPermissions } from '../components/GroupControls';
 import { GroupModerationPanel, moderationActionLabels, moderationOutcomeLabels, moderationRuleLabels } from '../components/GroupModerationPanel';
 import { GroupPolicyPanel } from '../components/GroupPolicyPanel';
+import { GroupGrowthPanel } from '../components/GroupGrowthPanel';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 
@@ -574,6 +575,20 @@ export default function Groups() {
                       .some((identity) => identity && normalizedMemberId(identity) === target));
                     return member?.name || member?.notify;
                   }} />
+                <GroupGrowthPanel
+                  key={`growth-${selectedGroup.id}`}
+                  jid={selectedGroup.id}
+                  groupName={selectedGroup.subject}
+                  canManage={selectedGroup.permissions.manage}
+                  canPost={selectedGroup.permissions.post}
+                  groups={groups}
+                  memberLabel={(jid) => {
+                    const target = normalizedMemberId(jid);
+                    const member = selectedGroup.participants.find((person) => [person.id, person.lid, person.phoneNumber]
+                      .some((identity) => identity && normalizedMemberId(identity) === target));
+                    return member?.name || member?.notify;
+                  }}
+                />
               </motion.div>
             ) : (
               <div className="h-full flex flex-col items-center justify-center text-center p-12 bg-white border border-slate-200 rounded-[40px] border-dashed">
