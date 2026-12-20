@@ -45,7 +45,7 @@ export default function Settings() {
   const [isSavingNiche, setIsSavingNiche] = useState(false);
   const [timeZone, setTimeZone] = useState("Africa/Maputo");
   const [savingTimeZone, setSavingTimeZone] = useState(false);
-  const [newKey, setNewKey] = useState({ duration: "30", plan: "Premium" });
+  const [newKey, setNewKey] = useState({ duration: "30", plan: "growth" });
   const [plans, setPlans] = useState<any[]>([]);
   const [agentxPlan, setAgentxPlan] = useState<{ name: string; tier: string; monthly_price_mt: number | null } | null>(null);
   const [globalSettings, setGlobalSettings] = useState<any>({
