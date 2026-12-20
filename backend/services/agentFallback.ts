@@ -45,6 +45,7 @@ const WRITTEN_NUMBERS: Record<string, number> = {
 
 const QTY_TOKEN = "(?:[1-9]\\d{0,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)";
 const TIME_UNITS = /^(?:minutos?|horas?|segundos?|dias?|semanas?|mes(?:es)?|anos?)$/;
+const BOOKING_TERMS = /^(?:marcacao|marcacoes|marcar|agendar|agendamento|agendamentos|consulta|consultas|reserva|reservas|visita|visitas|sessao|sessoes)$/;
 
 export function parseQuantityToken(token: string): number | null {
   const clean = fold(token).trim();
@@ -76,7 +77,7 @@ function extractQuantityAndProduct(message: string): { quantity: number; product
   if (!quantity || !productText) return null;
 
   const productWords = productText.split(" ").filter(Boolean);
-  if (productWords.length === 1 && TIME_UNITS.test(productWords[0])) return null;
+  if (productWords.length === 1 && (TIME_UNITS.test(productWords[0]) || BOOKING_TERMS.test(productWords[0]))) return null;
   if (exploratoryPurchase.test(text)) return null;
 
   return { quantity, productText };

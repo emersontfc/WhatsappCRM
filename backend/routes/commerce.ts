@@ -102,7 +102,11 @@ router.put("/seller/auto-sales", ownerOnly, async (req: CommerceRequest, res) =>
       .eq("user_id", userId);
     if (error) throw error;
     return res.json({ success: true, auto_sales_enabled: enabled });
-  } catch {
+  } catch (err: any) {
+    console.error("[Commerce] auto-sales update failed:", err?.code, err?.message || err);
+    if (err?.code === "42703" || err?.code === "PGRST204") {
+      return res.status(503).json({ success: false, error: "A coluna auto_sales_enabled não existe no Supabase. Aplica a migração 41_auto_sales_toggle.sql." });
+    }
     return res.status(503).json({ success: false, error: "Não foi possível atualizar a opção de Vendas automáticas." });
   }
 });

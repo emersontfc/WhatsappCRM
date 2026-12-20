@@ -17,6 +17,7 @@ import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { handleIncomingMessage } from "./automationManager.ts";
 import { handleAgentMessage } from "./agentManager.ts";
 import { handleSalesMessage } from "./services/salesEngine.ts";
+import { processGuidedAppointmentStep, startGuidedBooking } from "./services/guidedAppointments.ts";
 import { useSupabaseAuthState, clearSupabaseAuthCache } from "./lib/supabaseAuthState.ts";
 import fs from "fs";
 import path from "path";
@@ -491,10 +492,47 @@ export class WhatsAppManager implements IWhatsAppTransport {
             const content = extractMessageContent(msg.message);
             const replyTo = content?.extendedTextMessage?.contextInfo?.stanzaId ??
               content?.imageMessage?.contextInfo?.stanzaId ?? content?.videoMessage?.contextInfo?.stanzaId;
-            const handledBySales = !isMe
-              ? await handleSalesMessage(this, userId, jid, text, msgKeyId, saved?.contact_id, replyTo ?? undefined)
-              : false;
-            if (handledBySales) { 
+            let handledByAppointments = false;
+            if (!isMe && saved?.contact_id && !isGroupJid(jid)) {
+              const appointmentReply = await processGuidedAppointmentStep({
+                userId,
+                contactId: saved.contact_id,
+                customerPhone: phoneFromJid(jid) || undefined,
+                text,
+              });
+              if (appointmentReply) {
+                await this.sendMessage(userId, jid, appointmentReply);
+                handledByAppointments = true;
+              } else {
+                const normalizedText = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+                if (normalizedText === "3" || /\b(?:marcacao|marcar|agendar|agendamento|consulta)\b/.test(normalizedText)) {
+                  const guidedStart = await startGuidedBooking({ userId, contactId: saved.contact_id });
+                  if (guidedStart) {
+                    await this.sendMessage(userId, jid, guidedStart);
+                  } else {
+                    console.warn("[GuidedAppointments] startGuidedBooking returned null for", { userId, contactId: saved.contact_id });
+                    await this.sendMessage(
+                      userId,
+                      jid,
+                      "Para marcar uma consulta ou serviço, ainda não há serviços activos configurados neste momento. Diz-me qual serviço, data e hora preferes que a nossa equipa ajuda-te a confirmar."
+                    );
+                  }
+                  handledByAppointments = true;
+                }
+              }
+            }
+            const handledBySales = handledByAppointments
+              ? false
+              : (!isMe
+                ? await handleSalesMessage(this, userId, jid, text, msgKeyId, saved?.contact_id, replyTo ?? undefined)
+                : false);
+            if (handledByAppointments) {
+              await this.log(userId, "info", `Fluxo de marcações respondeu para ${jid}`, {
+                source: "guided_appointments",
+                message_id: msgKeyId,
+                contact_id: saved?.contact_id ?? null
+              });
+            } else if (handledBySales) { 
               await this.log(userId, "info", `Fluxo de vendas respondeu para ${jid}`, {
                 source: "sales_engine",
                 message_id: msgKeyId,

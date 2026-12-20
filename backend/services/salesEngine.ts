@@ -45,6 +45,21 @@ async function isAutoSalesEnabled(userId: string): Promise<boolean> {
   }
 }
 
+async function isClinicMode(userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("company_profile")
+      .select("type")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) return false;
+    const raw = String(data?.type || "").trim().toLowerCase();
+    return raw === "clinic" || raw === "clinica" || raw === "saude";
+  } catch {
+    return false;
+  }
+}
+
 export async function handleSalesMessage(
   whatsappManager: any,
   userId: string,
@@ -231,6 +246,21 @@ export async function handleSalesMessage(
       return true;
     }
 
+    // 4B3. Free-text booking intent
+    if (/\b(?:marcacao|marcar|agendar|agendamento|consulta)\b/.test(normalized)) {
+      const guidedStart = await startGuidedBooking({ userId, contactId: resolvedContactId });
+      if (guidedStart) {
+        await whatsappManager.sendMessage(userId, jid, guidedStart);
+        return true;
+      }
+      const booking = await getBookingLinkTool.execute({}, toolContext).catch(() => null);
+      if (booking?.success) {
+        await whatsappManager.sendMessage(userId, jid, booking.message);
+        return true;
+      }
+      return false;
+    }
+
     // 4C. Clean numbered main menu (only when NOT inside an active guided catalog step)
     if (/^[1-4]$/.test(text.trim())) {
       const choice = text.trim();
@@ -277,6 +307,11 @@ export async function handleSalesMessage(
         }
         return true;
       }
+    }
+
+    // In clinic mode, do not hijack free-text messages with catalog/order fallbacks
+    if (await isClinicMode(userId)) {
+      return false;
     }
 
     const explicitPurchase = isExplicitPurchase(text);

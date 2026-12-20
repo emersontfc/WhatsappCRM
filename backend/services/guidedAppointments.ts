@@ -5,7 +5,7 @@ import { readContactPhone } from "../../shared/contactPhone.ts";
 import { appointmentZone, getAppointmentTimeZone } from "./appointmentReminders.ts";
 import { syncAppointmentToGoogleCalendar } from "./googleCalendar.ts";
 
-export type AppointmentStep = "choose_service" | "choose_slot" | "reminder_action" | "reschedule_slot";
+export type AppointmentStep = "choose_service" | "choose_slot" | "ask_phone" | "reminder_action" | "reschedule_slot";
 
 interface ServiceOption {
   id: string;
@@ -27,6 +27,7 @@ export interface GuidedAppointmentState {
   services?: ServiceOption[];
   selectedService?: ServiceOption;
   slots?: SlotOption[];
+  pendingSlot?: SlotOption;
   appointmentId?: string;
   timeZone: string;
   expiresAt: number;
@@ -159,7 +160,7 @@ export async function processGuidedAppointmentStep(params: {
     return "Marcação cancelada. Quando quiseres agendar, envia 3 no menu principal.";
   }
 
-  if (isFreeFormEscape(trimmed)) {
+  if (state.step !== "ask_phone" && isFreeFormEscape(trimmed)) {
     clearGuidedAppointmentState(userId, contactId);
     return null;
   }
@@ -181,18 +182,7 @@ export async function processGuidedAppointmentStep(params: {
     return `Horários disponíveis para *${selectedService.name}*:\n\n${lines.join("\n")}\n\nResponde com o número do horário (ou 0 para cancelar).`;
   }
 
-  if (state.step === "choose_slot") {
-    const slots = state.slots ?? [];
-    const idx = /^[1-9]\d*$/.test(trimmed) ? Number(trimmed) - 1 : -1;
-    if (idx < 0 || idx >= slots.length) {
-      return `Escolhe um horário da lista (1 a ${slots.length}) ou envia 0 para cancelar.`;
-    }
-    const chosen = slots[idx];
-    const phone = readContactPhone(customerPhone);
-    if (!phone) {
-      clearGuidedAppointmentState(userId, contactId);
-      return "Não consegui identificar o teu número de telefone para concluir a marcação. Envia 4 para falar com a equipa.";
-    }
+  const finalizeBooking = async (chosen: SlotOption, phone: string): Promise<string> => {
     try {
       const { data: saved, error } = await supabaseAdmin.rpc("agentx_save_appointment", {
         p_user: userId,
@@ -210,6 +200,7 @@ export async function processGuidedAppointmentStep(params: {
       }).abortSignal(AbortSignal.timeout(8_000));
       if (error) {
         if (error.code === "23P01") {
+          saveState({ ...state, step: "choose_slot", pendingSlot: undefined });
           return "Esse horário acabou de ser ocupado. Escolhe outro número da lista (ou 0 para cancelar).";
         }
         throw error;
@@ -225,6 +216,31 @@ export async function processGuidedAppointmentStep(params: {
       console.error("[GuidedAppointments] Failed to save appointment:", err instanceof Error ? err.message : err);
       return "Não foi possível confirmar a marcação agora. Tenta novamente ou envia 0 para cancelar.";
     }
+  };
+
+  if (state.step === "choose_slot") {
+    const slots = state.slots ?? [];
+    const idx = /^[1-9]\d*$/.test(trimmed) ? Number(trimmed) - 1 : -1;
+    if (idx < 0 || idx >= slots.length) {
+      return `Escolhe um horário da lista (1 a ${slots.length}) ou envia 0 para cancelar.`;
+    }
+    const chosen = slots[idx];
+    const phone = readContactPhone(customerPhone);
+    if (!phone) {
+      saveState({ ...state, step: "ask_phone", pendingSlot: chosen });
+      return "Para concluir a tua marcação, escreve o teu número de telefone ou WhatsApp (ex.: 84 123 4567):";
+    }
+    return finalizeBooking(chosen, phone);
+  }
+
+  if (state.step === "ask_phone" && state.pendingSlot) {
+    const digits = trimmed.replace(/\D/g, "");
+    const candidate = /^8[2-7]\d{7}$/.test(digits) ? `258${digits}` : digits;
+    const phone = readContactPhone(candidate);
+    if (!phone) {
+      return "Número inválido. Escreve o teu número de telefone ou WhatsApp (ex.: 84 123 4567) ou envia 0 para cancelar.";
+    }
+    return finalizeBooking(state.pendingSlot, phone);
   }
 
   if (state.step === "reminder_action" && state.appointmentId) {
