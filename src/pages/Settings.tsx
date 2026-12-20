@@ -906,15 +906,23 @@ export default function Settings() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          {(user.role === "admin" || user.role === "superadmin") ? (<span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold uppercase bg-emerald-100 text-emerald-700">Admin</span>) : (<select 
-                            className="bg-transparent border-none text-xs font-bold uppercase focus:ring-0 cursor-pointer text-slate-700"
-                            value={user.plan || "Free"}
-                            onChange={(e) => updateUserSubscription(user.id, e.target.value, user.expires_at)}
-                          >
-                            {plans.map(plan => (
-                              <option key={plan.id} value={plan.name}>{plan.name}</option>
-                            ))}
-                          </select>)}
+                          {(() => {
+                            const legacyMap: Record<string, string> = { free: "free", gratuito: "free", starter: "essential", essential: "essential", essencial: "essential", pro: "growth", growth: "growth", crescimento: "growth", premium: "team", team: "team", coletivo: "team", "pacote coletivo": "team", enterprise: "enterprise" };
+                            const normalizedPlanValue = legacyMap[String(user.plan || "free").trim().toLowerCase()] || "free";
+                            return (
+                              <select
+                                className="bg-transparent border-none text-xs font-bold uppercase focus:ring-0 cursor-pointer text-slate-700"
+                                value={normalizedPlanValue}
+                                onChange={(e) => updateUserSubscription(user.id, e.target.value, user.expires_at)}
+                              >
+                                <option value="free">Gratuito</option>
+                                <option value="essential">Essencial</option>
+                                <option value="growth">Crescimento</option>
+                                <option value="team">Pacote Coletivo</option>
+                                <option value="enterprise">Enterprise</option>
+                              </select>
+                            );
+                          })()})}
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex flex-col gap-1">
