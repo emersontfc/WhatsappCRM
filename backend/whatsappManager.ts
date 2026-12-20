@@ -500,7 +500,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
         if (runAssistant) {
           const isButton = Boolean(msg.message?.buttonsResponseMessage || msg.message?.templateButtonReplyMessage || msg.message?.interactiveResponseMessage);
           const handledByAutomation = await handleIncomingMessage(this, userId, jid, text, isButton,
-            isMe ? null : saved?.contact_id);
+            isMe ? null : saved?.contact_id, msgKeyId);
           if (!handledByAutomation) {
             const content = extractMessageContent(msg.message);
             const replyTo = content?.extendedTextMessage?.contextInfo?.stanzaId ??

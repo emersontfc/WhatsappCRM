@@ -2,8 +2,10 @@ import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { commerceService } from "./services/commerceService.ts";
 import { readCatalogReply } from "./services/agentFallback.ts";
-import { clearGuidedCatalogState, saveGuidedCatalogList } from "./services/guidedCatalog.ts";
-import { startGuidedBooking } from "./services/guidedAppointments.ts";
+import { clearGuidedCatalogState, loadGuidedCatalogState, saveGuidedCatalogList } from "./services/guidedCatalog.ts";
+import { hasActiveGuidedAppointment, startGuidedBooking } from "./services/guidedAppointments.ts";
+import { loadActiveSmartMenu } from "./services/nicheFlows.ts";
+import { AI_NEXT_MENU_TTL_MS, isAiQuickMenuId } from "./services/aiQuickOptions.ts";
 import { readAgentPaymentReply } from "./services/agentPaymentReply.ts";
 import { requestHumanHandoff } from "./services/humanHandoff.ts";
 import { getBookingLinkTool } from "./tools/automations/getBookingLink.ts";
@@ -34,7 +36,8 @@ async function loadMenuState(userId: string, jid: string) {
       .maybeSingle();
     if (!error && data) {
       const ts = new Date(data.updated_at).getTime();
-      if (Date.now() - ts < 3600000 && Array.isArray(data.options)) {
+      const ttl = isAiQuickMenuId(data.menu_id) ? AI_NEXT_MENU_TTL_MS : 3600000;
+      if (Date.now() - ts < ttl && Array.isArray(data.options)) {
         return { menuId: data.menu_id, options: data.options, timestamp: ts };
       }
     }
@@ -42,7 +45,9 @@ async function loadMenuState(userId: string, jid: string) {
     // Fallback to in-memory cache
   }
   const cached = menuStateCache.get(stateKey);
-  return cached && Date.now() - cached.timestamp < 3600000 ? cached : null;
+  if (!cached) return null;
+  const cachedTtl = isAiQuickMenuId(cached.menuId) ? AI_NEXT_MENU_TTL_MS : 3600000;
+  return Date.now() - cached.timestamp < cachedTtl ? cached : null;
 }
 
 export async function saveMenuState(userId: string, jid: string, menuId: string, options: any[]) {
@@ -58,7 +63,7 @@ export async function saveMenuState(userId: string, jid: string, menuId: string,
   }
 }
 
-async function clearMenuState(userId: string, jid: string) {
+export async function clearMenuState(userId: string, jid: string) {
   menuStateCache.delete(`${userId}:${jid}`);
   try {
     await supabaseAdmin.from("smart_menu_states").delete().eq("user_id", userId).eq("jid", jid);
@@ -179,10 +184,16 @@ export async function handleIncomingMessage(
     
     console.log(`[Automation] Checking automations for user ${userId}`);
 
-    // 0. Check if user is responding to a menu
-    const activeMenuState = await loadMenuState(userId, jid);
+    // 0. Check if user is responding to a menu (skip if in active guided checkout/booking)
+    const inGuidedFlow = Boolean(
+      savedContactId && (
+        hasActiveGuidedAppointment(userId, savedContactId) ||
+        (await loadGuidedCatalogState(userId, savedContactId))
+      )
+    );
+    const activeMenuState = inGuidedFlow ? null : await loadMenuState(userId, jid);
     
-    if (activeMenuState) { // 1 hour expiration checked in loadMenuState
+    if (activeMenuState) { // TTL checked in loadMenuState (15m for ai_next:*, 1h for static menus)
       console.log(`[Automation] User is in an active menu state. Checking options...`);
       const selectedOption = activeMenuState.options.find((opt: any) => opt.key.toLowerCase() === normalizedText);
       
@@ -248,6 +259,76 @@ export async function handleIncomingMessage(
           } else {
             await whatsappManager.sendMessage(userId, jid, "Encaminhei a tua conversa para a nossa equipa humana.");
           }
+        } else if (actionType === "main_menu") {
+          await clearGuidedCatalogState(userId, savedContactId || undefined);
+          await clearMenuState(userId, jid);
+          const mainMenu = await loadActiveSmartMenu(userId);
+          if (mainMenu) {
+            await whatsappManager.sendMenu(userId, jid, mainMenu);
+            if (Array.isArray(mainMenu.options)) {
+              await saveMenuState(userId, jid, mainMenu.id, mainMenu.options);
+            }
+          } else {
+            const fallbackMenu = [
+              "*Menu principal*",
+              "",
+              "1. Ver catálogo de produtos",
+              "2. Marcar consulta / serviço",
+              "3. Ver estado do pedido",
+              "4. Falar com a equipa",
+              "",
+              "Responde com o número da opção desejada.",
+            ].join("\n");
+            await whatsappManager.sendMessage(userId, jid, fallbackMenu);
+            await saveMenuState(userId, jid, "ai_next:main", [
+              { key: "1", label: "Ver catálogo de produtos", response_type: "dynamic_catalog" },
+              { key: "2", label: "Marcar consulta / serviço", response_type: "dynamic_services" },
+              { key: "3", label: "Ver estado do pedido", response_type: "order_status" },
+              { key: "4", label: "Falar com a equipa", response_type: "handoff" },
+            ]);
+          }
+          await whatsappManager.log(userId, "success", `Opção de menu "${selectedOption.label}" disparada para ${jid}`);
+          return true;
+        } else if (actionType === "product_detail" && selectedOption.product_id) {
+          const liveProducts = await commerceService.listAgentProducts(userId).catch(() => []);
+          const product = liveProducts.find((p: any) => p.id === selectedOption.product_id);
+          if (product) {
+            const priceLabel = `${Number(product.price).toLocaleString("pt-MZ")} ${product.currency || "MT"}`;
+            const stockLabel = Number(product.stock ?? 0) > 0 ? `${product.stock} em stock` : "Esgotado";
+            const desc = product.description ? `\n_${String(product.description).trim().slice(0, 260)}_` : "";
+            const detailMsg = `*${product.name}*\n💰 ${priceLabel} · ${stockLabel}${desc}\n\nResponde com *1* para encomendar (ou *0* para cancelar).`;
+            if (Number(product.stock ?? 0) > 0) {
+              await saveGuidedCatalogList(userId, savedContactId || undefined, [product.id]);
+            }
+            await whatsappManager.sendMessage(userId, jid, detailMsg);
+          } else {
+            const fallbackCatalog = readCatalogReply("catálogo", liveProducts, []);
+            if (fallbackCatalog?.listedProductIds?.length) {
+              await saveGuidedCatalogList(userId, savedContactId || undefined, fallbackCatalog.listedProductIds);
+            }
+            await whatsappManager.sendMessage(
+              userId,
+              jid,
+              fallbackCatalog?.text || "Este produto já não está disponível no catálogo."
+            );
+          }
+        } else if (actionType === "ai_prompt") {
+          const followUpText = String(selectedOption.prompt || selectedOption.label || "").trim();
+          await clearMenuState(userId, jid);
+          if (followUpText) {
+            const { handleAgentMessage } = await import("./agentManager.ts");
+            await handleAgentMessage(
+              whatsappManager,
+              userId,
+              jid,
+              followUpText,
+              false,
+              sourceMessageId,
+              savedContactId || undefined
+            );
+          }
+          await whatsappManager.log(userId, "success", `Atalho IA "${selectedOption.label}" disparado para ${jid}`);
+          return true;
         } else {
           const staticText = typeof selectedOption.response === "string" ? selectedOption.response.trim() : "";
           const hasMedia = Boolean(selectedOption.media_url);

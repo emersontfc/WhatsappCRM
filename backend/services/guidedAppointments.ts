@@ -65,6 +65,10 @@ function saveState(state: Omit<GuidedAppointmentState, "expiresAt">) {
   });
 }
 
+export function hasActiveGuidedAppointment(userId: string, contactId?: string): boolean {
+  return Boolean(loadState(userId, contactId));
+}
+
 export function clearGuidedAppointmentState(userId: string, contactId?: string) {
   if (!contactId) return;
   stateCache.delete(keyFor(userId, contactId));

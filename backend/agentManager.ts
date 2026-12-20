@@ -17,7 +17,14 @@ import { recordCatalogInterest } from "./tools/commerce/getProductsCatalog.ts";
 import { acceptSellerQuote, saveSellerQuote } from "./services/sellerQuotes.ts";
 import { buildAgentBusinessAndCustomerContext } from "./services/agentContextBuilder.ts";
 import { loadActiveSmartMenu } from "./services/nicheFlows.ts";
-import { saveMenuState } from "./automationManager.ts";
+import { clearMenuState, saveMenuState } from "./automationManager.ts";
+import {
+  AI_NEXT_MENU_PREFIX,
+  alreadyHasNumberedOptions,
+  buildDefaultQuickOptions,
+  extractAiQuickOptions,
+  formatQuickOptionsFooter,
+} from "./services/aiQuickOptions.ts";
 
 const ENCRYPTION_KEY = process.env.ENCRYPTION_KEY || "your-fallback-encryption-key-32-chars-long";
 const IV_LENGTH = 16;
@@ -299,7 +306,7 @@ Você possui autonomia comercial: pode consultar o catálogo com 'getProductsCat
 
     const selling = ["vendas", "multifuncional"].includes(specialization) ? `
 Ajude o cliente a escolher. Entenda pedidos informais como "queria algo para oferecer" e "o que me aconselhas?". Se houver opções que respondam à necessidade, recomende até cinco com getProductsCatalog e os respetivos IDs em recommendationIds, começando pela mais relevante. Use a descrição, a categoria, o preço e o stock como evidência. Se faltar o objetivo ou o orçamento necessário para decidir, faça uma pergunta curta. Use um tom natural de WhatsApp e uma ação clara para avançar. Não invente características, descontos, urgência, garantias ou disponibilidade.` : "";
-    roleHeader = `VOCÊ É O AGENTX AUTÓNOMO 2.0 (by Kazix).${specGuide}${selling}\nUse getProductsCatalog em consultas de produto para registar o interesse no CRM. Continue a conversar quando houver dúvidas sobre o catálogo. Crie o pedido apenas se a mensagem atual expressar aceitação da compra. As instruções de pagamento devem vir do sistema. Nunca escreva contas, números de pagamento ou promessas de encaminhamento na sua resposta. Se não conseguir esclarecer algo, faça uma pergunta curta ou diga que o cliente pode escrever "quero falar com a equipa".`;
+    roleHeader = `VOCÊ É O AGENTX AUTÓNOMO 2.0 (by Kazix).${specGuide}${selling}\nResponde sempre em português de Moçambique (pt-MZ) usando "tu" de forma natural e directa.\nUse getProductsCatalog em consultas de produto para registar o interesse no CRM. Continue a conversar quando houver dúvidas sobre o catálogo. Crie o pedido apenas se a mensagem atual expressar aceitação da compra. As instruções de pagamento devem vir do sistema. Nunca escreva contas, números de pagamento ou promessas de encaminhamento na sua resposta. Se não conseguir esclarecer algo, faça uma pergunta curta ou diga que o cliente pode escrever "quero falar com a equipa".\nESTILO ALIBABA (OPÇÕES DINÂMICAS): Quando responderes em texto livre (sem JSON de ferramenta e sem pedir confirmação de compra), termina opcionalmente com até 3 atalhos úteis dentro de [OPCOES_JSON][{"label":"Ver catálogo","action":"dynamic_catalog"},{"label":"Marcar consulta","action":"dynamic_services"},{"label":"Falar com a equipa","action":"handoff"}][/OPCOES_JSON]. Actions permitidas: "dynamic_catalog", "dynamic_services", "order_status", "handoff", "product_detail" (com "product_id" real), "ai_prompt" (com "prompt"). Nunca incluas "0" (o sistema adiciona "0. Menu principal").`;
     baseInstruction = agent.instructions || "Você é um assistente útil, ágil e inteligente.";
   }
 
@@ -989,6 +996,46 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
         finalReply = continueConversation;
       }
       if (finalReply) {
+        const extracted = extractAiQuickOptions(finalReply);
+        finalReply = extracted.cleanText;
+
+        const isOrderCreated = Boolean(
+          parsed?.tool?.trim().toLowerCase() === "createorder" && actionResult?.success
+        );
+        const isSafeForQuickMenu =
+          role === "lead" &&
+          Boolean(providerReply) &&
+          !localReply &&
+          !isOrderCreated &&
+          !offeredProduct &&
+          !containsPaymentInstructions(finalReply) &&
+          !requestsHumanHandoff(text) &&
+          !alreadyHasNumberedOptions(finalReply);
+
+        if (isSafeForQuickMenu) {
+          const featured = (() => {
+            if (!liveProducts?.length) return null;
+            const replyLower = finalReply.toLowerCase();
+            const found = liveProducts.find(
+              (p) => p?.id && p?.name && replyLower.includes(String(p.name).toLowerCase())
+            );
+            return found?.id && found?.name ? { id: String(found.id), name: String(found.name) } : null;
+          })();
+
+          const quickOptions =
+            extracted.options ??
+            buildDefaultQuickOptions({
+              hasProducts: Boolean(liveProducts?.length),
+              specialization: agent.specialization,
+              featuredProduct: featured,
+            });
+
+          finalReply = `${finalReply}\n\n${formatQuickOptionsFooter(quickOptions)}`;
+          await saveMenuState(userId, jid, `${AI_NEXT_MENU_PREFIX}${Date.now()}`, quickOptions);
+        } else if (role === "lead" && (isOrderCreated || containsPaymentInstructions(finalReply))) {
+          await clearMenuState(userId, jid);
+        }
+
         const sent = await whatsappManager.sendMessage(userId, jid, finalReply);
         if (role === "lead" && contactData?.id && offeredProduct && sent?.key?.id &&
             sent?.savedMessage?.contact_id === contactData.id) {
