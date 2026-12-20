@@ -33,8 +33,8 @@ const transaction = /\b(?:ja paguei|paguei|transferi|comprovativos?|reembolsos?|
 const browsingFiller = /\b(?:a venda|para vender$|quanto (?:custa(?:m)?|fica(?:m)?|sa[ie]m?|e|sao))\b/g;
 const comparisonAsk = "Qual deles queres ver com mais detalhe?";
 const productAsk = (products: readonly Product[]) => products.length === 1
-  ? "Para encomendar, responde «quero 1» (ou a quantidade)."
-  : "Diz-me qual te interessa ou responde «quero 1 do número 1».";
+  ? "Responde com *1* para encomendar (ou *0* para cancelar)."
+  : "Responde com o *número do produto* (ex.: *1*) para ver detalhes ou encomendar.";
 const genericTerms = new Set((
   "a as o os e em de da das do dos um uns uma umas aonde ao aos por para sobre entre eu me " +
   "que oque qual quais isso isto esse essa estes essas este esta estao sao voces voce loja tem tens ha com no na nas nos " +
@@ -71,14 +71,29 @@ function availableProducts(catalog: readonly CatalogDiscoveryItem[]): Product[] 
 }
 
 function renderSuggestions(products: readonly Product[], heading: string, ask: string) {
-  const numbered = products.length > 1;
-  const rows = products.slice(0, 5).map((product, idx) => {
-    const prefix = numbered ? `${idx + 1}.` : "•";
-    const summary = `${prefix} ${product.name} · ${product.price.toLocaleString("pt-MZ")} ${product.currency} · ${product.stock} em stock`;
-    const detail = product.description.slice(0, 180);
-    return detail ? `${summary}\n  ${detail}${product.description.length > detail.length ? "…" : ""}` : summary;
+  const visible = products.slice(0, 5);
+  const categories = new Set(visible.map((p) => p.category).filter(Boolean));
+  const showCategories = categories.size > 1;
+  let lastCategory = "";
+
+  const rows = visible.map((product, idx) => {
+    const blocks: string[] = [];
+    if (showCategories && product.category && product.category !== lastCategory) {
+      lastCategory = product.category;
+      blocks.push(`_${product.category}_`);
+    }
+    const priceLabel = `${product.price.toLocaleString("pt-MZ")} ${product.currency}`;
+    const stockLabel = product.stock > 0 ? `${product.stock} em stock` : "Esgotado";
+    blocks.push(`*${idx + 1}. ${product.name}*\n💰 ${priceLabel} · ${stockLabel}`);
+    const detail = product.description.slice(0, 140);
+    if (detail) {
+      blocks.push(`_${detail}${product.description.length > detail.length ? "…" : ""}_`);
+    }
+    return blocks.join("\n");
   });
-  return [heading, ...rows, ask].filter(Boolean).join("\n");
+
+  const title = heading.startsWith("*") ? heading : `*🛍️ ${heading}*`;
+  return [title, ...rows, ask].filter(Boolean).join("\n\n");
 }
 
 export function presentCatalogSuggestions(products: readonly CatalogDiscoveryItem[], options?: { heading?: string; ask?: string }) {

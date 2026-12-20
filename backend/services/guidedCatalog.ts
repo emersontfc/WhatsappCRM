@@ -151,7 +151,8 @@ export async function processGuidedCatalogStep(params: {
   const products = liveProducts ?? [];
 
   if (state.step === "choose_product") {
-    const idx = /^[1-9]\d*$/.test(trimmed) ? Number(trimmed) - 1 : -1;
+    const match = /^(?:quero |ver |opcao |numero |n\.? ?|#)?([1-9]\d*)$/i.exec(normalized);
+    const idx = match ? Number(match[1]) - 1 : -1;
     if (idx < 0 || idx >= state.product_ids.length) {
       return `Escolhe um número da lista (1 a ${state.product_ids.length}) ou envia 0 para cancelar.`;
     }

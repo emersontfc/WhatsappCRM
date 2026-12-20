@@ -246,7 +246,8 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
     item.price != null && String(item.price).trim() && Number.isFinite(Number(item.price)) && Number(item.price) >= 0 &&
     item.stock != null && String(item.stock).trim() && Number.isInteger(Number(item.stock)) && Number(item.stock) >= 0)
     .map((item) => ({
-      id: item.id, name: item.name!, price: Number(item.price), currency: item.currency || "MT", stock: Number(item.stock),
+      id: item.id, name: item.name!, category: String(item.category ?? "").trim(),
+      price: Number(item.price), currency: item.currency || "MT", stock: Number(item.stock),
       description: String(item.description ?? "").trim().slice(0, 180)
     }));
   if (catalog.length && !products.length) return null;
@@ -274,23 +275,40 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
       : { text: "Diz-me o nome do produto para consultar o preço e o stock.", askProvider: true };
   }
 
-  const numbered = selected.length > 1;
-  const rows = selected.slice(0, 5).map(({ name, price, currency, stock, description }, idx) => {
-    const prefix = numbered ? `${idx + 1}.` : "•";
-    const summary = prefix + " " + name + " · " + price.toLocaleString("pt-MZ") + " " + currency + " · " +
-      (stock > 0 ? stock + " em stock" : "Esgotado");
-    return !viewingCatalog && selected.length === 1 && description ? summary + "\n" + description : summary;
+  const visible = selected.slice(0, 5);
+  const categories = new Set(visible.map((p: any) => String(p.category ?? "").trim()).filter(Boolean));
+  const showCategories = categories.size > 1;
+  let lastCategory = "";
+
+  const rows = visible.map((product: any, idx) => {
+    const blocks: string[] = [];
+    const cat = String(product.category ?? "").trim();
+    if (showCategories && cat && cat !== lastCategory) {
+      lastCategory = cat;
+      blocks.push(`_${cat}_`);
+    }
+    const priceLabel = `${product.price.toLocaleString("pt-MZ")} ${product.currency}`;
+    const stockLabel = product.stock > 0 ? `${product.stock} em stock` : "Esgotado";
+    blocks.push(`*${idx + 1}. ${product.name}*\n💰 ${priceLabel} · ${stockLabel}`);
+    if (!viewingCatalog && selected.length === 1 && product.description) {
+      blocks.push(`_${product.description}_`);
+    }
+    return blocks.join("\n");
   });
   const item = selected.length === 1 ? selected[0] : null;
   const offer = item?.id && item.stock > 0 && item.price > 0 && /^[A-Z]{2,3}$/.test(item.currency)
     ? { productId: item.id, unitPrice: item.price, currency: item.currency } : undefined;
-  const listedProductIds = selected.slice(0, 5).map((p) => p.id).filter((id): id is string => Boolean(id));
-  const next = viewingCatalog && selected.length > rows.length ? "Estes são alguns dos produtos. Envia um nome para pesquisar no resto do catálogo."
-    : offer ? "Para encomendar, responde «quero 1» (ou a quantidade)."
-      : viewingCatalog || selected.length > 1 ? "Envia o nome do produto ou responde «quero 1 do número 1»."
+  const listedProductIds = visible.map((p) => p.id).filter((id): id is string => Boolean(id));
+  const next = viewingCatalog && selected.length > visible.length
+    ? "Estes são alguns dos produtos. Responde com o *número* (ex.: *1*) ou envia o nome para pesquisar mais."
+    : offer
+      ? "Responde com *1* para encomendar (ou *0* para cancelar)."
+      : viewingCatalog || selected.length > 1
+        ? "Responde com o *número do produto* (ex.: *1*) para ver detalhes ou encomendar."
         : null;
+  const heading = viewingCatalog ? "*🛍️ Produtos disponíveis*" : "*🔎 Preço e stock no catálogo*";
   return {
-    text: [viewingCatalog ? "Produtos disponíveis" : "Preço e stock no catálogo", ...rows, next].filter(Boolean).join("\n"),
+    text: [heading, ...rows, next].filter(Boolean).join("\n\n"),
     ...(offer ? { offer } : {}),
     ...(listedProductIds.length ? { listedProductIds } : {})
   };
