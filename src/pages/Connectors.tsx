@@ -17,6 +17,8 @@ import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 interface GoogleCalendarStatus {
   configured: boolean;
@@ -71,7 +73,7 @@ const UPCOMING_CONNECTORS = [
   },
 ];
 
-export default function Connectors() {
+function ConnectorsUnlocked() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [status, setStatus] = useState<GoogleCalendarStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -356,4 +358,28 @@ export default function Connectors() {
       </section>
     </div>
   );
+}
+
+
+// [plan-lock:google_calendar]
+export default function Connectors(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) {
+    return (
+      <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">
+        A verificar o teu plano…
+      </div>
+    );
+  }
+  if (!hasFeature("google_calendar")) {
+    return (
+      <PlanLockCard
+        featureName="Google Calendar"
+        requiredPlanName="Essencial"
+        currentPlanName={planName}
+        description="Liga a tua agenda do Google para sincronizar marcações automaticamente pelo WhatsApp."
+      />
+    );
+  }
+  return <ConnectorsUnlocked {...props} />;
 }

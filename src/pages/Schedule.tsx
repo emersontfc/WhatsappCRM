@@ -35,6 +35,8 @@ import { uploadVoiceAudio } from "../lib/voiceAudio";
 import { isAudioAttachment, WHATSAPP_VOICE_MIME } from "../../shared/voiceAudio";
 import { importContactsCsv } from "../lib/contactImport";
 import { UpgradePrompt } from "../components/UpgradePrompt";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 interface ScheduledMessage {
   id: string;
@@ -85,7 +87,7 @@ function mediaPreview(url: string | undefined) {
   return url?.startsWith("/uploads/") ? resolveApiUrl(url) : url;
 }
 
-export default function Schedule() {
+function ScheduleUnlocked() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedType = searchParams.get("new");
@@ -897,4 +899,28 @@ export default function Schedule() {
       </div>
     </div>
   );
+}
+
+
+// [plan-lock:schedule_posts]
+export default function Schedule(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) {
+    return (
+      <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">
+        A verificar o teu plano…
+      </div>
+    );
+  }
+  if (!hasFeature("schedule_posts")) {
+    return (
+      <PlanLockCard
+        featureName="Publicações agendadas"
+        requiredPlanName="Crescimento"
+        currentPlanName={planName}
+        description="Agenda mensagens, estados e campanhas para saírem automaticamente no dia e hora certos."
+      />
+    );
+  }
+  return <ScheduleUnlocked {...props} />;
 }

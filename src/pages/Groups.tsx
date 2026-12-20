@@ -24,6 +24,8 @@ import { GroupPolicyPanel } from '../components/GroupPolicyPanel';
 import { GroupGrowthPanel } from '../components/GroupGrowthPanel';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 interface GroupSummary {
   id: string;
@@ -52,7 +54,7 @@ const defaultRules = { anti_link: false, anti_spam: false, anti_flood: false, we
 const normalizedMemberId = (value: string) => value.toLowerCase().replace(/:\d+@/, "@").replace(/@c\.us$/, "@s.whatsapp.net");
 const reviewStates: Record<string, string> = { pending: "Aguarda revisão", reviewed: "Revista", dismissed: "Arquivada" };
 
-export default function Groups() {
+function GroupsUnlocked() {
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<"offline" | "unavailable" | null>(null);
@@ -604,4 +606,28 @@ export default function Groups() {
       </div>
     </div>
   );
+}
+
+
+// [plan-lock:groups]
+export default function Groups(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) {
+    return (
+      <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">
+        A verificar o teu plano…
+      </div>
+    );
+  }
+  if (!hasFeature("groups")) {
+    return (
+      <PlanLockCard
+        featureName="Grupos de WhatsApp"
+        requiredPlanName="Crescimento"
+        currentPlanName={planName}
+        description="Gere grupos, sondagens, promoções recorrentes, sorteios e respostas automáticas por palavra-chave."
+      />
+    );
+  }
+  return <GroupsUnlocked {...props} />;
 }
