@@ -152,9 +152,15 @@ export async function processGuidedCatalogStep(params: {
 
   if (state.step === "choose_product") {
     const match = /^(?:quero |ver |opcao |numero |n\.? ?|#)?([1-9]\d*)$/i.exec(normalized);
-    const idx = match ? Number(match[1]) - 1 : -1;
+    if (!match) {
+      await clearGuidedCatalogState(userId, contactId);
+      return null;
+    }
+    const idx = Number(match[1]) - 1;
     if (idx < 0 || idx >= state.product_ids.length) {
-      return `Escolhe um número da lista (1 a ${state.product_ids.length}) ou envia 0 para cancelar.`;
+      return state.product_ids.length === 1
+        ? "Responde 1 para escolher ou 0 para cancelar."
+        : `Escolhe um número da lista (1 a ${state.product_ids.length}) ou envia 0 para cancelar.`;
     }
     const productId = state.product_ids[idx];
     const product = products.find((p) => p.id === productId);
