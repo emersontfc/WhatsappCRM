@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarClock, Link2, Lock, LockOpen, Send, Settings, UserCheck } from "lucide-react";
+import { BarChart3, CalendarClock, Link2, Lock, LockOpen, Plus, Repeat, Send, Settings, Trash2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { Button } from "./ui/Button";
@@ -18,6 +18,41 @@ export interface EditableGroup {
 
 export interface GroupPermissions { manage: boolean; post: boolean; selfId: string }
 type PromotionProduct = { id: string; name: string; price: number; currency?: string };
+type ScheduledPromotion = {
+  id: string;
+  message: string;
+  scheduled_at: string;
+  status: string;
+  repeat_days: number;
+  repeat_weekdays?: number[] | null;
+  repeat_zone?: string | null;
+  error?: string | null;
+};
+type RecurrencePreset = "once" | "daily" | "weekdays" | "weekly" | "custom_days" | "interval";
+const WEEKDAYS: Array<[number, string]> = [
+  [1, "Seg"], [2, "Ter"], [3, "Qua"], [4, "Qui"], [5, "Sex"], [6, "Sáb"], [0, "Dom"]
+];
+function defaultMaputoDateTime() {
+  const target = new Date(Date.now() + 60 * 60 * 1000);
+  const parts = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Africa/Maputo",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: false,
+  }).formatToParts(target);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "00";
+  return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}`;
+}
+function formatRecurrence(item: ScheduledPromotion) {
+  if (Array.isArray(item.repeat_weekdays) && item.repeat_weekdays.length > 0) {
+    const sorted = [...item.repeat_weekdays].sort((a, b) => a - b);
+    if (sorted.join(",") === "1,2,3,4,5") return "Dias úteis (Seg–Sex)";
+    return sorted.map((day) => WEEKDAYS.find(([id]) => id === day)?.[1] ?? "").filter(Boolean).join(", ");
+  }
+  if (item.repeat_days === 1) return "Diário";
+  if (item.repeat_days === 7) return "Semanal";
+  if (item.repeat_days > 1) return `A cada ${item.repeat_days} dias`;
+  return "Uma vez";
+}
 
 const options = [
   ["restrict", "Só administradores podem editar o grupo"],
@@ -45,9 +80,46 @@ export function GroupControls({ group, permissions, refresh, onPostingModeChange
   const [inviteUrl, setInviteUrl] = useState("");
   const [resetting, setResetting] = useState(false);
   const [requests, setRequests] = useState<string[] | null>(null);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollMulti, setPollMulti] = useState(false);
+  const [pollSelectable, setPollSelectable] = useState(2);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduledPromos, setScheduledPromos] = useState<ScheduledPromotion[]>([]);
+  const [scheduleLoading, setScheduleLoading] = useState(false);
+  const [scheduleText, setScheduleText] = useState("");
+  const [scheduleProductId, setScheduleProductId] = useState("");
+  const [scheduleDateTime, setScheduleDateTime] = useState(defaultMaputoDateTime);
+  const [recurrencePreset, setRecurrencePreset] = useState<RecurrencePreset>("weekly");
+  const [customWeekdays, setCustomWeekdays] = useState<number[]>([1, 3, 5]);
+  const [intervalDays, setIntervalDays] = useState(3);
+  const [weekdaysSupported, setWeekdaysSupported] = useState(true);
+
+  async function loadScheduledPromotions(signal?: AbortSignal) {
+    setScheduleLoading(true);
+    try {
+      const data = await apiFetch(root + "/scheduled-promotions", { signal });
+      if (signal?.aborted) return;
+      if (data?.success && Array.isArray(data.items)) {
+        setScheduledPromos(data.items);
+        if (typeof data.weekdaysSupported === "boolean") setWeekdaysSupported(data.weekdaysSupported);
+      }
+    } catch {
+      if (!signal?.aborted) toast.error("Não foi possível carregar as promoções agendadas.");
+    } finally {
+      if (!signal?.aborted) setScheduleLoading(false);
+    }
+  }
 
   useEffect(() => {
-    if (publicationKind !== "promotion" || !permissions.post) return;
+    if (!scheduleOpen || !permissions.post) return;
+    const controller = new AbortController();
+    void loadScheduledPromotions(controller.signal);
+    return () => controller.abort();
+  }, [scheduleOpen, permissions.post, root]);
+
+  useEffect(() => {
+    if ((publicationKind !== "promotion" && !scheduleOpen) || !permissions.post) return;
     const controller = new AbortController();
     setProductState("loading");
     void apiFetch(root + "/promotion-products", { signal: controller.signal }).then((data) => {
@@ -64,7 +136,7 @@ export function GroupControls({ group, permissions, refresh, onPostingModeChange
       }
     });
     return () => controller.abort();
-  }, [permissions.post, publicationKind, root]);
+  }, [permissions.post, publicationKind, scheduleOpen, root]);
 
   async function request(path: string, method = "GET", body?: unknown) {
     const data = await apiFetch(root + path, { method, body: JSON.stringify(body) });
@@ -163,6 +235,190 @@ export function GroupControls({ group, permissions, refresh, onPostingModeChange
         </Button>
       </form> : <p className="mt-2 text-sm text-slate-600">A conta ligada não pode publicar neste grupo.</p>}
     </section>
+
+    {permissions.post && <details className={panelClass}>
+      <summary className={summaryClass}><BarChart3 size={16} className="text-emerald-600" /> Criar votação no grupo</summary>
+      <form className="mt-3 space-y-3" onSubmit={(event) => {
+        event.preventDefault();
+        const cleaned = pollOptions.map((item) => item.trim()).filter(Boolean);
+        const selectableCount = pollMulti ? Math.min(Math.max(2, pollSelectable), cleaned.length) : 1;
+        void run(async () => {
+          const result = await request("/polls", "POST", {
+            name: pollQuestion.trim(),
+            options: cleaned,
+            selectableCount,
+          });
+          if (result.status !== "sent") throw new Error("Votação por confirmar. Consulta o grupo antes de repetir.");
+          setPollQuestion("");
+          setPollOptions(["", ""]);
+          setPollMulti(false);
+          setPollSelectable(2);
+          toast.success(`Votação enviada para ${group.subject}.`);
+        });
+      }}>
+        <label className="block text-sm">Pergunta da votação
+          <Input className="mt-1" maxLength={255} disabled={pending} value={pollQuestion}
+            placeholder="Ex.: Qual produto queres ver em promoção amanhã?"
+            onChange={(event) => setPollQuestion(event.target.value)} />
+        </label>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-slate-700">Opções ({pollOptions.length}/12)</span>
+            {pollOptions.length < 12 && <Button type="button" size="sm" variant="outline" className="gap-1" disabled={pending}
+              onClick={() => setPollOptions((items) => [...items, ""])}>
+              <Plus size={14} /> Adicionar opção
+            </Button>}
+          </div>
+          {pollOptions.map((option, index) => <div key={index} className="flex items-center gap-2">
+            <Input aria-label={`Opção ${index + 1}`} maxLength={100} disabled={pending} value={option}
+              placeholder={`Opção ${index + 1}`}
+              onChange={(event) => setPollOptions((items) => items.map((val, idx) => idx === index ? event.target.value : val))} />
+            {pollOptions.length > 2 && <Button type="button" size="icon" variant="ghost" disabled={pending}
+              aria-label={`Remover opção ${index + 1}`}
+              onClick={() => setPollOptions((items) => items.filter((_, idx) => idx !== index))}>
+              <Trash2 size={15} />
+            </Button>}
+          </div>)}
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="accent-emerald-600" checked={pollMulti} disabled={pending}
+              onChange={(event) => setPollMulti(event.target.checked)} />
+            Permitir várias escolhas
+          </label>
+          {pollMulti && <label className="flex items-center gap-2">
+            Máximo de escolhas:
+            <select className="rounded-lg border border-slate-200 px-2 py-1 text-sm" value={pollSelectable} disabled={pending}
+              onChange={(event) => setPollSelectable(Number(event.target.value))}>
+              {Array.from({ length: Math.max(1, pollOptions.length - 1) }, (_, idx) => idx + 2).map((count) =>
+                <option key={count} value={count}>{count}</option>)}
+            </select>
+          </label>}
+        </div>
+        <Button type="submit" disabled={pending || !pollQuestion.trim() || pollOptions.map((item) => item.trim()).filter(Boolean).length < 2}>
+          Enviar votação
+        </Button>
+      </form>
+    </details>}
+
+    {permissions.post && <details className={panelClass} onToggle={(event) => setScheduleOpen((event.currentTarget as HTMLDetailsElement).open)}>
+      <summary className={summaryClass}><Repeat size={16} className="text-emerald-600" /> Promoções agendadas e recorrentes</summary>
+      <div className="mt-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="text-slate-600">Agenda envios automáticos no fuso horário de Maputo (CAT).</p>
+          <Link className="font-semibold text-emerald-700 hover:underline"
+            to={`/schedule?new=group&group=${encodeURIComponent(group.id)}`}>Abrir na Agenda</Link>
+        </div>
+
+        <form className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3" onSubmit={(event) => {
+          event.preventDefault();
+          const scheduledIso = `${scheduleDateTime}:00+02:00`;
+          const repeat_days = recurrencePreset === "daily" ? 1
+            : recurrencePreset === "weekly" ? 7
+            : recurrencePreset === "interval" ? intervalDays
+            : 0;
+          const repeat_weekdays = recurrencePreset === "weekdays" ? [1, 2, 3, 4, 5]
+            : recurrencePreset === "custom_days" ? customWeekdays
+            : undefined;
+          void run(async () => {
+            await request("/scheduled-promotions", "POST", {
+              text: scheduleText,
+              productId: scheduleProductId || undefined,
+              scheduled_at: scheduledIso,
+              repeat_days,
+              repeat_zone: "Africa/Maputo",
+              ...(repeat_weekdays ? { repeat_weekdays } : {}),
+            });
+            setScheduleText("");
+            setScheduleProductId("");
+            setScheduleDateTime(defaultMaputoDateTime());
+            toast.success("Promoção agendada com sucesso.");
+            await loadScheduledPromotions();
+          });
+        }}>
+          <h4 className="text-sm font-semibold text-slate-900">Agendar promoção recorrente</h4>
+          <label className="block text-sm">Produto do catálogo (opcional)
+            <select className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+              value={scheduleProductId} disabled={pending || productState !== "ready"}
+              onChange={(event) => setScheduleProductId(event.target.value)}>
+              <option value="">Só texto</option>
+              {products.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.price} {product.currency || "MT"}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm">Texto da promoção
+            <textarea className={`${textareaClass} mt-1 bg-white`} maxLength={3800} value={scheduleText} disabled={pending}
+              placeholder="Ex.: Promoção especial válida hoje. Responde aqui para encomendar!"
+              onChange={(event) => setScheduleText(event.target.value)} />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-sm">Primeiro envio (Maputo)
+              <Input type="datetime-local" className="mt-1 bg-white" value={scheduleDateTime} disabled={pending}
+                onChange={(event) => setScheduleDateTime(event.target.value)} />
+            </label>
+            <label className="block text-sm">Repetição
+              <select className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm"
+                value={recurrencePreset} disabled={pending}
+                onChange={(event) => setRecurrencePreset(event.target.value as RecurrencePreset)}>
+                <option value="once">Uma vez</option>
+                <option value="daily">Todos os dias</option>
+                <option value="weekly">Semanal</option>
+                <option value="weekdays">Dias úteis (Seg–Sex)</option>
+                <option value="custom_days">Dias específicos da semana</option>
+                <option value="interval">A cada N dias</option>
+              </select>
+            </label>
+          </div>
+          {!weekdaysSupported && (recurrencePreset === "weekdays" || recurrencePreset === "custom_days" || recurrencePreset === "interval") &&
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
+              Para usar dias da semana ou intervalos personalizados, aplica primeiro a migração 47 no Supabase.
+            </p>}
+          {recurrencePreset === "custom_days" && <div className="flex flex-wrap gap-2" role="group" aria-label="Dias da semana">
+            {WEEKDAYS.map(([id, label]) => {
+              const active = customWeekdays.includes(id);
+              return <button key={id} type="button" disabled={pending} aria-pressed={active}
+                onClick={() => setCustomWeekdays((days) => days.includes(id) ? days.filter((d) => d !== id) : [...days, id])}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${active ? "border-emerald-600 bg-emerald-600 text-white" : "border-slate-200 bg-white text-slate-700"}`}>
+                {label}
+              </button>;
+            })}
+          </div>}
+          {recurrencePreset === "interval" && <label className="flex items-center gap-2 text-sm">
+            Repetir a cada
+            <Input type="number" min={1} max={90} className="w-20 bg-white" value={intervalDays} disabled={pending}
+              onChange={(event) => setIntervalDays(Math.max(1, Math.min(90, Number(event.target.value) || 1)))} />
+            dias
+          </label>}
+          <Button type="submit" size="sm" disabled={pending || !scheduleDateTime || (!scheduleText.trim() && !scheduleProductId) || (recurrencePreset === "custom_days" && customWeekdays.length === 0)}>
+            Agendar promoção
+          </Button>
+        </form>
+
+        <div className="space-y-2">
+          <h4 className="text-sm font-semibold text-slate-900">Agendadas neste grupo</h4>
+          {scheduleLoading && <p role="status" className="text-sm text-slate-500">A carregar promoções…</p>}
+          {!scheduleLoading && scheduledPromos.filter((item) => item.status === "pending" || item.status === "processing").length === 0 &&
+            <p className="text-sm text-slate-500">Ainda não tens promoções pendentes para este grupo.</p>}
+          <ul className="space-y-2">
+            {scheduledPromos.filter((item) => item.status === "pending" || item.status === "processing").map((item) =>
+              <li key={item.id} className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="line-clamp-2 whitespace-pre-wrap break-words text-slate-900">{item.message}</p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {new Date(item.scheduled_at).toLocaleString("pt-MZ", { timeZone: "Africa/Maputo" })} · {formatRecurrence(item)}
+                    {item.status === "processing" ? " · A enviar…" : ""}
+                  </p>
+                </div>
+                {item.status === "pending" && <Button size="sm" variant="outline" disabled={pending}
+                  onClick={() => void run(async () => {
+                    await request(`/scheduled-promotions/${encodeURIComponent(item.id)}`, "DELETE");
+                    toast.success("Promoção agendada cancelada.");
+                    await loadScheduledPromotions();
+                  })}>Cancelar</Button>}
+              </li>)}
+          </ul>
+        </div>
+      </div>
+    </details>}
 
     {permissions.manage && <GroupProofSettings key={group.id} jid={group.id} />}
     {permissions.manage && <div className="grid items-start gap-3 xl:grid-cols-2">

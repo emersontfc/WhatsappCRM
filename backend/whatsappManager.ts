@@ -1134,6 +1134,17 @@ export class WhatsAppManager implements IWhatsAppTransport {
     return (await this.groupSocket(userId)).groupLeave(jid);
   }
 
+  async sendGroupPoll(userId: string, jid: string, name: string, values: string[], selectableCount: number) {
+    const socket = await this.groupSocket(userId);
+    return socket.sendMessage(jid, {
+      poll: {
+        name,
+        values,
+        selectableCount,
+      },
+    });
+  }
+
   async pauseSession(userId: string) {
     await this.startingConnections.get(userId);
     this.cancelReconnect(userId);

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import express, { type Response } from "express";
 import type { GroupMetadata, GroupParticipant } from "@whiskeysockets/baileys";
 import type { AuthRequest } from "../middleware/auth.ts";
@@ -13,6 +14,7 @@ type GroupContext = { userId: string; jid: string; group: GroupMetadata; self: G
 const groups = express.Router();
 const memberJid = /^\d{5,20}@(s\.whatsapp\.net|lid)$/;
 const productUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const isoInstant = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d{1,3})?)?(?:Z|[+-]\d\d:\d\d)$/;
 
 function forGroup(adminOnly: boolean, handle: (req: AuthRequest, res: Response, context: GroupContext) => Promise<unknown>) {
   return async (req: AuthRequest, res: Response) => {
@@ -278,29 +280,28 @@ groups.get("/:jid/promotion-products", forGroupPost(async (_req, res, { userId }
   }
 }));
 
-groups.post("/:jid/promotions", forGroupPost(async (req, res, { userId, jid }) => {
-  const { text, productId } = req.body ?? {};
+async function buildPromotionMessage(userId: string, text: unknown, productId: unknown): Promise<{ message: string } | { status: number; error: string }> {
   const caption = typeof text === "string" ? text.trim() : "";
   if ((text !== undefined && typeof text !== "string") ||
-      (productId != null && (typeof productId !== "string" || !productUuid.test(productId)))) {
-    return res.status(400).json({ error: "Seleciona um produto ou escreve o texto da promoção." });
+      (productId != null && productId !== "" && (typeof productId !== "string" || !productUuid.test(productId)))) {
+    return { status: 400, error: "Seleciona um produto ou escreve o texto da promoção." };
   }
 
   let productLine = "";
-  if (productId) {
+  if (typeof productId === "string" && productId) {
     const { data: product, error } = await promotionProducts(userId).eq("id", productId).maybeSingle();
-    if (error) return res.status(503).json({ error: "Não foi possível consultar o produto." });
+    if (error) return { status: 503, error: "Não foi possível consultar o produto." };
     const price = Number(product?.price);
     if (!product || typeof product.name !== "string" || !product.name.trim() || !Number.isFinite(price) || price <= 0) {
-      return res.status(409).json({ error: "Este produto já não está disponível no catálogo." });
+      return { status: 409, error: "Este produto já não está disponível no catálogo." };
     }
     try {
       const available = await readSellerAvailableStock(userId);
       if ((available.get(product.id) ?? 0) <= 0) {
-        return res.status(409).json({ error: "Este produto ficou sem stock disponível para promover." });
+        return { status: 409, error: "Este produto ficou sem stock disponível para promover." };
       }
     } catch {
-      return res.status(503).json({ error: "Não foi possível confirmar o stock do produto." });
+      return { status: 503, error: "Não foi possível confirmar o stock do produto." };
     }
     const name = product.name.trim().replace(/\s+/g, " ").slice(0, 180);
     const currency = product.currency?.trim().slice(0, 12) || "MT";
@@ -309,8 +310,202 @@ groups.post("/:jid/promotions", forGroupPost(async (req, res, { userId, jid }) =
   }
   const content = [caption, productLine].filter(Boolean).join("\n\n");
   const message = `*Promoção*\n\n${content}`;
-  if (!content || message.length > 4096) return res.status(400).json({ error: "A promoção deve ter entre 1 e 4096 caracteres." });
-  return sendGroupText(res, userId, jid, message);
+  if (!content || message.length > 4096) return { status: 400, error: "A promoção deve ter entre 1 e 4096 caracteres." };
+  return { message };
+}
+
+groups.post("/:jid/promotions", forGroupPost(async (req, res, { userId, jid }) => {
+  const built = await buildPromotionMessage(userId, req.body?.text, req.body?.productId);
+  if ("error" in built) return res.status(built.status).json({ error: built.error });
+  return sendGroupText(res, userId, jid, built.message);
+}));
+
+groups.post("/:jid/polls", forGroupPost(async (req, res, { userId, jid }) => {
+  const name = typeof req.body?.name === "string" ? req.body.name.trim() : "";
+  const rawOptions = Array.isArray(req.body?.options)
+    ? req.body.options
+    : Array.isArray(req.body?.values) ? req.body.values : null;
+
+  if (!name || name.length > 255) {
+    return res.status(400).json({ error: "Escreve uma pergunta entre 1 e 255 caracteres." });
+  }
+  if (!rawOptions || rawOptions.length < 2 || rawOptions.length > 12) {
+    return res.status(400).json({ error: "Indica entre 2 e 12 opções para a votação." });
+  }
+
+  const seen = new Set<string>();
+  const options: string[] = [];
+  for (const item of rawOptions) {
+    const label = typeof item === "string" ? item.trim() : "";
+    if (!label || label.length > 100) {
+      return res.status(400).json({ error: "Cada opção deve ter entre 1 e 100 caracteres." });
+    }
+    const key = label.toLowerCase();
+    if (seen.has(key)) {
+      return res.status(400).json({ error: "As opções da votação devem ser diferentes." });
+    }
+    seen.add(key);
+    options.push(label);
+  }
+
+  const rawSelectable = req.body?.selectableCount ?? 1;
+  const selectableCount = Number(rawSelectable);
+  if (!Number.isInteger(selectableCount) || selectableCount < 1 || selectableCount > options.length) {
+    return res.status(400).json({ error: "O número de escolhas permitidas é inválido." });
+  }
+
+  const result = await whatsappManager.sendGroupPoll(userId, jid, name, options, selectableCount);
+  if (!result?.key?.id) {
+    return res.status(502).json({ error: "Votação por confirmar. Consulta o grupo antes de repetir." });
+  }
+  return res.json({ success: true, status: "sent", messageId: result.key.id });
+}));
+
+groups.get("/:jid/scheduled-promotions", forGroup(false, async (_req, res, { userId, jid }) => {
+  try {
+    const signal = AbortSignal.timeout(8_000);
+    const { data, error } = await supabaseAdmin
+      .from("scheduled_messages")
+      .select("id,message,scheduled_at,status,repeat_days,repeat_weekdays,repeat_zone,error")
+      .eq("user_id", userId)
+      .eq("target_type", "group")
+      .eq("group_jid", jid)
+      .order("scheduled_at", { ascending: true })
+      .limit(25)
+      .abortSignal(signal);
+    if (error) {
+      const missingWeekday = ["42703", "PGRST204"].includes(error.code ?? "");
+      if (missingWeekday) {
+        const fallback = await supabaseAdmin
+          .from("scheduled_messages")
+          .select("id,message,scheduled_at,status,repeat_days,repeat_zone,error")
+          .eq("user_id", userId)
+          .eq("target_type", "group")
+          .eq("group_jid", jid)
+          .order("scheduled_at", { ascending: true })
+          .limit(25)
+          .abortSignal(signal);
+        if (fallback.error) throw fallback.error;
+        return res.json({
+          success: true,
+          items: (fallback.data ?? []).map((item) => ({ ...item, repeat_weekdays: null })),
+          weekdaysSupported: false,
+        });
+      }
+      throw error;
+    }
+    return res.json({ success: true, items: data ?? [], weekdaysSupported: true });
+  } catch {
+    return res.status(503).json({ error: "Não foi possível carregar as promoções agendadas." });
+  }
+}));
+
+groups.post("/:jid/scheduled-promotions", forGroupPost(async (req, res, { userId, jid, group }) => {
+  const built = await buildPromotionMessage(userId, req.body?.text, req.body?.productId);
+  if ("error" in built) return res.status(built.status).json({ error: built.error });
+
+  const incoming = typeof req.body?.scheduled_at === "string" ? req.body.scheduled_at.trim() : "";
+  const scheduledAt = Date.parse(incoming);
+  if (!isoInstant.test(incoming) || !Number.isFinite(scheduledAt) || scheduledAt < Date.now() - 120_000) {
+    return res.status(400).json({ error: "Escolhe uma data e hora válidas para agendar a promoção." });
+  }
+
+  let repeatZone = typeof req.body?.repeat_zone === "string" && req.body.repeat_zone.trim()
+    ? req.body.repeat_zone.trim()
+    : "Africa/Maputo";
+  try {
+    repeatZone = new Intl.DateTimeFormat("pt-MZ", { timeZone: repeatZone }).resolvedOptions().timeZone;
+  } catch {
+    return res.status(400).json({ error: "O fuso horário indicado é inválido." });
+  }
+
+  const repeatDays = Number(req.body?.repeat_days ?? 0);
+  if (!Number.isInteger(repeatDays) || repeatDays < 0 || repeatDays > 90) {
+    return res.status(400).json({ error: "O intervalo de repetição deve ser entre 0 e 90 dias." });
+  }
+
+  let repeatWeekdays: number[] | null = null;
+  if (Array.isArray(req.body?.repeat_weekdays) && req.body.repeat_weekdays.length > 0) {
+    const valid = [...new Set(req.body.repeat_weekdays.map((d: unknown) => Number(d)))];
+    if (valid.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
+      return res.status(400).json({ error: "Seleciona dias da semana válidos." });
+    }
+    repeatWeekdays = valid.sort((a, b) => a - b);
+  }
+
+  const scheduledISO = new Date(scheduledAt).toISOString();
+  const requestKey = typeof req.body?.request_key === "string" && productUuid.test(req.body.request_key)
+    ? req.body.request_key
+    : randomUUID();
+  const payload: Record<string, unknown> = {
+    user_id: userId,
+    target_type: "group",
+    group_jid: jid,
+    group_name: group.subject || null,
+    contact_id: null,
+    phone: null,
+    message: built.message,
+    scheduled_at: scheduledISO,
+    status: "pending",
+    attempts: 0,
+    error: null,
+    retry_at: null,
+    repeat_days: repeatWeekdays ? 0 : repeatDays,
+    repeat_zone: repeatZone,
+    repeat_anchor_at: scheduledISO,
+    request_key: requestKey,
+    ...(repeatWeekdays ? { repeat_weekdays: repeatWeekdays } : {}),
+  };
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("scheduled_messages")
+      .insert(payload)
+      .select("id")
+      .abortSignal(AbortSignal.timeout(8_000))
+      .maybeSingle();
+    if (error) {
+      const code = error.code ?? "";
+      if (["42703", "PGRST204"].includes(code)) {
+        return res.status(503).json({
+          error: "Aplica a migração 47 no Supabase para usar dias da semana ou intervalos personalizados."
+        });
+      }
+      if (error.message?.includes("Recorrência inválida")) {
+        return res.status(400).json({
+          error: "Para intervalos personalizados ou dias da semana, aplica primeiro a migração 47 no Supabase."
+        });
+      }
+      throw error;
+    }
+    if (!data) return res.status(503).json({ error: "A base de dados não confirmou o agendamento." });
+    return res.status(201).json({ success: true, id: data.id });
+  } catch {
+    return res.status(503).json({ error: "Não foi possível agendar a promoção." });
+  }
+}));
+
+groups.delete("/:jid/scheduled-promotions/:id", forGroupPost(async (req, res, { userId, jid }) => {
+  const { id } = req.params;
+  if (!productUuid.test(id)) return res.status(400).json({ error: "Agendamento inválido." });
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("scheduled_messages")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId)
+      .eq("target_type", "group")
+      .eq("group_jid", jid)
+      .neq("status", "processing")
+      .select("id")
+      .abortSignal(AbortSignal.timeout(8_000))
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ error: "Agendamento não encontrado ou já em envio." });
+    return res.json({ success: true });
+  } catch {
+    return res.status(503).json({ error: "Não foi possível cancelar a promoção agendada." });
+  }
 }));
 
 groups.post("/:jid/leave", forGroup(false, async (_req, res, { userId, jid }) => {
