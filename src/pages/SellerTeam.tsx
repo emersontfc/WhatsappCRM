@@ -6,6 +6,8 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { SalesClientsNav } from "../components/SalesClientsNav";
 import { apiFetch } from "../lib/api";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 const field = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-emerald-700";
 const panel = "rounded-2xl border border-slate-200 bg-white p-4 sm:p-5";
@@ -14,7 +16,7 @@ const taskIcons = { payment: FileText, delivery: Package, notice: Bell, private_
 const taskTime = new Intl.DateTimeFormat("pt-MZ", { timeZone: "Africa/Maputo", dateStyle: "short", timeStyle: "short" });
 const base = "/api/seller-team";
 
-export default function SellerTeam({ accountId }: { accountId: string }) {
+function SellerTeamUnlocked({ accountId }: { accountId: string }) {
   const [params, setParams] = useSearchParams();
   const [companies, setCompanies] = useState<SellerTeamCompany[] | null>(null);
   const [revision, setRevision] = useState(0);
@@ -257,4 +259,13 @@ function TeamQueue({ accountId, company, revision }: { accountId: string; compan
       })}
     </ul>}
   </section>;
+}
+
+
+// [plan-lock:team_inbox]
+export default function SellerTeam(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) return <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">A verificar o teu plano…</div>;
+  if (!hasFeature("team_inbox")) return <PlanLockCard featureName="Equipa de vendedores" requiredPlanName="Pacote Coletivo" currentPlanName={planName} description="Gere vários vendedores e atribui conversas em equipa." />;
+  return <SellerTeamUnlocked {...props} />;
 }

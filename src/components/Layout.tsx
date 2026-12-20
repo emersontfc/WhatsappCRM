@@ -39,6 +39,7 @@ import { apiFetch } from "../lib/api";
 import { Button } from "./ui/Button";
 import { AgentexCopilot } from "./AgentexCopilot";
 import { DEFAULT_NICHE, NICHE_CONFIGS, toCanonicalNiche, type CanonicalBusinessType } from "../lib/niches";
+import { usePlanAccess, type PlanFeature } from "../lib/usePlanAccess";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -174,6 +175,23 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
  const hiddenPaths = isAdmin || activeNiche === "general" ? undefined : NICHE_HIDDEN_PATHS[activeNiche];
   
   // Filter sections based on plan
+  const PLAN_PATH_FEATURES: Record<string, PlanFeature> = {
+    "/appointments": "google_calendar",
+    "/connectors": "google_calendar",
+    "/groups": "groups",
+    "/schedule": "schedule_posts",
+    "/subscriptions": "billing_subscriptions",
+    "/team": "team_inbox",
+    "/seller-team": "team_inbox",
+  };
+  const { hasFeature: hasPlanFeature, isAdmin: isPlanAdmin, loading: planLoading } = usePlanAccess();
+  const canSeePlanPath = (itemPath: string) => {
+    const reqFeature = PLAN_PATH_FEATURES[itemPath];
+    if (!reqFeature) return true;
+    if (isPlanAdmin || user?.role === "admin" || user?.role === "superadmin") return true;
+    if (planLoading) return false;
+    return hasPlanFeature(reqFeature);
+  };
   const visibleSections = sections.map(section => ({
     ...section,
     items: section.items.filter(item => {

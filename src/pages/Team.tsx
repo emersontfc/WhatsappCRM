@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 type OrgPlan = "individual" | "team" | "enterprise";
 type RoutingMode = "manual" | "round_robin";
@@ -80,7 +82,7 @@ function RoleIcon({ role }: { role: MemberRole }) {
   return <Headphones className="h-3.5 w-3.5 text-emerald-600" />;
 }
 
-export default function Team({ accountId }: { accountId: string }) {
+function TeamUnlocked({ accountId }: { accountId: string }) {
   const [data, setData] = useState<TeamPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -657,4 +659,13 @@ export default function Team({ accountId }: { accountId: string }) {
       )}
     </div>
   );
+}
+
+
+// [plan-lock:team_inbox]
+export default function Team(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) return <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">A verificar o teu plano…</div>;
+  if (!hasFeature("team_inbox")) return <PlanLockCard featureName="Equipa e atendimento conjunto" requiredPlanName="Pacote Coletivo" currentPlanName={planName} description="Adiciona até 4 lugares (agentes e supervisor), notas internas e distribuição round-robin." />;
+  return <TeamUnlocked {...props} />;
 }

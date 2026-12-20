@@ -35,6 +35,8 @@ import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { getUser } from "../supabase";
 import { QRCodeSVG } from "qrcode.react";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 interface Service {
   id: string;
@@ -111,7 +113,7 @@ const appointmentForm = (date: string, appointment?: Appointment) => ({
   notes: appointment?.notes ?? ""
 });
 
-export default function Appointments() {
+function AppointmentsUnlocked() {
   const [params, setParams] = useSearchParams();
   const requestedTab = params.get("tab");
   const activeTab = requestedTab === "services" || requestedTab === "professionals" ||
@@ -1391,4 +1393,13 @@ export default function Appointments() {
       )}
     </div>
   );
+}
+
+
+// [plan-lock:google_calendar]
+export default function Appointments(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) return <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">A verificar o teu plano…</div>;
+  if (!hasFeature("google_calendar")) return <PlanLockCard featureName="Marcações e agenda" requiredPlanName="Essencial" currentPlanName={planName} description="Recebe e gere marcações guiadas pelo WhatsApp e sincroniza com o Google Calendar." />;
+  return <AppointmentsUnlocked {...props} />;
 }
