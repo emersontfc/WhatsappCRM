@@ -217,7 +217,9 @@ export class WhatsAppManager implements IWhatsAppTransport {
         if (qr) {
           clearTimeout(watchdog);
           session.qr = qr;
-          session.status = "qr";
+          if (session.status !== "pairing_code") {
+            session.status = "qr";
+          }
           onUpdate?.("qr", qr);
           await this.log(userId, "info", "Novo QR Code gerado.");
         }
@@ -226,6 +228,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
           clearTimeout(watchdog);
           session.status = "connected";
           session.qr = undefined;
+          session.pairingCode = undefined;
           this.reconnectAttempts.delete(userId);
           this.restartRequiredAttempts.delete(userId);
           console.log(`[WhatsApp] Session ${userId} is now OPEN`);
@@ -891,57 +894,95 @@ export class WhatsAppManager implements IWhatsAppTransport {
     return this.sessions.get(userId);
   }
 
-  async requestPairingCode(userId: string, phoneNumber: string): Promise<string> {
-    const cleanPhone = phoneNumber.replace(/\D/g, "");
-    if (!cleanPhone || cleanPhone.length < 8) {
-      throw new Error("Número de telefone inválido. Informe o código do país e número (ex: 258841234567).");
+  normalizePairingPhone(rawPhone: string): string {
+    let digits = String(rawPhone || "").replace(/\D/g, "");
+    if (/^8[2-7]\d{7}$/.test(digits)) {
+      digits = `258${digits}`;
     }
+    if (!digits || digits.length < 10 || digits.length > 15) {
+      const err: any = new Error("Número inválido. Usa 9 dígitos de Moçambique (ex: 84 123 4567) ou formato internacional sem + (10 a 15 dígitos, ex: 258841234567).");
+      err.statusCode = 400;
+      throw err;
+    }
+    return digits;
+  }
+
+  async requestPairingCode(userId: string, rawPhone: string): Promise<string> {
+    const cleanPhone = this.normalizePairingPhone(rawPhone);
 
     console.log(`[WhatsApp Pairing Code] Requesting pairing code for user: ${userId}, phone: ${cleanPhone}`);
-    await this.log(userId, "info", `Solicitando código de pareamento para +${cleanPhone}...`);
+    await this.log(userId, "info", `A pedir código de ligação para +${cleanPhone}...`);
 
     let session = this.sessions.get(userId);
 
-    // If the session is already registered or was previously connected, Baileys disallows requestPairingCode.
-    // Cleanly delete and recreate session to allow pairing a new device.
+    if (session?.status === "connected") {
+      const err: any = new Error("O WhatsApp já está ligado. Desliga a sessão actual antes de gerar um novo código.");
+      err.statusCode = 409;
+      throw err;
+    }
+
     if (session?.socket?.authState?.creds?.registered) {
-      console.log(`[WhatsApp Pairing Code] Session already has registered credentials for user ${userId}. Resetting for new pairing code...`);
+      console.log(`[WhatsApp Pairing Code] Unconnected session has registered creds for ${userId}. Resetting for new pairing code...`);
       await this.deleteSession(userId);
       session = undefined;
     }
 
-    // If no session exists or disconnected, create one
     if (!session || !session.socket || session.status === "disconnected") {
+      this.cancelReconnect(userId);
       await this.createSession(userId);
       session = this.sessions.get(userId);
     }
 
     if (!session || !session.socket) {
-      throw new Error("Falha ao inicializar conexão para gerar o código.");
+      const err: any = new Error("Não foi possível iniciar a sessão do WhatsApp para gerar o código.");
+      err.statusCode = 503;
+      throw err;
     }
 
-    // Wait for the socket WebSocket to reach OPEN state (readyState === 1)
+    if (session.socket.authState?.creds?.registered) {
+      const err: any = new Error("Esta sessão já tem credenciais registadas. Desliga e tenta novamente.");
+      err.statusCode = 409;
+      throw err;
+    }
+
     let waitAttempts = 0;
-    while ((!session.socket.ws || session.socket.ws.readyState !== 1) && waitAttempts < 25) {
+    while (waitAttempts < 30) {
+      session = this.sessions.get(userId);
+      if (!session || !session.socket) break;
+      if (session.status === "connected") {
+        const err: any = new Error("O WhatsApp já está ligado.");
+        err.statusCode = 409;
+        throw err;
+      }
+      if (session.socket.ws?.readyState === 1 || session.qr) {
+        break;
+      }
       await new Promise(resolve => setTimeout(resolve, 300));
       waitAttempts++;
     }
 
-    if (!session.socket.ws || session.socket.ws.readyState !== 1) {
-      throw new Error("O servidor WhatsApp demorou a responder. Por favor, tente novamente em instantes.");
+    if (!session || !session.socket || (session.socket.ws?.readyState !== 1 && !session.qr)) {
+      const err: any = new Error("O servidor do WhatsApp demorou a responder. Tenta novamente dentro de instantes.");
+      err.statusCode = 503;
+      throw err;
     }
 
     try {
-      const code = await session.socket.requestPairingCode(cleanPhone);
-      const formattedCode = (code && code.length === 8) ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+      const rawCode = await session.socket.requestPairingCode(cleanPhone);
+      const normalizedCode = String(rawCode || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+      const formattedCode = normalizedCode.length === 8
+        ? `${normalizedCode.slice(0, 4)}-${normalizedCode.slice(4)}`
+        : normalizedCode;
       session.pairingCode = formattedCode;
       session.status = "pairing_code";
-      await this.log(userId, "success", `Código de pareamento gerado: ${formattedCode}`);
+      await this.log(userId, "success", `Código de ligação gerado: ${formattedCode}`);
       return formattedCode;
     } catch (err: any) {
       console.error(`[WhatsApp Pairing Code] Error generating code:`, err);
-      await this.log(userId, "error", `Erro ao gerar código de pareamento: ${err.message}`);
-      throw new Error(err.message || "Erro ao gerar código de pareamento no WhatsApp.");
+      await this.log(userId, "error", `Erro ao gerar código de ligação: ${err.message}`);
+      const error: any = new Error(err.message || "Erro ao gerar código de ligação no WhatsApp.");
+      error.statusCode = err.statusCode || 500;
+      throw error;
     }
   }
 

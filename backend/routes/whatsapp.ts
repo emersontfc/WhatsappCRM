@@ -375,23 +375,29 @@ router.get("/status", (req: AuthRequest, res) => {
   }
 });
 
-router.post("/pair-code", async (req: AuthRequest, res) => {
+const handlePairingCodeRequest = async (req: AuthRequest, res: any) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-  const { phoneNumber } = req.body;
-  if (!phoneNumber) {
-    return res.status(400).json({ success: false, error: "Número de telefone é obrigatório" });
+  const rawPhone = req.body?.phone ?? req.body?.phoneNumber;
+  if (!rawPhone || typeof rawPhone !== "string") {
+    return res.status(400).json({ success: false, error: "Número de telefone é obrigatório." });
   }
 
   try {
-    const code = await whatsappManager.requestPairingCode(userId, phoneNumber);
-    res.json({ success: true, code });
+    const phone = whatsappManager.normalizePairingPhone(rawPhone);
+    const formattedCode = await whatsappManager.requestPairingCode(userId, phone);
+    const code = formattedCode.replace(/-/g, "");
+    res.json({ success: true, code, formattedCode, phone });
   } catch (error: any) {
-    console.error(`[WhatsApp Pair Code] Error for user ${userId}:`, error);
-    res.status(500).json({ success: false, error: error.message || "Falha ao gerar código de pareamento" });
+    const status = typeof error?.statusCode === "number" ? error.statusCode : 500;
+    console.error(`[WhatsApp Pairing Code] Error for user ${userId}:`, error);
+    res.status(status).json({ success: false, error: error.message || "Falha ao gerar código de ligação." });
   }
-});
+};
+
+router.post("/pairing-code", handlePairingCodeRequest);
+router.post("/pair-code", handlePairingCodeRequest);
 
 router.post("/reset", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
