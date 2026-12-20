@@ -50,7 +50,7 @@ router.post("/keys", async (req, res) => {
     const { data, error } = await supabaseAdmin.from("license_keys").insert({
       code,
       duration_days: duration,
-      plan: plan || "Premium",
+      plan: plan || "growth",
       is_used: false,
       created_at: new Date().toISOString(),
     }).select("id, code, duration_days, plan, is_used, created_at").single();

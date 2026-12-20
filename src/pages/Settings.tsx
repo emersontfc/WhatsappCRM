@@ -812,9 +812,11 @@ export default function Settings() {
                     value={newKey.plan}
                     onChange={e => setNewKey({...newKey, plan: e.target.value})}
                   >
-                    <option>Starter</option>
-                    <option>Pro</option>
-                    <option>Premium</option>
+                    <option value="free">Gratuito</option>
+                    <option value="essential">Essencial</option>
+                    <option value="growth">Crescimento</option>
+                    <option value="team">Pacote Coletivo</option>
+                    <option value="enterprise">Enterprise</option>
                   </select>
                 </div>
                 <Button onClick={generateKey} disabled={loading} className="gap-2">

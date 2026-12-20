@@ -124,6 +124,62 @@ router.post("/activate-license", authenticate, async (req, res) => {
       })
       .eq("id", userId);
 
+    // Sync AgentX 2.0 organization billing_tier and limits from plan_catalog
+    const AGENTX_LICENSE_TIER_MAP: Record<string, string> = {
+      free: "free",
+      gratuito: "free",
+      starter: "essential",
+      essential: "essential",
+      essencial: "essential",
+      pro: "growth",
+      growth: "growth",
+      crescimento: "growth",
+      premium: "team",
+      team: "team",
+      coletivo: "team",
+      "pacote coletivo": "team",
+      enterprise: "enterprise",
+    };
+    const rawPlan = String(keyData.plan || "growth").trim().toLowerCase();
+    const resolvedTier = AGENTX_LICENSE_TIER_MAP[rawPlan] || "growth";
+    const FALLBACK_LIMITS: Record<string, { max_agents: number; max_whatsapp_sessions: number; monthly_ai_limit: number | null }> = {
+      free: { max_agents: 1, max_whatsapp_sessions: 1, monthly_ai_limit: 100 },
+      essential: { max_agents: 1, max_whatsapp_sessions: 1, monthly_ai_limit: 1000 },
+      growth: { max_agents: 1, max_whatsapp_sessions: 1, monthly_ai_limit: 3000 },
+      team: { max_agents: 4, max_whatsapp_sessions: 1, monthly_ai_limit: 6000 },
+      enterprise: { max_agents: 10, max_whatsapp_sessions: 2, monthly_ai_limit: null },
+    };
+    let tierLimits = FALLBACK_LIMITS[resolvedTier] || FALLBACK_LIMITS.growth;
+    try {
+      const { data: catRow } = await supabaseAdmin
+        .from("plan_catalog")
+        .select("max_agents, max_whatsapp_sessions, monthly_ai_limit")
+        .eq("id", resolvedTier)
+        .maybeSingle();
+      if (catRow) {
+        tierLimits = {
+          max_agents: Number(catRow.max_agents ?? tierLimits.max_agents),
+          max_whatsapp_sessions: Number(catRow.max_whatsapp_sessions ?? tierLimits.max_whatsapp_sessions),
+          monthly_ai_limit: catRow.monthly_ai_limit === null || catRow.monthly_ai_limit === undefined ? null : Number(catRow.monthly_ai_limit),
+        };
+      }
+    } catch { /* fallback to defaults */ }
+
+    const { error: orgSyncError } = await supabaseAdmin
+      .from("organizations")
+      .update({
+        billing_tier: resolvedTier,
+        plan: resolvedTier,
+        max_agents: tierLimits.max_agents,
+        max_whatsapp_sessions: tierLimits.max_whatsapp_sessions,
+        monthly_ai_limit: tierLimits.monthly_ai_limit,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("owner_user_id", userId);
+    if (orgSyncError) {
+      console.warn("[Activate License] Could not sync organization tier:", orgSyncError.message);
+    }
+
     if (userUpdateError) throw userUpdateError;
 
     res.json({ 

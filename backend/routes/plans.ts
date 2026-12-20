@@ -6,7 +6,7 @@ import {
   countUsedSeats,
   resolveWorkspaceContext,
 } from "../services/organizations.ts";
-import { getMonthlyAiUsage } from "../services/aiUsage.ts";
+import { getCurrentMonthKey, getMonthlyAiUsage } from "../services/aiUsage.ts";
 import {
   ANNUAL_DISCOUNT_RATE,
   PLAN_ADD_ONS,
@@ -498,3 +498,106 @@ router.get("/me", async (req: AuthRequest, res: Response) => {
 });
 
 export default router;
+
+const VALID_TIERS = new Set(["free", "essential", "growth", "team", "enterprise"]);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function safeMonthKey(tz = "Africa/Maputo"): string {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit" }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === "year")?.value ?? String(new Date().getUTCFullYear());
+  const m = parts.find((p) => p.type === "month")?.value ?? String(new Date().getUTCMonth() + 1).padStart(2, "0");
+  return `${y}-${m}`;
+}
+
+export async function adminListOrganizationsHandler(req: AuthRequest, res: Response) {
+  try {
+    if (!isPlatformAdmin(req.user)) return res.status(403).json({ success: false, error: "Acesso reservado ao Super-Admin." });
+    if (!supabaseAdmin) return res.status(503).json({ success: false, error: "Base de dados indisponível." });
+
+    const { data: orgs, error: orgErr } = await supabaseAdmin
+      .from("organizations")
+      .select("id, name, slug, owner_user_id, plan, billing_tier, max_agents, max_whatsapp_sessions, monthly_ai_limit, feature_overrides, updated_at")
+      .order("name", { ascending: true });
+    if (orgErr) throw orgErr;
+
+    const { data: owners } = await supabaseAdmin
+      .from("organization_members")
+      .select("organization_id, email, display_name")
+      .eq("role", "owner");
+    const ownerByOrg = new Map<string, { email: string | null; display_name: string | null }>();
+    for (const r of owners || []) {
+      if (r?.organization_id && !ownerByOrg.has(r.organization_id)) {
+        ownerByOrg.set(r.organization_id, { email: r.email || null, display_name: r.display_name || null });
+      }
+    }
+
+    const missingIds = (orgs || [])
+      .filter((o: any) => o.owner_user_id && !ownerByOrg.get(o.id)?.email)
+      .map((o: any) => String(o.owner_user_id));
+    const userById = new Map<string, { email: string | null; name: string | null }>();
+    if (missingIds.length > 0) {
+      try {
+        const { data: users } = await supabaseAdmin.from("users").select("id, email, name").in("id", missingIds);
+        for (const u of users || []) userById.set(String(u.id), { email: u.email || null, name: u.name || null });
+      } catch { /* ignore if public.users differs */ }
+    }
+
+    const monthKey = typeof getCurrentMonthKey === "function" ? getCurrentMonthKey() : safeMonthKey();
+    const usageByOrg = new Map<string, number>();
+    try {
+      const { data: usage } = await supabaseAdmin
+        .from("organization_ai_usage")
+        .select("organization_id, ai_replies_used")
+        .eq("month_key", monthKey);
+      for (const u of usage || []) usageByOrg.set(String(u.organization_id), Number(u.ai_replies_used || 0));
+    } catch { /* soft-fail */ }
+
+    const data = (orgs || []).map((o: any) => {
+      const m = ownerByOrg.get(o.id);
+      const u = o.owner_user_id ? userById.get(String(o.owner_user_id)) : undefined;
+      return { ...o, owner_email: m?.email ?? u?.email ?? null, owner_name: m?.display_name ?? u?.name ?? null, ai_replies_used: usageByOrg.get(o.id) ?? 0 };
+    });
+    return res.json({ success: true, monthKey, data });
+  } catch (err) {
+    console.error("[AdminPlans] list orgs error:", err);
+    return res.status(500).json({ success: false, error: "Não foi possível carregar as organizações." });
+  }
+}
+
+export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: Response) {
+  try {
+    if (!isPlatformAdmin(req.user)) return res.status(403).json({ success: false, error: "Acesso reservado ao Super-Admin." });
+    if (!supabaseAdmin) return res.status(503).json({ success: false, error: "Base de dados indisponível." });
+
+    const orgId = String(req.params.id || "").trim();
+    if (!UUID_RE.test(orgId)) return res.status(400).json({ success: false, error: "ID de organização inválido." });
+
+    const billing_tier = String(req.body?.billing_tier || "").trim().toLowerCase();
+    if (!VALID_TIERS.has(billing_tier)) return res.status(400).json({ success: false, error: "Plano inválido." });
+
+    const max_agents = Number(req.body?.max_agents);
+    const max_whatsapp_sessions = Number(req.body?.max_whatsapp_sessions);
+    const rawAi = req.body?.monthly_ai_limit;
+    const monthly_ai_limit = rawAi === null || rawAi === "" || rawAi === undefined ? null : Number(rawAi);
+
+    if (!Number.isInteger(max_agents) || max_agents < 1) return res.status(400).json({ success: false, error: "Lugares tem de ser >= 1." });
+    if (!Number.isInteger(max_whatsapp_sessions) || max_whatsapp_sessions < 1) return res.status(400).json({ success: false, error: "Sessões WhatsApp tem de ser >= 1." });
+    if (monthly_ai_limit !== null && (!Number.isInteger(monthly_ai_limit) || monthly_ai_limit < 0)) {
+      return res.status(400).json({ success: false, error: "Limite IA/mês inválido." });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("organizations")
+      .update({ billing_tier, plan: billing_tier, max_agents, max_whatsapp_sessions, monthly_ai_limit, updated_at: new Date().toISOString() })
+      .eq("id", orgId)
+      .select("id, name, slug, owner_user_id, plan, billing_tier, max_agents, max_whatsapp_sessions, monthly_ai_limit, feature_overrides, updated_at")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return res.status(404).json({ success: false, error: "Organização não encontrada." });
+
+    return res.json({ success: true, message: `Plano de ${data.name || data.slug} atualizado!`, data });
+  } catch (err) {
+    console.error("[AdminPlans] update org error:", err);
+    return res.status(500).json({ success: false, error: "Não foi possível atualizar a organização." });
+  }
+}
