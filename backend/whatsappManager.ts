@@ -497,6 +497,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
               const appointmentReply = await processGuidedAppointmentStep({
                 userId,
                 contactId: saved.contact_id,
+                customerName: msg.pushName?.trim() || undefined,
                 customerPhone: phoneFromJid(jid) || undefined,
                 text,
               });

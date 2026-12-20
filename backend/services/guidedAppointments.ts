@@ -5,7 +5,7 @@ import { readContactPhone } from "../../shared/contactPhone.ts";
 import { appointmentZone, getAppointmentTimeZone } from "./appointmentReminders.ts";
 import { syncAppointmentToGoogleCalendar } from "./googleCalendar.ts";
 
-export type AppointmentStep = "choose_service" | "choose_slot" | "ask_phone" | "reminder_action" | "reschedule_slot";
+export type AppointmentStep = "choose_service" | "choose_professional" | "choose_slot" | "ask_phone" | "ask_name" | "reminder_action" | "reschedule_slot";
 
 interface ServiceOption {
   id: string;
@@ -20,14 +20,23 @@ interface SlotOption {
   label: string;
 }
 
+interface ProfessionalOption {
+  id: string;
+  name: string;
+  role?: string | null;
+}
+
 export interface GuidedAppointmentState {
   userId: string;
   contactId: string;
   step: AppointmentStep;
   services?: ServiceOption[];
   selectedService?: ServiceOption;
+  professionals?: ProfessionalOption[];
+  selectedProfessional?: ProfessionalOption | null;
   slots?: SlotOption[];
   pendingSlot?: SlotOption;
+  pendingPhone?: string;
   appointmentId?: string;
   timeZone: string;
   expiresAt: number;
@@ -89,7 +98,13 @@ function isFreeFormEscape(text: string): boolean {
   return false;
 }
 
-async function fetchUpcomingSlots(userId: string, serviceId: string | null, timeZone: string, maxSlots = 6): Promise<SlotOption[]> {
+function hasRealName(name?: string | null): boolean {
+  const clean = (name ?? "").trim();
+  if (!clean || clean.toLowerCase() === "cliente" || clean.includes("@lid")) return false;
+  return /\p{L}/u.test(clean);
+}
+
+async function fetchUpcomingSlots(userId: string, serviceId: string | null, timeZone: string, maxSlots = 6, professionalId: string | null = null): Promise<SlotOption[]> {
   const slots: SlotOption[] = [];
   const now = new Date();
   const nowLocalDate = formatInTimeZone(now, timeZone, "yyyy-MM-dd");
@@ -102,7 +117,7 @@ async function fetchUpcomingSlots(userId: string, serviceId: string | null, time
     const { data, error } = await supabaseAdmin.rpc("agentx_available_appointment_slots", {
       p_user: userId,
       p_service: serviceId,
-      p_professional: null,
+      p_professional: professionalId,
       p_date: dateStr,
     }).abortSignal(AbortSignal.timeout(6_000));
     if (error || !Array.isArray(data?.slots)) continue;
@@ -160,10 +175,22 @@ export async function processGuidedAppointmentStep(params: {
     return "Marcação cancelada. Quando quiseres agendar, envia 3 no menu principal.";
   }
 
-  if (state.step !== "ask_phone" && isFreeFormEscape(trimmed)) {
+  if (state.step !== "ask_phone" && state.step !== "ask_name" && isFreeFormEscape(trimmed)) {
     clearGuidedAppointmentState(userId, contactId);
     return null;
   }
+
+  const loadSlotsAndPrompt = async (service: ServiceOption, professional: ProfessionalOption | null): Promise<string> => {
+    const slots = await fetchUpcomingSlots(userId, service.id, state.timeZone, 6, professional?.id ?? null);
+    if (!slots.length) {
+      clearGuidedAppointmentState(userId, contactId);
+      return `Não encontrei horários livres nos próximos dias para *${service.name}*. Podes falar com a equipa enviando 4.`;
+    }
+    saveState({ ...state, step: "choose_slot", selectedService: service, selectedProfessional: professional, slots });
+    const lines = slots.map((s, i) => `${i + 1}. ${s.label}`);
+    const profLabel = professional ? ` com *${professional.name}*` : "";
+    return `Horários disponíveis para *${service.name}*${profLabel}:\n\n${lines.join("\n")}\n\nResponde com o número do horário (ou 0 para cancelar).`;
+  };
 
   if (state.step === "choose_service") {
     const services = state.services ?? [];
@@ -172,25 +199,45 @@ export async function processGuidedAppointmentStep(params: {
       return `Escolhe um serviço da lista (1 a ${services.length}) ou envia 0 para cancelar.`;
     }
     const selectedService = services[idx];
-    const slots = await fetchUpcomingSlots(userId, selectedService.id, state.timeZone, 6);
-    if (!slots.length) {
-      clearGuidedAppointmentState(userId, contactId);
-      return `Não encontrei horários livres nos próximos dias para *${selectedService.name}*. Podes falar com a equipa enviando 4.`;
+    const { data: profData } = await supabaseAdmin
+      .from("professionals")
+      .select("id,name,role")
+      .eq("user_id", userId)
+      .eq("active", true)
+      .order("name")
+      .limit(10)
+      .abortSignal(AbortSignal.timeout(6_000));
+    const professionals = (profData ?? []) as ProfessionalOption[];
+    if (professionals.length >= 2) {
+      saveState({ ...state, step: "choose_professional", selectedService, professionals });
+      const lines = professionals.map((p, i) => `${i + 1}. ${p.name}${p.role ? ` (${p.role})` : ""}`);
+      lines.push(`${professionals.length + 1}. Primeiro disponível`);
+      return `Com que profissional preferes marcar *${selectedService.name}*?\n\n${lines.join("\n")}\n\nResponde com o número (ou 0 para cancelar).`;
     }
-    saveState({ ...state, step: "choose_slot", selectedService, slots });
-    const lines = slots.map((s, i) => `${i + 1}. ${s.label}`);
-    return `Horários disponíveis para *${selectedService.name}*:\n\n${lines.join("\n")}\n\nResponde com o número do horário (ou 0 para cancelar).`;
+    return loadSlotsAndPrompt(selectedService, professionals.length === 1 ? professionals[0] : null);
   }
 
-  const finalizeBooking = async (chosen: SlotOption, phone: string): Promise<string> => {
+  if (state.step === "choose_professional" && state.selectedService) {
+    const professionals = state.professionals ?? [];
+    const maxOption = professionals.length + 1;
+    const idx = /^[1-9]\d*$/.test(trimmed) ? Number(trimmed) - 1 : -1;
+    if (idx < 0 || idx >= maxOption) {
+      return `Escolhe uma opção da lista (1 a ${maxOption}) ou envia 0 para cancelar.`;
+    }
+    const selectedProfessional = idx === professionals.length ? null : professionals[idx];
+    return loadSlotsAndPrompt(state.selectedService, selectedProfessional);
+  }
+
+  const finalizeBooking = async (chosen: SlotOption, phone: string, name: string): Promise<string> => {
     try {
       const { data: saved, error } = await supabaseAdmin.rpc("agentx_save_appointment", {
         p_user: userId,
         p_appointment: null,
         p_input: {
           service_id: state.selectedService?.id ?? null,
+          professional_id: state.selectedProfessional?.id ?? null,
           contact_id: contactId,
-          customer_name: customerName || "Cliente",
+          customer_name: name,
           customer_phone: phone,
           appointment_date: chosen.date,
           start_time: chosen.startTime,
@@ -200,7 +247,7 @@ export async function processGuidedAppointmentStep(params: {
       }).abortSignal(AbortSignal.timeout(8_000));
       if (error) {
         if (error.code === "23P01") {
-          saveState({ ...state, step: "choose_slot", pendingSlot: undefined });
+          saveState({ ...state, step: "choose_slot", pendingSlot: undefined, pendingPhone: undefined });
           return "Esse horário acabou de ser ocupado. Escolhe outro número da lista (ou 0 para cancelar).";
         }
         throw error;
@@ -211,7 +258,8 @@ export async function processGuidedAppointmentStep(params: {
         );
       }
       clearGuidedAppointmentState(userId, contactId);
-      return `Marcação confirmada! *${state.selectedService?.name ?? "Serviço"}* em *${chosen.label}* (${state.timeZone}).`;
+      const profLabel = state.selectedProfessional ? ` com *${state.selectedProfessional.name}*` : "";
+      return `Marcação confirmada! *${state.selectedService?.name ?? "Serviço"}*${profLabel} em *${chosen.label}* (${state.timeZone}).`;
     } catch (err) {
       console.error("[GuidedAppointments] Failed to save appointment:", err instanceof Error ? err.message : err);
       return "Não foi possível confirmar a marcação agora. Tenta novamente ou envia 0 para cancelar.";
@@ -230,7 +278,11 @@ export async function processGuidedAppointmentStep(params: {
       saveState({ ...state, step: "ask_phone", pendingSlot: chosen });
       return "Para concluir a tua marcação, escreve o teu número de telefone ou WhatsApp (ex.: 84 123 4567):";
     }
-    return finalizeBooking(chosen, phone);
+    if (!hasRealName(customerName)) {
+      saveState({ ...state, step: "ask_name", pendingSlot: chosen, pendingPhone: phone });
+      return "Para concluir a tua marcação, como te chamas?";
+    }
+    return finalizeBooking(chosen, phone, customerName!.trim());
   }
 
   if (state.step === "ask_phone" && state.pendingSlot) {
@@ -240,7 +292,18 @@ export async function processGuidedAppointmentStep(params: {
     if (!phone) {
       return "Número inválido. Escreve o teu número de telefone ou WhatsApp (ex.: 84 123 4567) ou envia 0 para cancelar.";
     }
-    return finalizeBooking(state.pendingSlot, phone);
+    if (!hasRealName(customerName)) {
+      saveState({ ...state, step: "ask_name", pendingPhone: phone });
+      return "Para concluir a tua marcação, como te chamas?";
+    }
+    return finalizeBooking(state.pendingSlot, phone, customerName!.trim());
+  }
+
+  if (state.step === "ask_name" && state.pendingSlot && state.pendingPhone) {
+    if (!hasRealName(trimmed) || trimmed.length < 2) {
+      return "Nome inválido. Escreve o teu nome completo (ou envia 0 para cancelar).";
+    }
+    return finalizeBooking(state.pendingSlot, state.pendingPhone, trimmed.slice(0, 150));
   }
 
   if (state.step === "reminder_action" && state.appointmentId) {
