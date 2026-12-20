@@ -310,6 +310,12 @@ router.patch("/users/:id/subscription", async (req, res) => {
     };
     const rawSubPlan = String(plan || "free").trim().toLowerCase();
     const resolvedSubTier = AGENTX_SUB_VALID_TIERS.has(rawSubPlan) ? rawSubPlan : (SUB_LEGACY_MAP[rawSubPlan] || "");
+    let legacySubPlanId: string | null = null;
+    try {
+      const { data: legacyRow } = await supabaseAdmin.from("plans").select("id").eq("name", plan || "Starter").maybeSingle();
+      legacySubPlanId = legacyRow?.id ?? null;
+    } catch {}
+    const planData = { id: legacySubPlanId };
     if (!resolvedSubTier) {
       return res.status(400).json({ success: false, error: "Plano inválido." });
     }
