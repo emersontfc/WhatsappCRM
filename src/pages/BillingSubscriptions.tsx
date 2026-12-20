@@ -18,6 +18,8 @@ import {
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { cn } from "../lib/utils";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import PlanLockCard from "../components/PlanLockCard";
 
 type Frequency = "weekly" | "biweekly" | "monthly" | "custom";
 type SubStatus = "active" | "paused" | "completed" | "cancelled";
@@ -161,7 +163,7 @@ function emptyForm(): FormState {
   };
 }
 
-export default function BillingSubscriptions() {
+function BillingSubscriptionsUnlocked() {
   const [items, setItems] = useState<Subscription[]>([]);
   const [whatsappConnected, setWhatsappConnected] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -894,4 +896,28 @@ export default function BillingSubscriptions() {
       )}
     </div>
   );
+}
+
+
+// [plan-lock:billing_subscriptions]
+export default function BillingSubscriptions(props: any) {
+  const { hasFeature, loading, planName } = usePlanAccess();
+  if (loading) {
+    return (
+      <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-500">
+        A verificar o teu plano…
+      </div>
+    );
+  }
+  if (!hasFeature("billing_subscriptions")) {
+    return (
+      <PlanLockCard
+        featureName="Cobranças recorrentes"
+        requiredPlanName="Crescimento"
+        currentPlanName={planName}
+        description="Automatiza subscrições, ciclos de pagamento e lembretes para os teus clientes."
+      />
+    );
+  }
+  return <BillingSubscriptionsUnlocked {...props} />;
 }
