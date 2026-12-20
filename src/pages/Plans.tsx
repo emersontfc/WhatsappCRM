@@ -1,3 +1,219 @@
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import {
+  Check,
+  X,
+  Sparkles,
+  Users,
+  MessageCircle,
+  Bot,
+  Package,
+  Loader2,
+  ArrowUpRight,
+  ShieldCheck,
+} from "lucide-react";
+import { apiFetch } from "../lib/api";
+import { cn } from "../lib/utils";
+import { Button } from "../components/ui/Button";
+import { Badge } from "../components/ui/Badge";
+
+type BillingTier = "free" | "essential" | "growth" | "team" | "enterprise";
+
+type PlanFeature =
+  | "google_calendar"
+  | "schedule_posts"
+  | "groups"
+  | "billing_subscriptions"
+  | "team_inbox"
+  | "multi_whatsapp";
+
+interface PlanDefinition {
+  id: BillingTier;
+  name: string;
+  tagline: string;
+  monthlyPriceMt: number | null;
+  priceNote?: string;
+  highlighted?: boolean;
+  maxWhatsappSessions: number;
+  maxAgents: number;
+  maxCatalogItems: number | null;
+  monthlyAiLimit: number | null;
+  menuAccess: string;
+  aiSummary: string;
+  features: Record<PlanFeature, boolean>;
+  highlights: string[];
+}
+
+interface PlanAddOn {
+  id: string;
+  name: string;
+  priceMt: number;
+  billingLabel: string;
+  description: string;
+}
+
+interface PlansPayload {
+  organization: {
+    id: string;
+    name: string;
+    billing_tier: BillingTier;
+  };
+  memberRole: "owner" | "supervisor" | "agent";
+  billing_tier: BillingTier;
+  limits: {
+    tier: BillingTier;
+    planName: string;
+    maxWhatsappSessions: number;
+    maxAgents: number;
+    maxCatalogItems: number | null;
+    monthlyAiLimit: number | null;
+    features: Record<PlanFeature, boolean>;
+  };
+  usage: {
+    seatsUsed: number;
+    seatsMax: number;
+    whatsappSessionsUsed: number;
+    whatsappSessionsMax: number;
+    catalogItemsUsed: number | null;
+    catalogItemsMax: number | null;
+    aiRepliesUsed: number;
+    aiRepliesMax: number | null;
+  };
+  annualDiscountRate: number;
+  plans: PlanDefinition[];
+  addOns: PlanAddOn[];
+  canSelfSwitch: boolean;
+}
+
+const FEATURE_ROWS: { key: PlanFeature; label: string }[] = [
+  { key: "google_calendar", label: "Google Calendar" },
+  { key: "schedule_posts", label: "Publicações agendadas" },
+  { key: "groups", label: "Gestão de grupos" },
+  { key: "billing_subscriptions", label: "Cobranças e subscrições" },
+  { key: "team_inbox", label: "Equipa (round-robin e notas)" },
+  { key: "multi_whatsapp", label: "Multi-WhatsApp (2+)" },
+];
+
+function formatMt(value: number): string {
+  return value.toLocaleString("pt-MZ");
+}
+
+function displayLimit(value: number | null, suffix = ""): string {
+  if (value === null) return "Ilimitado";
+  return `${formatMt(value)}${suffix}`;
+}
+
+export default function Plans({ accountId }: { accountId: string }) {
+  const [data, setData] = useState<PlansPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
+  const [submittingTier, setSubmittingTier] = useState<BillingTier | null>(null);
+
+  const loadPlans = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await apiFetch("/api/plans/current", { accountId });
+      if (response?.success && response.data) {
+        setData(response.data as PlansPayload);
+      } else {
+        throw new Error(response?.error || "Resposta inválida do servidor.");
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Não foi possível carregar os planos.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    void loadPlans();
+  }, [loadPlans]);
+
+  const handlePlanAction = async (tier: BillingTier) => {
+    if (!data || submittingTier) return;
+    if (data.memberRole !== "owner") {
+      toast.error("Só o proprietário da conta pode pedir alteração de plano.");
+      return;
+    }
+    setSubmittingTier(tier);
+    try {
+      const response = await apiFetch("/api/plans/organization", {
+        accountId,
+        method: "PATCH",
+        body: JSON.stringify({
+          billing_tier: tier,
+          note: `Pedido via página de Planos (${billingCycle === "annual" ? "anual" : "mensal"})`,
+        }),
+      });
+      if (response?.success) {
+        toast.success(response.message || "Pedido enviado com sucesso.");
+        if (response.mode === "updated") {
+          await loadPlans();
+        }
+      } else {
+        toast.error(response?.error || "Não foi possível processar o pedido.");
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Erro ao comunicar com o servidor.",
+      );
+    } finally {
+      setSubmittingTier(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[320px] items-center justify-center gap-3 text-slate-500">
+        <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+        <span>A carregar os teus planos e limites…</span>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
+        <p className="text-sm text-slate-600">
+          Não foi possível carregar a informação do teu plano agora.
+        </p>
+        <Button className="mt-4" onClick={() => void loadPlans()}>
+          Tentar novamente
+        </Button>
+      </div>
+    );
+  }
+
+  const discount = data.annualDiscountRate || 0.18;
+  const discountPct = Math.round(discount * 100);
+  const currentTier = data.billing_tier;
+  const isOwner = data.memberRole === "owner";
+
+  return (
+    <div className="space-y-8">
+      {/* Resumo do plano atual */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <Badge variant="success" className="uppercase tracking-wider">
+                Plano atual
+              </Badge>
+              <span className="text-xs font-medium text-slate-500">
+                {data.organization.name}
+              </span>
+            </div>
+            <h2 className="mt-2 text-2xl font-bold text-slate-900">
+              {data.limits.planName}
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Aqui vês o que tens ativo neste momento e quanto já estás a usar.
+            </p>
+          </div>
+          {!isOwner && (
+            <div className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
               <ShieldCheck size={16} />
               Apenas o proprietário pode alterar o plano.
             </div>
