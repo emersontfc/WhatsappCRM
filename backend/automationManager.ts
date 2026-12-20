@@ -1,5 +1,12 @@
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
+import { commerceService } from "./services/commerceService.ts";
+import { readCatalogReply } from "./services/agentFallback.ts";
+import { clearGuidedCatalogState, saveGuidedCatalogList } from "./services/guidedCatalog.ts";
+import { startGuidedBooking } from "./services/guidedAppointments.ts";
+import { readAgentPaymentReply } from "./services/agentPaymentReply.ts";
+import { requestHumanHandoff } from "./services/humanHandoff.ts";
+import { getBookingLinkTool } from "./tools/automations/getBookingLink.ts";
 
 // In-memory state fallback for smart menus
 const menuStateCache = new Map<string, { menuId: string; options: any[]; timestamp: number }>();
@@ -38,7 +45,7 @@ async function loadMenuState(userId: string, jid: string) {
   return cached && Date.now() - cached.timestamp < 3600000 ? cached : null;
 }
 
-async function saveMenuState(userId: string, jid: string, menuId: string, options: any[]) {
+export async function saveMenuState(userId: string, jid: string, menuId: string, options: any[]) {
   const stateKey = `${userId}:${jid}`;
   menuStateCache.set(stateKey, { menuId, options, timestamp: Date.now() });
   try {
@@ -116,8 +123,33 @@ async function captureInboundLead(userId: string, contactId: string, jid: string
   }
 }
 
+async function resolvePhoneForMenuAction(userId: string, jid: string, savedContactId?: string | null): Promise<string> {
+  const direct = normalizeContactPhone(jid);
+  if (direct) return direct;
+  if (savedContactId) {
+    try {
+      const { data } = await supabaseAdmin
+        .from("contacts")
+        .select("phone")
+        .eq("user_id", userId)
+        .eq("id", savedContactId)
+        .maybeSingle();
+      return normalizeContactPhone(data?.phone) || "";
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
 export async function handleIncomingMessage(
-  whatsappManager: any, userId: string, jid: string, text: string, isButton = false, savedContactId?: string | null
+  whatsappManager: any,
+  userId: string,
+  jid: string,
+  text: string,
+  isButton = false,
+  savedContactId?: string | null,
+  sourceMessageId?: string
 ) {
   try {
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -152,8 +184,62 @@ export async function handleIncomingMessage(
         await new Promise(resolve => setTimeout(resolve, 1500));
         await whatsappManager.sendPresenceUpdate(userId, jid, "paused");
 
-        // Send response (automatically persisted and deduplicated by whatsappManager)
-        await whatsappManager.sendMessage(userId, jid, selectedOption.response, selectedOption.media_url, selectedOption.response_type);
+        const actionType = selectedOption.response_type || "text";
+        if (actionType === "dynamic_catalog") {
+          const liveProducts = await commerceService.listAgentProducts(userId).catch(() => null);
+          const menuCatalog = readCatalogReply("catálogo", liveProducts, []);
+          if (menuCatalog?.listedProductIds?.length) {
+            await saveGuidedCatalogList(userId, savedContactId || undefined, menuCatalog.listedProductIds);
+          }
+          await whatsappManager.sendMessage(
+            userId,
+            jid,
+            menuCatalog?.text || "Ainda não existem produtos publicados no catálogo."
+          );
+        } else if (actionType === "dynamic_services") {
+          const guidedStart = await startGuidedBooking({ userId, contactId: savedContactId || undefined });
+          if (guidedStart) {
+            await whatsappManager.sendMessage(userId, jid, guidedStart);
+          } else {
+            const phone = await resolvePhoneForMenuAction(userId, jid, savedContactId);
+            const booking = await getBookingLinkTool.execute(
+              {},
+              {
+                userId,
+                phone,
+                jid,
+                contactId: savedContactId || undefined,
+                messageId: sourceMessageId,
+                incomingText: text,
+                role: "lead",
+                whatsappManager,
+              }
+            ).catch(() => null);
+            const bookingMsg = booking?.success
+              ? booking.message
+              : "Para marcar um agendamento, diz-me qual serviço, data e horário preferes que a nossa equipa ajuda-te a confirmar.";
+            await whatsappManager.sendMessage(userId, jid, bookingMsg);
+          }
+        } else if (actionType === "order_status") {
+          const phone = await resolvePhoneForMenuAction(userId, jid, savedContactId);
+          const reply = await readAgentPaymentReply({ userId, phone });
+          await whatsappManager.sendMessage(userId, jid, reply);
+        } else if (actionType === "handoff") {
+          await clearGuidedCatalogState(userId, savedContactId || undefined);
+          if (savedContactId && sourceMessageId) {
+            const res = await requestHumanHandoff(userId, savedContactId, sourceMessageId);
+            const msg =
+              res === "missing"
+                ? "Não consegui encaminhar agora. Aguarda um momento ou tenta novamente."
+                : "Encaminhei a tua conversa para a nossa equipa humana. Em breve alguém irá responder-te.";
+            await whatsappManager.sendMessage(userId, jid, msg);
+          } else {
+            await whatsappManager.sendMessage(userId, jid, "Encaminhei a tua conversa para a nossa equipa humana.");
+          }
+        } else {
+          // Send static response (automatically persisted and deduplicated by whatsappManager)
+          await whatsappManager.sendMessage(userId, jid, selectedOption.response, selectedOption.media_url, selectedOption.response_type);
+        }
         await whatsappManager.log(userId, "success", `Opção de menu "${selectedOption.label}" disparada para ${jid}`);
         
         // Clear state to avoid getting stuck
@@ -208,7 +294,8 @@ export async function handleIncomingMessage(
               .from("smart_menus")
               .select("*")
               .eq("id", automation.smart_menu_id)
-              .single();
+              .eq("active", true)
+              .maybeSingle();
 
             if (menu && !menuError) {
               await whatsappManager.sendMenu(userId, jid, menu);

@@ -131,7 +131,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     quickActions: [
       { label: "Ver Pedidos", icon: UtensilsCrossed, path: "/orders", isPrimary: true },
       { label: "Mensagens", icon: MessageSquare, path: "/messages" },
-      { label: "Cardápio / Menus", icon: Activity, path: "/menus" },
+      { label: "Cardápio / Menus", icon: Activity, path: "/menu-builder" },
       { label: "Robô de Atendimento", icon: Bot, path: "/agent" },
     ]
   },
@@ -152,7 +152,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     quickActions: [
       { label: "Novo Horário", icon: CalendarPlus, path: "/appointments", isPrimary: true },
       { label: "Ver Conversas", icon: MessageSquare, path: "/messages" },
-      { label: "Cardápio de Serviços", icon: Activity, path: "/menus" },
+      { label: "Cardápio de Serviços", icon: Activity, path: "/menu-builder" },
       { label: "Assistente 24h (IA)", icon: Bot, path: "/agent" },
     ]
   }

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { AuthRequest } from "../middleware/auth.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { provisionStarterFlowForNiche } from "../services/nicheFlows.ts";
 
 const router = Router();
 
@@ -175,11 +176,21 @@ router.put("/profile", async (req: AuthRequest, res) => {
       });
     } catch {}
 
+    let starterFlow: any = null;
+    if (!existing || normalizeBusinessType(existing.type) !== canonicalType) {
+      try {
+        starterFlow = await provisionStarterFlowForNiche(userId, canonicalType);
+      } catch (flowErr: any) {
+        console.warn("[Company Profile] Starter flow provisioning skipped:", flowErr?.message || flowErr);
+      }
+    }
+
     console.log(`[Company Profile] User ${userId} updated business profile to '${canonicalType}'`);
 
     res.json({
       success: true,
       message: "Perfil da empresa atualizado com sucesso.",
+      starterFlow: starterFlow ? { action: starterFlow.action, niche: starterFlow.niche, menuId: starterFlow.menu?.id ?? null } : null,
       data: {
         id: result.id,
         userId: result.user_id,

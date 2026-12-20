@@ -5,12 +5,13 @@ import { Input } from "./ui/Input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "./ui/Card";
 import { cn } from "../lib/utils";
 import { VoiceRecorder } from "./VoiceRecorder";
+import { isDynamicMenuResponseType, type SmartMenuResponseType } from "../../shared/smartMenuTemplates";
 
 interface MenuOption {
   id: string;
   key: string;
   label: string;
-  response_type: "text" | "audio" | "image" | "document";
+  response_type: SmartMenuResponseType;
   response: string;
   media_url?: string;
   submenu?: MenuData;
@@ -31,6 +32,25 @@ interface MenuBuilderProps {
 }
 
 const numberEmojis = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+
+const DYNAMIC_ACTION_META: Record<string, { label: string; hint: string }> = {
+  dynamic_catalog: {
+    label: "Catálogo ao vivo",
+    hint: "Lista automaticamente os produtos ativos e preços do teu catálogo no Supabase.",
+  },
+  dynamic_services: {
+    label: "Serviços / Marcação",
+    hint: "Abre a lista de serviços ativos e horários disponíveis para marcação pelo WhatsApp.",
+  },
+  order_status: {
+    label: "Estado do pedido",
+    hint: "Mostra automaticamente o estado do pedido e os dados de pagamento do cliente.",
+  },
+  handoff: {
+    label: "Falar com equipa",
+    hint: "Encaminha a conversa para atendimento humano e pausa a resposta automática.",
+  },
+};
 
 export function MenuBuilder({ initialData, onSave, title = "Construtor de Menu Numérico" }: MenuBuilderProps) {
   const [name, setName] = useState(initialData?.name || "");
@@ -211,9 +231,25 @@ export function MenuBuilder({ initialData, onSave, title = "Construtor de Menu N
                         >
                           Doc
                         </button>
+                        {(["dynamic_catalog", "dynamic_services", "order_status", "handoff"] as const).map((dynType) => (
+                          <button
+                            key={dynType}
+                            onClick={() => updateOption(option.id, "response_type", dynType)}
+                            className={cn(
+                              "text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-full border transition-all",
+                              option.response_type === dynType ? "bg-indigo-600 border-indigo-600 text-white" : "bg-indigo-50 border-indigo-100 text-indigo-700 hover:bg-indigo-100"
+                            )}
+                          >
+                            {DYNAMIC_ACTION_META[dynType].label}
+                          </button>
+                        ))}
                       </div>
 
-                      {option.response_type === "text" ? (
+                      {isDynamicMenuResponseType(option.response_type) ? (
+                        <div className="p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl text-xs text-indigo-800">
+                          <span className="font-bold">Ação dinâmica:</span> {DYNAMIC_ACTION_META[option.response_type]?.hint}
+                        </div>
+                      ) : option.response_type === "text" ? (
                         <textarea
                           value={option.response}
                           onChange={(e) => updateOption(option.id, "response", e.target.value)}

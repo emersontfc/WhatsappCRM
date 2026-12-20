@@ -1,6 +1,7 @@
 import express from "express";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authenticate } from "../middleware/auth.ts";
+import { provisionStarterFlowForNiche } from "../services/nicheFlows.ts";
 
 const router = express.Router();
 
@@ -60,6 +61,30 @@ router.post("/", authenticate, async (req: any, res) => {
     res.json(result.data);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// Provision starter dynamic menu for the user's niche
+router.post("/provision-niche", authenticate, async (req: any, res) => {
+  try {
+    const userId = req.user.id;
+    const requestedType = typeof req.body?.type === "string" ? req.body.type : undefined;
+    const forceReplace = Boolean(req.body?.forceReplace);
+
+    let businessType = requestedType;
+    if (!businessType) {
+      const { data: profile } = await supabaseAdmin
+        .from("company_profile")
+        .select("type")
+        .eq("user_id", userId)
+        .maybeSingle();
+      businessType = profile?.type || "general";
+    }
+
+    const result = await provisionStarterFlowForNiche(userId, businessType, { forceReplace });
+    res.json({ success: true, ...result });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message });
   }
 });
 

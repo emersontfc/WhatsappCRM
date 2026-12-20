@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { apiFetch } from "../lib/api";
 import { Button } from "../components/ui/Button";
-import { Plus, Trash2, Play, Pause, Settings2 } from "lucide-react";
+import { Plus, Trash2, Play, Pause, Settings2, Sparkles } from "lucide-react";
 import { cn } from "../lib/utils";
 
 export default function MenuBuilderPage() {
@@ -62,6 +62,27 @@ export default function MenuBuilderPage() {
     }
   };
 
+  const handleProvisionNiche = async () => {
+    const hasStarter = menus.some((m) => m.is_starter);
+    if (hasStarter && !confirm("Isto vai repor o modelo automático do teu nicho com as opções dinâmicas atuais. Continuar?")) {
+      return;
+    }
+    try {
+      const res = await apiFetch("/api/menus/provision-niche", {
+        method: "POST",
+        body: JSON.stringify({ forceReplace: true }),
+      });
+      if (res?.success) {
+        toast.success("Fluxo inicial do nicho gerado com sucesso!");
+        fetchMenus();
+      } else {
+        toast.error(res?.error || "Não foi possível gerar o fluxo do nicho.");
+      }
+    } catch (error: any) {
+      toast.error(error?.message || "Erro ao gerar fluxo do nicho.");
+    }
+  };
+
   const toggleActive = async (menu: any) => {
     try {
       await apiFetch("/api/menus", {
@@ -82,15 +103,24 @@ export default function MenuBuilderPage() {
           <p className="text-slate-500 font-medium">Crie fluxos de atendimento automáticos usando menus numéricos.</p>
         </div>
         {!isAdding && (
-          <Button 
-            onClick={() => {
-              setEditingMenu(null);
-              setIsAdding(true);
-            }}
-            className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl px-6 py-6 h-auto font-bold shadow-lg shadow-emerald-500/20"
-          >
-            <Plus className="mr-2" /> Novo Menu
-          </Button>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Button
+              variant="outline"
+              onClick={handleProvisionNiche}
+              className="rounded-2xl px-5 py-6 h-auto font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+            >
+              <Sparkles className="mr-2 h-4 w-4" /> Gerar fluxo do nicho
+            </Button>
+            <Button 
+              onClick={() => {
+                setEditingMenu(null);
+                setIsAdding(true);
+              }}
+              className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl px-6 py-6 h-auto font-bold shadow-lg shadow-emerald-500/20"
+            >
+              <Plus className="mr-2" /> Novo Menu
+            </Button>
+          </div>
         )}
       </div>
 
@@ -117,8 +147,15 @@ export default function MenuBuilderPage() {
                 !menu.active && "opacity-60"
               )}>
                 <CardHeader className="pb-4">
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-lg font-bold truncate pr-4">{menu.name}</CardTitle>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0 flex items-center gap-2">
+                      <CardTitle className="text-lg font-bold truncate">{menu.name}</CardTitle>
+                      {menu.is_starter && (
+                        <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                          Modelo do nicho
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1">
                       <Button 
                         variant="ghost" 
