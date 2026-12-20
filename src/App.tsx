@@ -29,6 +29,7 @@ const Appointments = lazy(() => import("./pages/Appointments"));
 const Orders = lazy(() => import("./pages/Orders"));
 const Seller = lazy(() => import("./pages/Seller"));
 const SellerTeam = lazy(() => import("./pages/SellerTeam"));
+const Team = lazy(() => import("./pages/Team"));
 const DigitalOrders = lazy(() => import("./pages/DigitalOrders"));
 const BillingSubscriptions = lazy(() => import("./pages/BillingSubscriptions"));
 const PublicBooking = lazy(() => import("./pages/PublicBooking"));
@@ -99,12 +100,16 @@ export default function App() {
             element={user ? <Layout user={user}><Appointments key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
+            path="/seller-team"
+            element={user ? <Layout user={user} pageTitle="Equipa e tarefas"><SellerTeam key={user.id} accountId={user.id} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
             path="/seller"
             element={user ? <Layout user={user}><Seller key={user.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/team"
-            element={user ? <Layout user={user} pageTitle="Equipa e tarefas"><SellerTeam key={user.id} accountId={user.id} /></Layout> : <Navigate to="/login" replace />}
+            element={user ? <Layout user={user} pageTitle="Equipa"><Team key={user.id} accountId={user.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/orders"

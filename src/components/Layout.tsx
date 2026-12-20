@@ -135,7 +135,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "Vendedor", path: "/seller", icon: ShoppingCart },
         { name: "Catálogo e pedidos", path: "/orders", icon: ShoppingCart },
         { name: "Cobranças e subscrições", path: "/subscriptions", icon: Repeat },
-        { name: "Equipa e tarefas", path: "/team", icon: Users2 },
+        { name: "Equipa", path: "/team", icon: Users2 },
         { name: "Contactos", path: "/contacts", icon: Users },
         { name: "Leads", path: "/leads", icon: UserPlus },
       ]
@@ -167,8 +167,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const NICHE_HIDDEN_PATHS: Partial<Record<CanonicalBusinessType, ReadonlySet<string>>> = {
     retail: new Set(["/appointments", "/groups"]),
     restaurant: new Set(["/appointments", "/groups"]),
-    clinic: new Set(["/seller", "/orders", "/team", "/groups"]),
-    services: new Set(["/seller", "/orders", "/team", "/groups"]),
+    clinic: new Set(["/seller", "/orders", "/groups"]),
+    services: new Set(["/seller", "/orders", "/groups"]),
    };
  const hiddenPaths = isAdmin || activeNiche === "general" ? undefined : NICHE_HIDDEN_PATHS[activeNiche];
   
