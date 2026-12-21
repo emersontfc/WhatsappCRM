@@ -321,4 +321,61 @@ router.post("/api/admin/upgrade-requests/:id/decision", authenticate, (req: Auth
 router.post("/api/admin/upgrade-requests/:id/approve", authenticate, (req: AuthRequest, res: Response) => handleUpgradeDecision(req, res, "approve"));
 router.post("/api/admin/upgrade-requests/:id/reject", authenticate, (req: AuthRequest, res: Response) => handleUpgradeDecision(req, res, "reject"));
 
+
+router.get("/api/plans/upgrade-config", async (_req, res: Response) => {
+  const fb = {
+    mpesaNumber: (process.env.MPESA_NUMBER || process.env.PLATFORM_MPESA_NUMBER || "").trim(),
+    emolaNumber: (process.env.EMOLA_NUMBER || process.env.PLATFORM_EMOLA_NUMBER || "").trim(),
+    paymentHolder: (process.env.PAYMENT_HOLDER || process.env.PLATFORM_PAYMENT_HOLDER || "").trim(),
+  };
+  try {
+    const { data } = await supabaseAdmin
+      .from("platform_payment_config")
+      .select("mpesa_number, emola_number, payment_holder, updated_at")
+      .eq("id", "default")
+      .maybeSingle();
+    if (!data) return res.json({ success: true, data: fb });
+    return res.json({
+      success: true,
+      data: {
+        mpesaNumber: String(data.mpesa_number || "").trim() || fb.mpesaNumber,
+        emolaNumber: String(data.emola_number || "").trim() || fb.emolaNumber,
+        paymentHolder: String(data.payment_holder || "").trim() || fb.paymentHolder,
+        updatedAt: data.updated_at || null,
+      },
+    });
+  } catch {
+    return res.json({ success: true, data: fb });
+  }
+});
+
+router.put("/api/admin/upgrade-config", authenticate, async (req: AuthRequest, res: Response) => {
+  if (!isPlatformAdmin(req.user)) {
+    return res.status(403).json({ success: false, error: "Acesso reservado à administração." });
+  }
+  try {
+    const b = req.body ?? {};
+    const mpesa_number = String(b.mpesa_number ?? b.mpesaNumber ?? "").trim().slice(0, 40);
+    const emola_number = String(b.emola_number ?? b.emolaNumber ?? "").trim().slice(0, 40);
+    const payment_holder = String(b.payment_holder ?? b.paymentHolder ?? "").trim().slice(0, 120);
+    const { data, error } = await supabaseAdmin
+      .from("platform_payment_config")
+      .upsert(
+        { id: "default", mpesa_number, emola_number, payment_holder, updated_by: req.user?.id || null, updated_at: new Date().toISOString() },
+        { onConflict: "id" },
+      )
+      .select("mpesa_number, emola_number, payment_holder, updated_at")
+      .single();
+    if (error) throw error;
+    return res.json({
+      success: true,
+      message: "Dados de pagamento guardados!",
+      data: { mpesaNumber: data.mpesa_number || "", emolaNumber: data.emola_number || "", paymentHolder: data.payment_holder || "", updatedAt: data.updated_at },
+    });
+  } catch (err: any) {
+    console.error("[PlanUpgrades] config error:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Erro ao guardar dados de pagamento." });
+  }
+});
+
 export default router;

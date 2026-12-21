@@ -73,6 +73,10 @@ export default function AdminPlans() {
   const [requests, setRequests] = useState<UpgradeRequestRow[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [mpesaNumber, setMpesaNumber] = useState("");
+  const [emolaNumber, setEmolaNumber] = useState("");
+  const [paymentHolder, setPaymentHolder] = useState("");
+  const [savingPaymentCfg, setSavingPaymentCfg] = useState(false);
   const [plans, setPlans] = useState<EditablePlan[]>([]);
   const [orgs, setOrgs] = useState<EditableOrg[]>([]);
   const [monthKey, setMonthKey] = useState("");
@@ -139,6 +143,34 @@ export default function AdminPlans() {
     }
   }, []);
 
+  const loadPaymentConfig = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/plans/upgrade-config");
+      if (res?.success && res.data) {
+        setMpesaNumber(String(res.data.mpesaNumber || ""));
+        setEmolaNumber(String(res.data.emolaNumber || ""));
+        setPaymentHolder(String(res.data.paymentHolder || ""));
+      }
+    } catch {}
+  }, []);
+
+  const handleSavePaymentConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPaymentCfg(true);
+    try {
+      const res = await apiFetch("/api/admin/upgrade-config", {
+        method: "PUT",
+        body: JSON.stringify({ mpesa_number: mpesaNumber.trim(), emola_number: emolaNumber.trim(), payment_holder: paymentHolder.trim() }),
+      });
+      if (res?.success) toast.success(res.message || "Dados de pagamento guardados!");
+      else toast.error(res?.error || "Não foi possível guardar os dados.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao guardar dados de pagamento.");
+    } finally {
+      setSavingPaymentCfg(false);
+    }
+  };
+
   const loadRequests = useCallback(async () => {
     setRequestsLoading(true);
     try {
@@ -176,7 +208,8 @@ export default function AdminPlans() {
     void loadCatalog();
     void loadOrgs();
     void loadRequests();
-  }, [loadCatalog, loadOrgs, loadRequests]);
+    void loadPaymentConfig();
+  }, [loadCatalog, loadOrgs, loadRequests, loadPaymentConfig]);
 
   const setOrgField = <K extends keyof EditableOrg>(id: string, field: K, value: EditableOrg[K]) => {
     setOrgs((prev) => prev.map((o) => (o.id === id ? { ...o, [field]: value } : o)));
@@ -448,7 +481,32 @@ export default function AdminPlans() {
         ))}
       </div>
       ) : tab === "requests" ? (
-        requestsLoading ? (
+        <div className="space-y-5">
+          <form onSubmit={handleSavePaymentConfig} className="space-y-4 rounded-2xl border border-emerald-400/20 bg-[#08111e] p-5">
+            <div className="border-b border-white/10 pb-3">
+              <h2 className="text-base font-bold text-white">Dados de pagamento (M-Pesa / e-Mola)</h2>
+              <p className="mt-0.5 text-xs text-slate-400">Mostrados automaticamente no modal de upgrade.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-300">Número M-Pesa</span>
+                <input className={inputCls} value={mpesaNumber} onChange={(e) => setMpesaNumber(e.target.value)} placeholder="84XXXXXXX" />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-300">Número e-Mola</span>
+                <input className={inputCls} value={emolaNumber} onChange={(e) => setEmolaNumber(e.target.value)} placeholder="87XXXXXXX" />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-300">Nome do Titular</span>
+                <input className={inputCls} value={paymentHolder} onChange={(e) => setPaymentHolder(e.target.value)} placeholder="Nome completo" />
+              </label>
+            </div>
+            <button type="submit" disabled={savingPaymentCfg} className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60">
+              {savingPaymentCfg ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              {savingPaymentCfg ? "A guardar…" : "Guardar dados de pagamento"}
+            </button>
+          </form>
+        {requestsLoading ? (
           <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> A carregar pedidos de upgrade…</div>
         ) : requests.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-[#08111e] p-8 text-center text-sm text-slate-400">Sem pedidos de upgrade registados.</div>
@@ -497,7 +555,8 @@ export default function AdminPlans() {
               </section>
             ))}
           </div>
-        )
+        )}
+        </div>
       ) : orgsLoading ? (
         <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> A carregar contas…</div>
       ) : (
