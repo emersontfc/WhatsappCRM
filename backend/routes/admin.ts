@@ -319,9 +319,10 @@ router.patch("/users/:id/subscription", async (req, res) => {
     if (!resolvedSubTier) {
       return res.status(400).json({ success: false, error: "Plano inválido." });
     }
+    const resolvedExpiresAt = resolvedSubTier === "free" ? null : (expires_at || null);
     const { error } = await supabaseAdmin
       .from("users")
-      .update({ plan: resolvedSubTier, expires_at })
+      .update({ plan: resolvedSubTier, expires_at: resolvedExpiresAt })
       .eq("id", id);
     if (error) throw error;
     const FALLBACK: Record<string, { max_agents: number; max_whatsapp_sessions: number; monthly_ai_limit: number | null }> = {
@@ -350,7 +351,7 @@ router.patch("/users/:id/subscription", async (req, res) => {
       .from("organizations")
       .update({
         billing_tier: resolvedSubTier,
-        plan: resolvedSubTier,
+        plan: resolvedSubTier === "team" ? "team" : resolvedSubTier === "enterprise" ? "enterprise" : "individual",
         max_agents: subLimits.max_agents,
         max_whatsapp_sessions: subLimits.max_whatsapp_sessions,
         monthly_ai_limit: subLimits.monthly_ai_limit,
@@ -366,7 +367,7 @@ router.patch("/users/:id/subscription", async (req, res) => {
       .update({ 
         plan, 
         plan_id: planData.id,
-        end_date: expires_at,
+        end_date: resolvedExpiresAt,
         status: "active"
       })
       .eq("user_id", id);

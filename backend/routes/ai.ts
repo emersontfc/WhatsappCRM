@@ -174,7 +174,12 @@ router.get("/subscription", async (req: AuthRequest, res) => {
     const isAdmin = role === "admin" || role === "superadmin";
     const subscription = currentSubscription ?? (!isAdmin && (!profile.plan || profile.plan === "Free")
       ? await initializeFreeSubscription(identity.id) : null);
-    const plan = isAdmin ? "Admin" : (subscription?.plan || profile.plan || "Free");
+    const rawEffectivePlan = isAdmin ? "Admin" : (subscription?.plan || profile.plan || "free");
+    const isFreeTier = !isAdmin && ["free", "gratuito"].includes(String(rawEffectivePlan).trim().toLowerCase());
+    const rawExpiresAt = isAdmin || isFreeTier ? null : (subscription?.end_date || profile.expires_at || null);
+    const isPaidExpired = Boolean(rawExpiresAt && !Number.isNaN(Date.parse(rawExpiresAt)) && Date.parse(rawExpiresAt) <= Date.now());
+    const plan = isPaidExpired ? "free" : rawEffectivePlan;
+    const effectiveExpiresAt = isAdmin || isFreeTier || isPaidExpired ? null : rawExpiresAt;
     const adminPlanDetails = {
       name: "Admin",
       max_connections: 999,
@@ -201,7 +206,7 @@ router.get("/subscription", async (req: AuthRequest, res) => {
         plan,
         role,
         active: true,
-        expires_at: isAdmin ? null : (subscription?.end_date || profile.expires_at || null),
+        expires_at: effectiveExpiresAt,
         subscription,
         planDetails
       }

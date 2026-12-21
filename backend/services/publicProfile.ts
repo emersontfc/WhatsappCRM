@@ -6,7 +6,8 @@ export async function createStandardProfile(userId: string, email: string, name?
     email,
     name: name || email.split("@")[0] || "Utilizador",
     role: "user",
-    plan: "Free"
+    plan: "free",
+    expires_at: null
   }).select("*").single();
   if (!error && data?.id === userId) return data;
 
