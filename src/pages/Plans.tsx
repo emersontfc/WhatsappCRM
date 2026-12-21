@@ -110,6 +110,8 @@ export default function Plans({ accountId }: { accountId: string }) {
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [submittingTier, setSubmittingTier] = useState<BillingTier | null>(null);
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanDefinition | null>(null);
+  const [upgradeAddon, setUpgradeAddon] = useState<PlanAddOn | null>(null);
+  const [catalogAddons, setCatalogAddons] = useState<PlanAddOn[]>([]);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -131,7 +133,22 @@ export default function Plans({ accountId }: { accountId: string }) {
 
   useEffect(() => {
     void loadPlans();
-  }, [loadPlans]);
+    apiFetch("/api/plans/addons", { accountId })
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setCatalogAddons(
+            res.data.map((a: any) => ({
+              id: String(a.id),
+              name: String(a.name || a.id),
+              priceMt: Number(a.monthly_price_mt ?? a.priceMt ?? 0),
+              billingLabel: "/mês",
+              description: String(a.description || ""),
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+  }, [loadPlans, accountId]);
 
   const handlePlanAction = async (tier: BillingTier) => {
     if (!data || submittingTier) return;
@@ -454,7 +471,7 @@ export default function Plans({ accountId }: { accountId: string }) {
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {data.addOns.map((addon) => (
+          {(catalogAddons.length > 0 ? catalogAddons : data.addOns).map((addon) => (
             <div
               key={addon.id}
               className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
@@ -469,6 +486,15 @@ export default function Plans({ accountId }: { accountId: string }) {
                 {addon.billingLabel}
               </p>
               <p className="mt-2 text-xs text-slate-600">{addon.description}</p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3 w-full"
+                disabled={!isOwner}
+                onClick={() => setUpgradeAddon(addon)}
+              >
+                Comprar add-on
+              </Button>
             </div>
           ))}
         </div>
@@ -483,6 +509,20 @@ export default function Plans({ accountId }: { accountId: string }) {
         monthlyPriceMt={upgradeModalPlan?.monthlyPriceMt ?? null}
         discountRate={discount}
         initialCycle={billingCycle}
+        onSubmitted={() => void loadPlans()}
+      />
+      <PlanUpgradeModal
+        open={Boolean(upgradeAddon)}
+        onClose={() => setUpgradeAddon(null)}
+        accountId={accountId}
+        planId={data.billing_tier}
+        planName={upgradeAddon?.name || ""}
+        monthlyPriceMt={upgradeAddon?.priceMt ?? null}
+        discountRate={discount}
+        initialCycle={billingCycle}
+        requestKind="addon"
+        addonId={upgradeAddon?.id}
+        addonQuantity={1}
         onSubmitted={() => void loadPlans()}
       />
     </div>

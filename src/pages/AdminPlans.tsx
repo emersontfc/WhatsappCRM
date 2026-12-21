@@ -6,13 +6,19 @@ interface UpgradeRequestRow {
   id: string;
   user_id: string;
   user_email: string | null;
+  request_kind?: "plan" | "addon";
+  addon_id?: string | null;
+  addon_quantity?: number | null;
   requested_tier: string;
   billing_cycle: "monthly" | "annual";
   duration_days: number;
-  amount_mt: number;
+  amount_mt?: number;
+  expected_amount_mt?: number | null;
+  paid_amount_mt?: number | null;
   provider: "mpesa" | "emola";
   payment_reference: string;
-  sms_text: string;
+  sms_text?: string;
+  proof_text?: string;
   status: "pending" | "approved" | "rejected";
   admin_note: string | null;
   created_at: string;
@@ -454,7 +460,7 @@ export default function AdminPlans() {
                   <div>
                     <p className="font-bold text-white text-sm">{r.user_email || r.user_id}</p>
                     <p className="text-slate-400">
-                      {TIER_LABELS[r.requested_tier] || r.requested_tier} · {r.billing_cycle === "annual" ? "Anual (365d)" : "Mensal (30d)"} · {r.amount_mt.toLocaleString("pt-MZ")} MT
+                      {r.request_kind === "addon" ? `Add-on: ${r.addon_id || "?"} ×${r.addon_quantity || 1}` : (TIER_LABELS[r.requested_tier] || r.requested_tier)} · {r.billing_cycle === "annual" ? "Anual (365d)" : "Mensal (30d)"} · {Number(r.expected_amount_mt ?? r.amount_mt ?? r.paid_amount_mt ?? 0).toLocaleString("pt-MZ")} MT
                     </p>
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase ${r.status === "pending" ? "bg-amber-400/15 text-amber-300" : r.status === "approved" ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"}`}>
@@ -465,7 +471,7 @@ export default function AdminPlans() {
                   <p><strong>Método:</strong> {r.provider.toUpperCase()} · <strong>Ref:</strong> <span className="font-mono text-emerald-300">{r.payment_reference}</span></p>
                   <p className="text-[11px] text-slate-400">{new Date(r.created_at).toLocaleString("pt-MZ")}</p>
                 </div>
-                <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-[#030712] p-3 text-[11px] text-slate-200">{r.sms_text}</pre>
+                <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-[#030712] p-3 text-[11px] text-slate-200">{r.sms_text || r.proof_text || ""}</pre>
                 {r.status === "pending" && (
                   <div className="flex gap-2 pt-1">
                     <button

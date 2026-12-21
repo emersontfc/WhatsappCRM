@@ -23,12 +23,13 @@ import groupProofRoutes from "./backend/routes/groupProofs.ts";
 import commerceRoutes from "./backend/routes/commerce.ts";
 import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import teamRoutes from "./backend/routes/team.ts";
-import plansRoutes, { handleGetPlanCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler } from "./backend/routes/plans.ts";
+import plansRoutes, { handleGetPlanCatalog, handleGetAddonCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler } from "./backend/routes/plans.ts";
 import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
 import integrationRoutes from "./backend/routes/integrations.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
+import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
 import { startScheduler } from "./backend/scheduler.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import { requireFeature } from "./backend/middleware/planGuard.ts";
@@ -130,6 +131,7 @@ async function startServer() {
   // Protected Routes
   app.use("/api/ai", authenticate, aiRoutes);
   app.get("/api/plans/catalog", handleGetPlanCatalog);
+  app.get("/api/plans/addons", handleGetAddonCatalog);
   app.put("/api/admin/plans/:id", authenticate, handleAdminUpdatePlan);
   app.get("/api/admin/organizations", authenticate, adminListOrganizationsHandler);
   app.put("/api/admin/organizations/:id/plan", authenticate, adminUpdateOrganizationPlanHandler);
@@ -146,6 +148,7 @@ async function startServer() {
   app.use("/api/seller-team", authenticate, sellerTeamRoutes);
   app.use("/api/team", authenticate, teamRoutes);
   app.use("/api/plans", authenticate, plansRoutes);
+  app.use(planUpgradesRoutes);
   app.use("/api/catalog-campaigns", authenticate, catalogCampaignRoutes);
   app.use("/api/v2/commerce", authenticate, v2CommerceRoutes);
   app.use("/api/company", authenticate, companyRoutes);

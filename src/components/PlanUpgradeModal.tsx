@@ -21,6 +21,9 @@ interface PlanUpgradeModalProps {
   monthlyPriceMt: number | null;
   discountRate: number;
   initialCycle: "monthly" | "annual";
+  requestKind?: "plan" | "addon";
+  addonId?: string;
+  addonQuantity?: number;
   onSubmitted?: () => void;
 }
 
@@ -33,6 +36,9 @@ export default function PlanUpgradeModal({
   monthlyPriceMt,
   discountRate,
   initialCycle,
+  requestKind = "plan",
+  addonId,
+  addonQuantity = 1,
   onSubmitted,
 }: PlanUpgradeModalProps) {
   const [cycle, setCycle] = useState<"monthly" | "annual">(initialCycle);
@@ -87,7 +93,11 @@ export default function PlanUpgradeModal({
         accountId,
         method: "POST",
         body: JSON.stringify({
+          request_kind: requestKind,
+          tier: requestKind === "plan" ? planId : undefined,
           requested_tier: planId,
+          addon_id: requestKind === "addon" ? addonId : undefined,
+          addon_quantity: requestKind === "addon" ? addonQuantity : undefined,
           billing_cycle: cycle,
           provider,
           payment_reference: reference.trim(),
@@ -115,7 +125,7 @@ export default function PlanUpgradeModal({
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-bold text-slate-900">Ativar plano {planName}</h3>
+            <h3 className="text-lg font-bold text-slate-900">{requestKind === "addon" ? `Ativar add-on: ${planName}` : `Ativar plano ${planName}`}</h3>
             <p className="mt-0.5 text-xs text-slate-500">
               Transfere via M-Pesa ou e-Mola e cola o texto da SMS (sem captura nem leitura por IA).
             </p>

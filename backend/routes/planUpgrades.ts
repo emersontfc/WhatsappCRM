@@ -55,17 +55,17 @@ function parsePaymentSms(raw: string): { provider: Provider; reference: string |
   return { provider, reference, amount };
 }
 
-router.post("/api/plans/upgrade-request", authenticate, async (req: AuthRequest, res: Response) => {
+
+async function handleCreateUpgradeOrAddonRequest(req: AuthRequest, res: Response) {
   try {
     const userId = req.user?.id;
     if (!userId) return res.status(401).json({ success: false, error: "Sessão inválida." });
     if (!supabaseAdmin) return res.status(503).json({ success: false, error: "Base de dados indisponível." });
 
-    const tier = String(req.body?.tier || "").trim().toLowerCase();
+    const requestKind = String(req.body?.request_kind || "plan").trim().toLowerCase() === "addon" ? "addon" : "plan";
     const billingCycle = String(req.body?.billing_cycle || "monthly").trim().toLowerCase();
     const smsText = String(req.body?.sms_text || "").trim();
 
-    if (!VALID_TIERS.has(tier)) return res.status(400).json({ success: false, error: "Plano inválido." });
     if (!VALID_CYCLES.has(billingCycle)) return res.status(400).json({ success: false, error: "Ciclo inválido." });
     if (smsText.length < 15) {
       return res.status(400).json({ success: false, error: "Cola o SMS oficial completo do M-Pesa ou e-Mola." });
@@ -97,37 +97,68 @@ router.post("/api/plans/upgrade-request", authenticate, async (req: AuthRequest,
       });
     }
 
-    const { data: cat } = await supabaseAdmin
-      .from("plan_catalog")
-      .select("id, name, monthly_price_mt, annual_discount_rate")
-      .eq("id", tier)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    const monthlyPrice = cat?.monthly_price_mt == null ? null : Number(cat.monthly_price_mt);
-    const discountRate =
-      typeof cat?.annual_discount_rate === "number" ? cat.annual_discount_rate : ANNUAL_FALLBACK_DISCOUNT;
-    const durationDays = billingCycle === "annual" ? 365 : 30;
-    const expectedAmountMt =
-      monthlyPrice === null
-        ? null
-        : billingCycle === "annual"
-          ? Math.round(monthlyPrice * 12 * (1 - discountRate))
-          : Math.round(monthlyPrice);
-
     const { data: orgRow } = await supabaseAdmin
       .from("organizations")
-      .select("id")
+      .select("id, billing_tier")
       .eq("owner_user_id", userId)
       .limit(1)
       .maybeSingle();
+
+    const durationDays = billingCycle === "annual" ? 365 : 30;
+    let requestedTier: string;
+    let addonId: string | null = null;
+    let addonQuantity = 1;
+    let expectedAmountMt: number | null = null;
+
+    if (requestKind === "addon") {
+      addonId = String(req.body?.addon_id || "").trim();
+      addonQuantity = Math.max(1, Math.min(20, Math.floor(Number(req.body?.addon_quantity || 1))));
+      if (!addonId) return res.status(400).json({ success: false, error: "Add-on inválido." });
+
+      const { data: addonRow } = await supabaseAdmin
+        .from("addon_catalog")
+        .select("id, monthly_price_mt, is_active")
+        .eq("id", addonId)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (!addonRow) return res.status(404).json({ success: false, error: "Add-on não encontrado ou inativo." });
+
+      const unitPrice = Number(addonRow.monthly_price_mt ?? 0);
+      expectedAmountMt =
+        billingCycle === "annual"
+          ? Math.round(unitPrice * addonQuantity * 12 * (1 - 0.18))
+          : Math.round(unitPrice * addonQuantity);
+      requestedTier = String(orgRow?.billing_tier || "essential");
+    } else {
+      const tier = String(req.body?.tier || "").trim().toLowerCase();
+      if (!VALID_TIERS.has(tier)) return res.status(400).json({ success: false, error: "Plano inválido." });
+      requestedTier = tier;
+
+      const { data: cat } = await supabaseAdmin
+        .from("plan_catalog")
+        .select("id, name, monthly_price_mt, annual_discount_rate")
+        .eq("id", tier)
+        .eq("is_active", true)
+        .maybeSingle();
+      const monthlyPrice = cat?.monthly_price_mt == null ? null : Number(cat.monthly_price_mt);
+      const disc = typeof cat?.annual_discount_rate === "number" ? cat.annual_discount_rate : 0.18;
+      expectedAmountMt =
+        monthlyPrice === null
+          ? null
+          : billingCycle === "annual"
+            ? Math.round(monthlyPrice * 12 * (1 - disc))
+            : Math.round(monthlyPrice);
+    }
 
     const { data: inserted, error: insertErr } = await supabaseAdmin
       .from("plan_upgrade_requests")
       .insert({
         user_id: userId,
         organization_id: orgRow?.id ?? null,
-        requested_tier: tier,
+        request_kind: requestKind,
+        addon_id: addonId,
+        addon_quantity: addonQuantity,
+        requested_tier: requestedTier,
         billing_cycle: billingCycle,
         duration_days: durationDays,
         expected_amount_mt: expectedAmountMt,
@@ -149,14 +180,19 @@ router.post("/api/plans/upgrade-request", authenticate, async (req: AuthRequest,
 
     return res.json({
       success: true,
-      message: "Comprovativo recebido! Vamos validar o pagamento e ativar o teu plano em breve.",
+      message: requestKind === "addon"
+        ? "Comprovativo do add-on recebido! Vamos validar e ativar em breve."
+        : "Comprovativo recebido! Vamos validar o pagamento e ativar o teu plano em breve.",
       data: inserted,
     });
   } catch (err) {
     console.error("[PlanUpgrades] create error:", err);
     return res.status(500).json({ success: false, error: "Não foi possível submeter o comprovativo." });
   }
-});
+}
+
+router.post("/api/plans/upgrade-request", authenticate, handleCreateUpgradeOrAddonRequest);
+router.post("/api/plans/upgrade-requests", authenticate, handleCreateUpgradeOrAddonRequest);
 
 router.get("/api/admin/upgrade-requests", authenticate, async (req: AuthRequest, res: Response) => {
   try {
@@ -189,13 +225,14 @@ router.get("/api/admin/upgrade-requests", authenticate, async (req: AuthRequest,
   }
 });
 
-router.post("/api/admin/upgrade-requests/:id/decision", authenticate, async (req: AuthRequest, res: Response) => {
+
+async function handleUpgradeDecision(req: AuthRequest, res: Response, forced?: "approve" | "reject") {
   try {
     if (!isPlatformAdmin(req.user)) return res.status(403).json({ success: false, error: "Acesso reservado ao Admin." });
     if (!supabaseAdmin) return res.status(503).json({ success: false, error: "Base de dados indisponível." });
 
     const id = String(req.params.id || "").trim();
-    const decision = String(req.body?.decision || "").trim().toLowerCase();
+    const decision = forced || String(req.body?.decision || "").trim().toLowerCase();
     const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) : null;
     if (decision !== "approve" && decision !== "reject") {
       return res.status(400).json({ success: false, error: "Decisão inválida (approve ou reject)." });
@@ -212,38 +249,76 @@ router.post("/api/admin/upgrade-requests/:id/decision", authenticate, async (req
       return res.status(409).json({ success: false, error: "Este pedido já foi analisado." });
     }
 
+    const now = new Date();
     const nextStatus = decision === "approve" ? "approved" : "rejected";
     const { error: updErr } = await supabaseAdmin
       .from("plan_upgrade_requests")
       .update({
         status: nextStatus,
-        reviewed_at: new Date().toISOString(),
+        reviewed_at: now.toISOString(),
         reviewed_by: req.user?.id ?? null,
         review_note: note,
-        updated_at: new Date().toISOString(),
+        updated_at: now.toISOString(),
       })
       .eq("id", id);
     if (updErr) throw updErr;
 
     if (decision === "approve") {
-      const endDate = new Date();
-      endDate.setDate(endDate.getDate() + Number(reqRow.duration_days || 30));
-      // Trigger trg_sync_user_plan_to_org atualiza organizations.billing_tier + limites automaticamente
-      const { error: userErr } = await supabaseAdmin
-        .from("users")
-        .update({ plan: reqRow.requested_tier, expires_at: endDate.toISOString() })
-        .eq("id", reqRow.user_id);
-      if (userErr) throw userErr;
+      const days = Number(reqRow.duration_days || (reqRow.billing_cycle === "annual" ? 365 : 30));
+      const endDate = new Date(now);
+      endDate.setDate(endDate.getDate() + days);
+
+      if (reqRow.request_kind === "addon" && reqRow.addon_id) {
+        let orgId = reqRow.organization_id;
+        if (!orgId) {
+          const { data: o } = await supabaseAdmin
+            .from("organizations")
+            .select("id")
+            .eq("owner_user_id", reqRow.user_id)
+            .limit(1)
+            .maybeSingle();
+          orgId = o?.id ?? null;
+        }
+        if (!orgId) throw new Error("Organização do utilizador não encontrada.");
+
+        const { error: addonErr } = await supabaseAdmin
+          .from("organization_addons")
+          .insert({
+            organization_id: orgId,
+            addon_id: reqRow.addon_id,
+            quantity: Math.max(1, Math.floor(Number(reqRow.addon_quantity || 1))),
+            status: "active",
+            starts_at: now.toISOString(),
+            expires_at: endDate.toISOString(),
+            source_request_id: reqRow.id,
+          });
+        if (addonErr) throw addonErr;
+      } else {
+        const { error: userErr } = await supabaseAdmin
+          .from("users")
+          .update({ plan: reqRow.requested_tier, expires_at: endDate.toISOString() })
+          .eq("id", reqRow.user_id);
+        if (userErr) throw userErr;
+      }
     }
 
     return res.json({
       success: true,
-      message: decision === "approve" ? "Upgrade aprovado e plano ativado!" : "Pedido recusado.",
+      message:
+        decision === "approve"
+          ? reqRow.request_kind === "addon"
+            ? "Add-on aprovado e ativado!"
+            : "Upgrade aprovado e plano ativado!"
+          : "Pedido recusado.",
     });
   } catch (err) {
     console.error("[PlanUpgrades] decision error:", err);
     return res.status(500).json({ success: false, error: "Não foi possível concluir a decisão." });
   }
-});
+}
+
+router.post("/api/admin/upgrade-requests/:id/decision", authenticate, (req: AuthRequest, res: Response) => handleUpgradeDecision(req, res));
+router.post("/api/admin/upgrade-requests/:id/approve", authenticate, (req: AuthRequest, res: Response) => handleUpgradeDecision(req, res, "approve"));
+router.post("/api/admin/upgrade-requests/:id/reject", authenticate, (req: AuthRequest, res: Response) => handleUpgradeDecision(req, res, "reject"));
 
 export default router;

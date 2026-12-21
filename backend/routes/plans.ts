@@ -59,7 +59,8 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
     const user = getUser(req);
     const ctx = await resolveWorkspaceContext(user.id, user.email);
     const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
-    const limits = resolvePlanLimits(orgWithTier);
+    const baseLimits = resolvePlanLimits(orgWithTier);
+    const { limits, activeAddons } = await applyActiveOrgAddons(ctx.organization.id, baseLimits);
 
     const [seatsUsed, catalogItems, whatsappSessions, aiRepliesUsed] = await Promise.all([
       countUsedSeats(ctx.organization.id),
@@ -97,6 +98,7 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
         annualDiscountRate: ANNUAL_DISCOUNT_RATE,
         plans: PLAN_CATALOG,
         addOns: PLAN_ADD_ONS,
+        activeAddons,
         canSelfSwitch:
           req.user?.role === "admin" ||
           req.user?.role === "superadmin" ||
@@ -486,7 +488,8 @@ router.get("/me", async (req: AuthRequest, res: Response) => {
     const user = getUser(req);
     const ctx = await resolveWorkspaceContext(user.id, user.email);
     const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
-    const limits = resolvePlanLimits(orgWithTier);
+    const baseLimits = resolvePlanLimits(orgWithTier);
+    const { limits, activeAddons } = await applyActiveOrgAddons(ctx.organization.id, baseLimits);
     const catalog = await fetchPlanCatalog(true);
     const matched = catalog.find((p) => p.id === limits.tier) || null;
 
@@ -508,6 +511,7 @@ router.get("/me", async (req: AuthRequest, res: Response) => {
           ...limits,
           planName: matched?.name || limits.planName,
         },
+        activeAddons,
         isAdmin: isPlatformAdmin(user),
       },
     });
@@ -515,6 +519,101 @@ router.get("/me", async (req: AuthRequest, res: Response) => {
     return handleError(res, err, "Não foi possível obter o teu plano atual.");
   }
 });
+
+
+export interface AddonCatalogRow {
+  id: string;
+  name: string;
+  description: string | null;
+  addon_type: string;
+  metric_key: string | null;
+  increment_value: number;
+  feature_key: string | null;
+  monthly_price_mt: number;
+  is_active: boolean;
+  sort_order: number;
+}
+
+export async function fetchAddonCatalog(activeOnly = true): Promise<AddonCatalogRow[]> {
+  if (!supabaseAdmin) return [];
+  let q = supabaseAdmin
+    .from("addon_catalog")
+    .select("*")
+    .order("sort_order", { ascending: true });
+  if (activeOnly) q = q.eq("is_active", true);
+  const { data, error } = await q;
+  if (error || !Array.isArray(data)) return [];
+  return data.map((r: any, idx: number) => ({
+    id: String(r.id),
+    name: String(r.name || r.id),
+    description: r.description ? String(r.description) : null,
+    addon_type: String(r.addon_type || "capacity"),
+    metric_key: r.metric_key ? String(r.metric_key) : null,
+    increment_value: Number(r.increment_value ?? 1),
+    feature_key: r.feature_key ? String(r.feature_key) : null,
+    monthly_price_mt: Number(r.monthly_price_mt ?? 0),
+    is_active: r.is_active !== false,
+    sort_order: Number.isFinite(Number(r.sort_order)) ? Number(r.sort_order) : idx + 1,
+  }));
+}
+
+export async function handleGetAddonCatalog(_req: AuthRequest, res: Response) {
+  try {
+    const data = await fetchAddonCatalog(true);
+    return res.json({ success: true, data });
+  } catch (err) {
+    return handleError(res, err, "Não foi possível carregar os add-ons.");
+  }
+}
+
+export async function applyActiveOrgAddons(
+  orgId: string,
+  baseLimits: ReturnType<typeof resolvePlanLimits>,
+) {
+  if (!supabaseAdmin || !orgId) return { limits: baseLimits, activeAddons: [] as any[] };
+  try {
+    const nowIso = new Date().toISOString();
+    const { data: rows, error } = await supabaseAdmin
+      .from("organization_addons")
+      .select("id, addon_id, quantity, status, starts_at, expires_at, source_request_id")
+      .eq("organization_id", orgId)
+      .eq("status", "active");
+    if (error || !Array.isArray(rows) || rows.length === 0) {
+      return { limits: baseLimits, activeAddons: [] as any[] };
+    }
+    const active = rows.filter((r: any) => !r.expires_at || String(r.expires_at) > nowIso);
+    if (active.length === 0) return { limits: baseLimits, activeAddons: [] as any[] };
+
+    const catalog = await fetchAddonCatalog(false);
+    const byId = new Map(catalog.map((c) => [c.id, c]));
+
+    const next = {
+      ...baseLimits,
+      features: { ...baseLimits.features },
+    };
+    const activeAddons: any[] = [];
+
+    for (const row of active) {
+      const cat = byId.get(String(row.addon_id));
+      if (!cat) continue;
+      const qty = Math.max(1, Math.floor(Number(row.quantity || 1)));
+      const inc = Number(cat.increment_value || 0) * qty;
+      if (cat.addon_type === "feature" && cat.feature_key) {
+        (next.features as Record<string, boolean>)[cat.feature_key] = true;
+      } else if (cat.metric_key === "max_whatsapp_sessions") {
+        next.maxWhatsappSessions += inc;
+      } else if (cat.metric_key === "max_agents") {
+        next.maxAgents += inc;
+      } else if (cat.metric_key === "monthly_ai_limit" && next.monthlyAiLimit !== null) {
+        next.monthlyAiLimit += inc;
+      }
+      activeAddons.push({ ...row, quantity: qty, catalog: cat });
+    }
+    return { limits: next, activeAddons };
+  } catch {
+    return { limits: baseLimits, activeAddons: [] as any[] };
+  }
+}
 
 export default router;
 
