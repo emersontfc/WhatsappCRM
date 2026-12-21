@@ -41,6 +41,7 @@ import { AgentexCopilot } from "./AgentexCopilot";
 import { DEFAULT_NICHE, NICHE_CONFIGS, toCanonicalNiche, type CanonicalBusinessType } from "../lib/niches";
 import { usePlanAccess, type PlanFeature } from "../lib/usePlanAccess";
 
+import { getModeLabel, isSecondaryModePath } from '../config/businessModes';
 interface LayoutProps {
   children: React.ReactNode;
   user: Pick<User, "id" | "email" | "user_metadata">;
@@ -192,7 +193,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     if (planLoading) return false;
     return hasPlanFeature(reqFeature);
   };
-  const visibleSections = sections.map(section => ({
+  // __BUSINESS_MODES_PHASE1__
+  const baseVisibleSections = sections.map(section => ({
     ...section,
     items: section.items.filter(item => {
       if (!canSeePlanPath(item.path)) {
@@ -205,6 +207,53 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       return true;
     })
   })).filter(section => section.items.length > 0);
+  const visibleSections = (() => {
+    const secondaryItems: typeof baseVisibleSections[number]['items'] = [];
+    const primarySections = baseVisibleSections
+      .map((section) => {
+        const items: typeof section.items = [];
+        for (const item of section.items) {
+          if (!canSeePlanPath(item.path)) continue;
+          const labeled = {
+            ...item,
+            name: getModeLabel(activeNiche, item.path, item.name),
+          };
+          if (
+            item.path !== '/orders' &&
+            item.path !== '/subscriptions' &&
+            isSecondaryModePath(activeNiche, item.path)
+          ) {
+            secondaryItems.push(labeled);
+          } else {
+            items.push(labeled);
+          }
+        }
+        return { ...section, items };
+      })
+      .filter((section) => section.items.length > 0);
+
+    if (secondaryItems.length === 0) {
+      return primarySections;
+    }
+
+    const otherSection = {
+      title: 'Outras ferramentas',
+      items: secondaryItems,
+    };
+    const systemIdx = primarySections.findIndex(
+      (section) =>
+        typeof section.title === 'string' &&
+        section.title.toLowerCase() === 'sistema',
+    );
+    if (systemIdx === -1) {
+      return [...primarySections, otherSection];
+    }
+    return [
+      ...primarySections.slice(0, systemIdx),
+      otherSection,
+      ...primarySections.slice(systemIdx),
+    ];
+  })();
 
   // Add conditional items to the System section
   if (isAdmin) {
