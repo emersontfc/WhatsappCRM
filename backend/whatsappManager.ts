@@ -3,6 +3,7 @@ import { parseGroupSalesCommand, processGroupSales } from "./services/groupSales
 import { GROUP_PROOF_LIMIT, groupProofOrderNumber, processGroupPaymentProof } from "./services/groupPaymentProofs.ts";
 import { directProofCandidate, processDirectPaymentProof, selectDirectPaymentProof } from "./services/directPaymentProofs.ts";
 import { alertOperator, handleAdminProofDecision, handleOperatorCommand, isOperatorSelfChat, parseOperatorCommand } from "./services/whatsappOperator.ts";
+import { handleAdminMediaCommand } from "./services/adminMediaDownloader.ts";
 import makeWASocket, {
   Contact as BaileysContact,
   downloadMediaMessage,
@@ -447,6 +448,9 @@ export class WhatsAppManager implements IWhatsAppTransport {
         }
 
         const age = Date.now() - Date.parse(saved.timestamp);
+        if (text && age >= -30_000 && age < 2 * 60_000 && await handleAdminMediaCommand({ userId, socket, jid, msg, text })) {
+          continue;
+        }
         if (text && parseOperatorCommand(text)) {
           if (age >= -30_000 && age < 2 * 60_000 && typeof isMe === "boolean") {
             await handleOperatorCommand(this, userId, jid, isMe, text, msgKeyId, {
