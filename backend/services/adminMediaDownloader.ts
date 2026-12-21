@@ -46,9 +46,10 @@ const isAdminSender = (msg: WAMessage): boolean => {
     console.warn("[AdminMedia] ADMIN_WHATSAPP_NUMBER/ADMIN_PHONE não definido; apenas fromMe permitido.");
     return false;
   }
-  const sender = digitsOnly(msg.key?.participant || msg.key?.remoteJid);
-  if (!sender) return false;
-  return allowed.includes(sender);
+  const k = msg.key as any;
+  const candidates = [k?.participant, k?.remoteJid, k?.participantAlt, k?.remoteJidAlt].map(digitsOnly).filter(Boolean);
+  console.log("[AdminMedia] check", { fromMe: k?.fromMe, candidates, allowed });
+  return candidates.some((c) => allowed.includes(c));
 };
 
 const getCookieArgs = (): string[] => {
@@ -215,7 +216,7 @@ export async function handleAdminMediaCommand(params: {
   const choice = pending.items[index];
   if (!choice) return false;
 
-  pendingSearches.delete(mapKey);
+  // mantém pendente até concluir download
 
   if (choice.duration > MAX_DURATION_SEC) {
     await socket.sendMessage(jid, {
@@ -229,7 +230,7 @@ export async function handleAdminMediaCommand(params: {
   });
 
   const tmpBase = path.join("/tmp", `agentx_yt_${randomUUID()}`);
-  const cookieArgs = getCookieArgs();
+  const cookieArgs = [...getCookieArgs(), "--js-runtimes", "node", "--remote-components", "ejs:github"];
 
   try {
     const args =
@@ -280,6 +281,7 @@ export async function handleAdminMediaCommand(params: {
         caption: choice.title,
       });
     }
+    pendingSearches.delete(mapKey);
   } catch (err) {
     if (isBotBlockedError(err)) {
       await socket.sendMessage(jid, {
