@@ -53,13 +53,13 @@ async function fetchPlanAccess(): Promise<PlanAccessState> {
       cached = { data, expiresAt: Date.now() + CACHE_TTL_MS };
       return data;
     } catch (err) {
-      console.warn("[usePlanAccess] Fail-open on /api/plans/me error:", err);
+      console.warn("[usePlanAccess] Fail-closed on /api/plans/me error:", err);
       return {
-        tier: "unknown",
-        planName: "Atual",
+        tier: "free",
+        planName: "Gratuito",
         features: {},
         isAdmin: false,
-        failOpen: true,
+        failOpen: false,
       };
     } finally {
       inFlight = null;
@@ -98,7 +98,7 @@ export function usePlanAccess() {
   const hasFeature = useCallback(
     (feature: PlanFeature): boolean => {
       if (!state) return false;
-      if (state.isAdmin || state.failOpen) return true;
+      if (state.isAdmin) return true;
       return Boolean(state.features[feature]);
     },
     [state],

@@ -172,6 +172,7 @@ router.patch("/organization", async (req: AuthRequest, res: Response) => {
         max_agents: def.maxAgents,
         max_whatsapp_sessions: def.maxWhatsappSessions,
         monthly_ai_limit: def.monthlyAiLimit,
+        ...(targetTier === "free" ? { feature_overrides: {} } : {}),
         updated_at: now,
       })
       .eq("id", ctx.organization.id)
@@ -186,6 +187,24 @@ router.patch("/organization", async (req: AuthRequest, res: Response) => {
       );
     }
 
+    // SYNC_AFTER_ORG_SWITCH: keep users and subscriptions aligned with organizations
+    if (data.owner_user_id) {
+      await supabaseAdmin
+        .from("users")
+        .update({
+          plan: targetTier,
+          ...(targetTier === "free" ? { expires_at: null } : {}),
+        })
+        .eq("id", data.owner_user_id);
+      await supabaseAdmin
+        .from("subscriptions")
+        .update({
+          plan: targetTier,
+          ...(targetTier === "free" ? { end_date: null } : {}),
+          status: "active",
+        })
+        .eq("user_id", data.owner_user_id);
+    }
     const limits = resolvePlanLimits(data as OrgPlanInput);
     return res.json({
       success: true,
@@ -586,14 +605,42 @@ export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: 
       return res.status(400).json({ success: false, error: "Limite IA/mês inválido." });
     }
 
+    const legacyPlan = billing_tier === "team" ? "team" : billing_tier === "enterprise" ? "enterprise" : "individual";
     const { data, error } = await supabaseAdmin
       .from("organizations")
-      .update({ billing_tier, plan: billing_tier, max_agents, max_whatsapp_sessions, monthly_ai_limit, updated_at: new Date().toISOString() })
+      .update({
+        billing_tier,
+        plan: legacyPlan,
+        max_agents,
+        max_whatsapp_sessions,
+        monthly_ai_limit,
+        ...(billing_tier === "free" ? { feature_overrides: {} } : {}),
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", orgId)
       .select("id, name, slug, owner_user_id, plan, billing_tier, max_agents, max_whatsapp_sessions, monthly_ai_limit, feature_overrides, updated_at")
       .maybeSingle();
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, error: "Organização não encontrada." });
+
+    // SYNC_AFTER_ADMIN_ORG_UPDATE: keep users and subscriptions aligned on admin org tier change
+    if (data.owner_user_id) {
+      await supabaseAdmin
+        .from("users")
+        .update({
+          plan: billing_tier,
+          ...(billing_tier === "free" ? { expires_at: null } : {}),
+        })
+        .eq("id", data.owner_user_id);
+      await supabaseAdmin
+        .from("subscriptions")
+        .update({
+          plan: billing_tier,
+          ...(billing_tier === "free" ? { end_date: null } : {}),
+          status: "active",
+        })
+        .eq("user_id", data.owner_user_id);
+    }
 
     return res.json({ success: true, message: `Plano de ${data.name || data.slug} atualizado!`, data });
   } catch (err) {

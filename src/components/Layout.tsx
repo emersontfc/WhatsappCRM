@@ -260,7 +260,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     visibleSections.find(s => s.title === "Sistema")?.items.push({ name: "Gerir Packs", path: "/admin/packs", icon: Package });
   }
 
-  if (userPlan === "Free") {
+  if (userPlan && ["free", "gratuito"].includes(userPlan.trim().toLowerCase())) {
     visibleSections.find(s => s.title === "Sistema")?.items.push({ name: "Upgrade", path: "/activate", icon: CreditCard });
   }
 

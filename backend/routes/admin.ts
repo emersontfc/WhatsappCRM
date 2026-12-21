@@ -347,7 +347,7 @@ router.patch("/users/:id/subscription", async (req, res) => {
         };
       }
     } catch {}
-    await supabaseAdmin
+    const { error: orgError } = await supabaseAdmin
       .from("organizations")
       .update({
         billing_tier: resolvedSubTier,
@@ -355,20 +355,21 @@ router.patch("/users/:id/subscription", async (req, res) => {
         max_agents: subLimits.max_agents,
         max_whatsapp_sessions: subLimits.max_whatsapp_sessions,
         monthly_ai_limit: subLimits.monthly_ai_limit,
+        ...(resolvedSubTier === "free" ? { feature_overrides: {} } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("owner_user_id", id);
-      
-    if (error) throw error;
+
+    if (orgError) throw orgError;
     
     // Also update subscriptions table for consistency
     const { error: subError } = await supabaseAdmin
       .from("subscriptions")
-      .update({ 
-        plan, 
+      .update({
+        plan: resolvedSubTier,
         plan_id: planData.id,
         end_date: resolvedExpiresAt,
-        status: "active"
+        status: "active",
       })
       .eq("user_id", id);
 

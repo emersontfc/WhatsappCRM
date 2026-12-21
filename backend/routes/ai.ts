@@ -157,9 +157,10 @@ router.get("/subscription", async (req: AuthRequest, res) => {
   if (!identity?.id) return res.status(401).json({ success: false, error: "Unauthorized" });
 
   try {
-    const [profileResult, currentSubscription] = await Promise.all([
+    const [profileResult, currentSubscription, orgTierResult] = await Promise.all([
       supabaseAdmin.from("users").select("*").eq("id", identity.id).maybeSingle(),
-      readSubscription(identity.id)
+      readSubscription(identity.id),
+      supabaseAdmin.from("organizations").select("billing_tier").eq("owner_user_id", identity.id).order("updated_at", { ascending: false }).limit(1).maybeSingle()
     ]);
     if (profileResult.error) throw profileResult.error;
 
@@ -174,7 +175,10 @@ router.get("/subscription", async (req: AuthRequest, res) => {
     const isAdmin = role === "admin" || role === "superadmin";
     const subscription = currentSubscription ?? (!isAdmin && (!profile.plan || profile.plan === "Free")
       ? await initializeFreeSubscription(identity.id) : null);
-    const rawEffectivePlan = isAdmin ? "Admin" : (subscription?.plan || profile.plan || "free");
+    const orgBillingTier = orgTierResult?.data?.billing_tier ? String(orgTierResult.data.billing_tier).trim() : "";
+    const profilePlan = profile.plan ? String(profile.plan).trim() : "";
+    const subPlan = subscription?.plan ? String(subscription.plan).trim() : "";
+    const rawEffectivePlan = isAdmin ? "Admin" : (orgBillingTier || profilePlan || subPlan || "free");
     const isFreeTier = !isAdmin && ["free", "gratuito"].includes(String(rawEffectivePlan).trim().toLowerCase());
     const rawExpiresAt = isAdmin || isFreeTier ? null : (subscription?.end_date || profile.expires_at || null);
     const isPaidExpired = Boolean(rawExpiresAt && !Number.isNaN(Date.parse(rawExpiresAt)) && Date.parse(rawExpiresAt) <= Date.now());
