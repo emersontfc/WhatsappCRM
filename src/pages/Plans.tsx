@@ -16,6 +16,7 @@ import { apiFetch } from "../lib/api";
 import { cn } from "../lib/utils";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
+import PlanUpgradeModal from "../components/PlanUpgradeModal";
 
 type BillingTier = "free" | "essential" | "growth" | "team" | "enterprise";
 
@@ -108,6 +109,7 @@ export default function Plans({ accountId }: { accountId: string }) {
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [submittingTier, setSubmittingTier] = useState<BillingTier | null>(null);
+  const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanDefinition | null>(null);
 
   const loadPlans = useCallback(async () => {
     setLoading(true);
@@ -408,7 +410,13 @@ export default function Plans({ accountId }: { accountId: string }) {
                   className="w-full"
                   variant={isCurrent ? "outline" : plan.highlighted ? "primary" : "secondary"}
                   disabled={isCurrent || !isOwner || submittingTier !== null}
-                  onClick={() => void handlePlanAction(plan.id)}
+                  onClick={() => {
+                    if (plan.id !== "free" && plan.id !== "enterprise" && plan.monthlyPriceMt !== null) {
+                      setUpgradeModalPlan(plan);
+                      return;
+                    }
+                    void handlePlanAction(plan.id);
+                  }}
                 >
                   {submittingTier === plan.id ? (
                     <>
@@ -465,6 +473,18 @@ export default function Plans({ accountId }: { accountId: string }) {
           ))}
         </div>
       </section>
+
+      <PlanUpgradeModal
+        open={Boolean(upgradeModalPlan)}
+        onClose={() => setUpgradeModalPlan(null)}
+        accountId={accountId}
+        planId={upgradeModalPlan?.id || ""}
+        planName={upgradeModalPlan?.name || ""}
+        monthlyPriceMt={upgradeModalPlan?.monthlyPriceMt ?? null}
+        discountRate={discount}
+        initialCycle={billingCycle}
+        onSubmitted={() => void loadPlans()}
+      />
     </div>
   );
 }

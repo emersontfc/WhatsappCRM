@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Loader2, Save, Sparkles, Users } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, Loader2, Save, Sparkles, Users, XCircle } from "lucide-react";
+
+interface UpgradeRequestRow {
+  id: string;
+  user_id: string;
+  user_email: string | null;
+  requested_tier: string;
+  billing_cycle: "monthly" | "annual";
+  duration_days: number;
+  amount_mt: number;
+  provider: "mpesa" | "emola";
+  payment_reference: string;
+  sms_text: string;
+  status: "pending" | "approved" | "rejected";
+  admin_note: string | null;
+  created_at: string;
+}
 
 interface EditableOrg {
   id: string;
@@ -47,7 +63,10 @@ const inputCls =
   "w-full rounded-lg border border-white/10 bg-[#030712] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none disabled:opacity-50";
 
 export default function AdminPlans() {
-  const [tab, setTab] = useState<"catalog" | "orgs">("catalog");
+  const [tab, setTab] = useState<"catalog" | "orgs" | "requests">("catalog");
+  const [requests, setRequests] = useState<UpgradeRequestRow[]>([]);
+  const [requestsLoading, setRequestsLoading] = useState(false);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [plans, setPlans] = useState<EditablePlan[]>([]);
   const [orgs, setOrgs] = useState<EditableOrg[]>([]);
   const [monthKey, setMonthKey] = useState("");
@@ -114,10 +133,44 @@ export default function AdminPlans() {
     }
   }, []);
 
+  const loadRequests = useCallback(async () => {
+    setRequestsLoading(true);
+    try {
+      const res = await apiFetch("/api/admin/upgrade-requests");
+      if (!res?.success || !Array.isArray(res.data)) throw new Error(res?.error || "Erro ao carregar pedidos.");
+      setRequests(res.data as UpgradeRequestRow[]);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível carregar os pedidos de upgrade.");
+    } finally {
+      setRequestsLoading(false);
+    }
+  }, []);
+
+  const handleReviewRequest = async (id: string, action: "approve" | "reject") => {
+    setReviewingId(id);
+    try {
+      const res = await apiFetch(`/api/admin/upgrade-requests/${encodeURIComponent(id)}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (res?.success) {
+        toast.success(res.message || (action === "approve" ? "Pedido aprovado!" : "Pedido rejeitado."));
+        await Promise.all([loadRequests(), loadOrgs()]);
+      } else {
+        toast.error(res?.error || "Falha ao atualizar o pedido.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao processar o pedido.");
+    } finally {
+      setReviewingId(null);
+    }
+  };
+
   useEffect(() => {
     void loadCatalog();
     void loadOrgs();
-  }, [loadCatalog, loadOrgs]);
+    void loadRequests();
+  }, [loadCatalog, loadOrgs, loadRequests]);
 
   const setOrgField = <K extends keyof EditableOrg>(id: string, field: K, value: EditableOrg[K]) => {
     setOrgs((prev) => prev.map((o) => (o.id === id ? { ...o, [field]: value } : o)));
@@ -209,6 +262,7 @@ export default function AdminPlans() {
       <div className="inline-flex rounded-xl border border-white/10 bg-[#08111e] p-1 text-xs font-semibold">
         <button type="button" onClick={() => setTab("catalog")} className={`rounded-lg px-4 py-2 transition ${tab === "catalog" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}>Catálogo de planos</button>
         <button type="button" onClick={() => setTab("orgs")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "orgs" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Users size={13} /> Contas & add-ons ({orgs.length})</button>
+        <button type="button" onClick={() => setTab("requests")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "requests" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Clock size={13} /> Pedidos de upgrade ({requests.filter((r) => r.status === "pending").length})</button>
       </div>
 
       {tab === "catalog" ? (
@@ -387,6 +441,57 @@ export default function AdminPlans() {
           </section>
         ))}
       </div>
+      ) : tab === "requests" ? (
+        requestsLoading ? (
+          <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> A carregar pedidos de upgrade…</div>
+        ) : requests.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-[#08111e] p-8 text-center text-sm text-slate-400">Sem pedidos de upgrade registados.</div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {requests.map((r) => (
+              <section key={r.id} className="space-y-3 rounded-2xl border border-white/10 bg-[#08111e] p-5 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-white/10 pb-3">
+                  <div>
+                    <p className="font-bold text-white text-sm">{r.user_email || r.user_id}</p>
+                    <p className="text-slate-400">
+                      {TIER_LABELS[r.requested_tier] || r.requested_tier} · {r.billing_cycle === "annual" ? "Anual (365d)" : "Mensal (30d)"} · {r.amount_mt.toLocaleString("pt-MZ")} MT
+                    </p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase ${r.status === "pending" ? "bg-amber-400/15 text-amber-300" : r.status === "approved" ? "bg-emerald-400/15 text-emerald-300" : "bg-rose-400/15 text-rose-300"}`}>
+                    {r.status}
+                  </span>
+                </div>
+                <div className="space-y-1 text-slate-300">
+                  <p><strong>Método:</strong> {r.provider.toUpperCase()} · <strong>Ref:</strong> <span className="font-mono text-emerald-300">{r.payment_reference}</span></p>
+                  <p className="text-[11px] text-slate-400">{new Date(r.created_at).toLocaleString("pt-MZ")}</p>
+                </div>
+                <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-[#030712] p-3 text-[11px] text-slate-200">{r.sms_text}</pre>
+                {r.status === "pending" && (
+                  <div className="flex gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={reviewingId === r.id}
+                      onClick={() => void handleReviewRequest(r.id, "approve")}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-400 px-3 py-2 font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+                    >
+                      {reviewingId === r.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                      Aprovar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reviewingId === r.id}
+                      onClick={() => void handleReviewRequest(r.id, "reject")}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 font-bold text-rose-300 hover:bg-rose-500/20 disabled:opacity-60"
+                    >
+                      <XCircle size={14} />
+                      Rejeitar
+                    </button>
+                  </div>
+                )}
+              </section>
+            ))}
+          </div>
+        )
       ) : orgsLoading ? (
         <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> A carregar contas…</div>
       ) : (
