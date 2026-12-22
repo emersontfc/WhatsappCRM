@@ -235,6 +235,16 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   });
   const [savingProduct, setSavingProduct] = useState(false);
   const [productImageFile, setProductImageFile] = useState<File | null>(null);
+  const [productImagePreviewUrl, setProductImagePreviewUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!productImageFile) {
+      setProductImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(productImageFile);
+    setProductImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [productImageFile]);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
 
@@ -1130,68 +1140,87 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             <p className="my-2 text-sm text-slate-600">O agente consulta os produtos ativos deste catálogo para apresentar preços no WhatsApp.</p>
             <Button onClick={() => setShowProductModal(true)}>Adicionar produto</Button>
           </div>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
             {products.map(prod => (
-              <Card key={prod.id} className="border border-slate-100 shadow-sm flex flex-col justify-between">
-                <CardHeader>
-                  {prod.image_url && (
-                    <div className="mb-3 overflow-hidden rounded-xl border border-slate-100 bg-slate-50 aspect-[16/10]">
+              <Card key={prod.id} className="border border-slate-200/80 shadow-xs flex flex-col justify-between overflow-hidden bg-white">
+                <div>
+                  <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden border-b border-slate-100">
+                    {prod.image_url ? (
                       <img src={prod.image_url} alt={prod.name} className="h-full w-full object-cover" loading="lazy" />
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                      {prod.category || "Geral"}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <Badge variant="outline" className="text-[10px]">
-                        Stock total: {prod.stock}
-                      </Badge>
-                      {role === "owner" && (
-                        <button
-                          type="button"
-                          onClick={() => setProductToDelete(prod)}
-                          title={`Apagar ${prod.name}`}
-                          aria-label={`Apagar ${prod.name}`}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <CardTitle className="text-lg font-bold text-slate-900 mt-2">{prod.name}</CardTitle>
-                  <CardDescription className="line-clamp-2">{prod.description || "Sem descrição."}</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex items-baseline justify-between pt-2 border-t border-slate-50">
-                    <span className="text-2xl font-black text-slate-900">{prod.price} {prod.currency || "MT"}</span>
-                    <span className="text-xs text-emerald-600 font-bold uppercase">{prod.type}</span>
-                  </div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    {prod.image_url ? "Trocar imagem do catálogo" : "Adicionar imagem do catálogo"}
-                    <Input
-                      type="file"
-                      accept=".jpg,.jpeg,.png,.webp"
-                      aria-label={`Imagem de ${prod.name}`}
-                      className="mt-1 text-xs"
-                      onChange={(event) => {
-                        const selected = event.currentTarget.files?.[0];
-                        event.currentTarget.value = "";
-                        if (selected) void attachProductImage(prod.id, selected);
-                      }}
-                    />
-                  </label>
-                  {prod.type === "digital" && (
-                    <label className="block text-sm">
-                      {prod.deliverable_name ? `Ficheiro atual: ${prod.deliverable_name}` : "Anexar ficheiro para entrega"}
-                      <Input type="file" accept=".pdf,.epub,.jpg,.jpeg,.png,.webp" aria-label={`Ficheiro de ${prod.name}`}
+                    ) : (
+                      <div className="h-full w-full flex flex-col items-center justify-center text-slate-400 gap-1">
+                        <Package size={24} className="opacity-60" />
+                        <span className="text-[11px] font-medium">Sem foto no WhatsApp</span>
+                      </div>
+                    )}
+                    <label className="absolute bottom-2 right-2 cursor-pointer inline-flex items-center gap-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-xs transition-colors">
+                      {prod.image_url ? "Trocar foto" : "Adicionar foto"}
+                      <input
+                        type="file"
+                        accept=".jpg,.jpeg,.png,.webp"
+                        aria-label={`Imagem de ${prod.name}`}
+                        className="sr-only"
                         onChange={(event) => {
                           const selected = event.currentTarget.files?.[0];
                           event.currentTarget.value = "";
-                          if (selected) void attachProductFile(prod.id, selected);
-                        }} />
+                          if (selected) void attachProductImage(prod.id, selected);
+                        }}
+                      />
                     </label>
+                  </div>
+                  <CardHeader className="p-4 pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600 truncate">
+                        {prod.category || "Geral"}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Badge variant="outline" className="text-[10px] whitespace-nowrap">
+                          Stock: {prod.stock}
+                        </Badge>
+                        {role === "owner" && (
+                          <button
+                            type="button"
+                            onClick={() => setProductToDelete(prod)}
+                            title={`Apagar ${prod.name}`}
+                            aria-label={`Apagar ${prod.name}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <CardTitle className="text-base font-bold text-slate-900 mt-2 line-clamp-1">{prod.name}</CardTitle>
+                    <CardDescription className="line-clamp-2 text-xs">{prod.description || "Sem descrição."}</CardDescription>
+                  </CardHeader>
+                </div>
+                <CardContent className="p-4 pt-2 space-y-3">
+                  <div className="flex items-baseline justify-between pt-2 border-t border-slate-100">
+                    <span className="text-xl font-black text-slate-900">{Number(prod.price).toLocaleString("pt-MZ")} {prod.currency || "MT"}</span>
+                    <span className="text-[10px] text-emerald-700 font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50">
+                      {prod.type === "digital" ? "Digital" : prod.type === "service" ? "Serviço" : prod.type === "package" ? "Pacote" : "Físico"}
+                    </span>
+                  </div>
+                  {prod.type === "digital" && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-600 truncate">
+                        {prod.deliverable_name ? `Entrega: ${prod.deliverable_name}` : "Entrega pós-pagamento (opcional)"}
+                      </span>
+                      <label className="cursor-pointer font-bold text-emerald-700 hover:underline shrink-0">
+                        {prod.deliverable_name ? "Trocar" : "Anexar"}
+                        <input
+                          type="file"
+                          accept=".pdf,.epub,.jpg,.jpeg,.png,.webp"
+                          aria-label={`Ficheiro de ${prod.name}`}
+                          className="sr-only"
+                          onChange={(event) => {
+                            const selected = event.currentTarget.files?.[0];
+                            event.currentTarget.value = "";
+                            if (selected) void attachProductFile(prod.id, selected);
+                          }}
+                        />
+                      </label>
+                    </div>
                   )}
                 </CardContent>
               </Card>
@@ -1502,125 +1531,181 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
 
       {/* New Product Modal */}
       {canManageSales && showProductModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <Card className="w-full max-w-lg shadow-2xl bg-white">
-            <CardHeader>
-              <CardTitle className="text-xl font-black text-slate-900">Novo Produto / Serviço</CardTitle>
-              <CardDescription>Cadastre produtos para que o Agente de Vendas possa ofertar e entregar via WhatsApp.</CardDescription>
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
+          <Card className="w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl bg-white overflow-hidden">
+            <CardHeader className="p-4 sm:p-6 pb-3 border-b border-slate-100 shrink-0">
+              <CardTitle className="text-lg sm:text-xl font-black text-slate-900">Novo Produto / Serviço</CardTitle>
+              <CardDescription className="text-xs sm:text-sm">
+                Preenche os dados e vê à direita exatamente como o cliente recebe no WhatsApp.
+              </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-700">Nome do Produto</label>
-                <Input
-                  placeholder="Ex: Pacote de Internet 5GB"
-                  value={newProduct.name}
-                  onChange={e => setNewProduct({ ...newProduct, name: e.target.value })}
-                />
-              </div>
+            <CardContent className="p-4 sm:p-6 overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                {/* Form column */}
+                <div className="lg:col-span-7 space-y-4">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">Nome do Produto</label>
+                    <Input
+                      placeholder="Ex: iPhone X 64GB"
+                      value={newProduct.name}
+                      onChange={e => setNewProduct({ ...newProduct, name: e.target.value })}
+                    />
+                  </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700">Preço (MT)</label>
-                  <Input
-                    type="number"
-                    placeholder="Ex: 500"
-                    value={newProduct.price}
-                    onChange={e => setNewProduct({ ...newProduct, price: e.target.value })}
-                  />
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700">Preço (MT)</label>
+                      <Input
+                        type="number"
+                        placeholder="Ex: 15000"
+                        value={newProduct.price}
+                        onChange={e => setNewProduct({ ...newProduct, price: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-700">Stock</label>
+                      <Input
+                        type="number"
+                        placeholder="Ex: 10"
+                        value={newProduct.stock}
+                        onChange={e => setNewProduct({ ...newProduct, stock: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="text-xs font-bold text-slate-700">Categoria</label>
+                      <Input
+                        placeholder="Ex: Telemóveis"
+                        value={newProduct.category}
+                        onChange={e => setNewProduct({ ...newProduct, category: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">Tipo de Produto</label>
+                    <select
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      value={newProduct.type}
+                      onChange={e => {
+                        const nextType = e.target.value;
+                        if (nextType !== "digital") setProductFile(null);
+                        setNewProduct({ ...newProduct, type: nextType });
+                      }}
+                    >
+                      <option value="physical">Produto físico (entrega manual)</option>
+                      <option value="digital">Produto digital (entrega automática após pagamento)</option>
+                      <option value="service">Serviço</option>
+                      <option value="package">Pacote</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-bold text-slate-700">Descrição Comercial</label>
+                    <textarea
+                      className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      rows={2}
+                      placeholder="Ex: 64GB, bateria 90%, garantia de 3 meses..."
+                      value={newProduct.description}
+                      onChange={e => setNewProduct({ ...newProduct, description: e.target.value })}
+                    />
+                  </div>
+
+                  {/* Single showcase image input */}
+                  <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/40 p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800">Foto do catálogo (enviada no WhatsApp)</p>
+                        <p className="text-[11px] text-slate-500">JPEG, PNG ou WebP até 5 MB · opcional</p>
+                      </div>
+                      <label className="cursor-pointer inline-flex items-center rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 text-xs font-bold shrink-0">
+                        {productImageFile ? "Trocar foto" : "Escolher foto"}
+                        <input
+                          type="file"
+                          accept=".jpg,.jpeg,.png,.webp"
+                          className="sr-only"
+                          onChange={(event) => setProductImageFile(event.currentTarget.files?.[0] ?? null)}
+                        />
+                      </label>
+                    </div>
+                    {productImageFile && (
+                      <div className="flex items-center justify-between text-[11px] text-emerald-800 bg-white rounded-lg px-2.5 py-1.5 border border-emerald-200">
+                        <span className="truncate font-medium">{productImageFile.name}</span>
+                        <button type="button" onClick={() => setProductImageFile(null)} className="text-red-600 font-bold ml-2 shrink-0">
+                          Remover
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Digital delivery section (strictly separated) */}
+                  {newProduct.type === "digital" && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+                      <p className="text-xs font-bold text-slate-800">Entrega automática (só após pagamento aprovado)</p>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Ficheiro privado para o cliente (PDF, EPUB ou imagem, até 20 MB)
+                        <Input
+                          type="file"
+                          accept=".pdf,.epub,.jpg,.jpeg,.png,.webp"
+                          className="mt-1 bg-white"
+                          onChange={(event) => setProductFile(event.currentTarget.files?.[0] ?? null)}
+                        />
+                      </label>
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600">Link ou instrução de entrega</label>
+                        <textarea
+                          className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500/20 mt-1"
+                          rows={2}
+                          placeholder="Link de download, código de licença ou instrução..."
+                          value={newProduct.digital_content}
+                          onChange={e => setNewProduct({ ...newProduct, digital_content: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700">Categoria</label>
-                  <Input
-                    placeholder="Ex: Pacotes, Cursos"
-                    value={newProduct.category}
-                    onChange={e => setNewProduct({ ...newProduct, category: e.target.value })}
-                  />
+
+                {/* Live WhatsApp preview column */}
+                <div className="lg:col-span-5">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    Pré-visualização no WhatsApp
+                  </p>
+                  <div className="rounded-2xl border border-slate-200 bg-[#efeae2] p-3.5">
+                    <div className="max-w-[300px] rounded-xl bg-white shadow-xs overflow-hidden text-xs text-slate-900">
+                      {productImagePreviewUrl ? (
+                        <img
+                          src={productImagePreviewUrl}
+                          alt="Pré-visualização"
+                          className="w-full aspect-[16/10] object-cover"
+                        />
+                      ) : (
+                        <div className="w-full aspect-[16/10] bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
+                          Sem foto (enviado só como texto)
+                        </div>
+                      )}
+                      <div className="p-3 space-y-1.5 leading-relaxed">
+                        <p className="font-bold text-slate-900">🔎 Preço e stock no catálogo</p>
+                        <p>
+                          <strong>1. {newProduct.name.trim() || "Nome do produto"}</strong><br />
+                          💰 {newProduct.price ? Number(newProduct.price).toLocaleString("pt-MZ") : "0"} MT · {newProduct.stock || "0"} em stock
+                        </p>
+                        {newProduct.description.trim() && (
+                          <p className="italic text-slate-600">{newProduct.description.trim()}</p>
+                        )}
+                        <p className="text-slate-700 pt-1">
+                          Responde com <strong>1</strong> para encomendar (ou <strong>0</strong> para cancelar).
+                        </p>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Tipo de Produto</label>
-                <select
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  value={newProduct.type}
-                  onChange={e => {
-                    const nextType = e.target.value;
-                    if (nextType !== "digital") setProductFile(null);
-                    setNewProduct({ ...newProduct, type: nextType });
-                  }}
-                >
-                  <option value="physical">Produto físico (entrega manual)</option>
-                  <option value="digital">Produto digital (ficheiro ou link automático)</option>
-                  <option value="service">Serviço</option>
-                  <option value="package">Pacote</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-bold text-slate-700">Descrição Comercial</label>
-                <textarea
-                  className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                  rows={2}
-                  placeholder="Descrição que a IA usará para apresentar o produto ao cliente..."
-                  value={newProduct.description}
-                  onChange={e => setNewProduct({ ...newProduct, description: e.target.value })}
-                />
-              </div>
-
-              <label className="block text-xs font-bold text-slate-700">
-                Imagem do produto (opcional — JPEG, PNG ou WebP, até 5 MB)
-                <Input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
-                  className="mt-1"
-                  onChange={(event) => setProductImageFile(event.currentTarget.files?.[0] ?? null)}
-                />
-                {productImageFile && (
-                  <span className="mt-1 block text-[11px] font-normal text-emerald-700">
-                    Selecionada: {productImageFile.name}
-                  </span>
-                )}
-              </label>
-              {newProduct.type === "digital" && (
-                <label className="block text-sm font-medium">
-                  Ficheiro de entrega privado (PDF, EPUB, JPEG, PNG ou WebP, até 20 MiB)
-                  <Input type="file" accept=".pdf,.epub,.jpg,.jpeg,.png,.webp"
-                    onChange={(event) => setProductFile(event.currentTarget.files?.[0] ?? null)} />
-                </label>
-              )}
-              <label className="block text-xs font-bold text-slate-700">
-                Imagem do produto (opcional — JPEG, PNG ou WebP, até 5 MB)
-                <Input
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.webp"
-                  className="mt-1"
-                  onChange={(event) => setProductImageFile(event.currentTarget.files?.[0] ?? null)}
-                />
-                {productImageFile && (
-                  <span className="mt-1 block text-[11px] font-normal text-emerald-700">
-                    Selecionada: {productImageFile.name}
-                  </span>
-                )}
-              </label>
-              {newProduct.type === "digital" && (
-                <div>
-                  <label className="text-xs font-bold text-slate-700">Conteúdo Digital / Instrução de Entrega</label>
-                  <textarea
-                    className="w-full p-3 rounded-xl border border-slate-200 text-sm font-mono text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                    rows={3}
-                    placeholder="Link de download, código de licença ou instruções que o cliente receberá após aprovação do pagamento..."
-                    value={newProduct.digital_content}
-                    onChange={e => setNewProduct({ ...newProduct, digital_content: e.target.value })}
-                  />
-                </div>
-              )}
             </CardContent>
-            <div className="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
+            <div className="p-4 sm:p-5 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 shrink-0">
               <Button variant="ghost" onClick={() => { setProductFile(null); setProductImageFile(null); setShowProductModal(false); }}>
                 Cancelar
               </Button>
-              <Button onClick={handleCreateProduct} disabled={savingProduct} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
-                {savingProduct ? "Salvando..." : "Cadastrar Produto"}
+              <Button onClick={handleCreateProduct} disabled={savingProduct} className="bg-emerald-600 hover:bg-emerald-700 font-bold min-h-[40px]">
+                {savingProduct ? "A guardar..." : "Guardar produto"}
               </Button>
             </div>
           </Card>
