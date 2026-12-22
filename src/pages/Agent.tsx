@@ -551,19 +551,9 @@ export default function Agent() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button
-                  variant={config.is_active ? "primary" : "ghost"}
-                  className={cn(
-                    "w-full gap-2 h-11 rounded-xl font-bold transition-all",
-                    config.is_active
-                      ? "bg-emerald-600 shadow-md shadow-emerald-200"
-                      : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                  )}
-                  onClick={handleToggle}
-                >
-                  <Power size={18} />
-                  {config.is_active ? "Pausar agente" : "Ativar agente"}
-                </Button>
+                <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                  Usa o botão <strong className="text-slate-900">{config.is_active ? "Agente ativo" : "Ativar agente"}</strong> no topo para controlar o estado.
+                </div>
                 {config.is_active && !hasProviderCredentials && (
                   <button
                     type="button"
@@ -1462,21 +1452,8 @@ export default function Agent() {
         </div>
       )}
 
-      {/* Rodapé consistente com margem para não sobrepor o botão flutuante do Copilot */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm sm:pr-4">
-        <p className="text-xs text-slate-500">
-          As alterações só entram em vigor depois de guardares.
-        </p>
-        <Button
-          size="lg"
-          className="gap-2 px-6 w-full sm:w-auto"
-          onClick={handleSave}
-          disabled={saving}
-        >
-          <Save size={18} />
-          {saving ? "A guardar..." : "Guardar configurações"}
-        </Button>
-      </div>
+      {/* Espaço inferior para o botão flutuante do Copilot */}
+      <div className="pb-16" />
     </div>
   );
 }

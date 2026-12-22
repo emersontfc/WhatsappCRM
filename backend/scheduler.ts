@@ -5,6 +5,7 @@ import { processHumanHandoffs } from "./services/humanHandoff.ts";
 import { processSellerNotices } from "./services/sellerNotices.ts";
 import { processExpiringReservationReminders } from "./services/reservationReminder.ts";
 import { processPaymentSubscriptions } from "./services/paymentSubscriptions.ts";
+import { runDailyWhatsAppReports } from "./routes/analytics.ts";
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { whatsappManager } from "./whatsappManager.ts";
 
@@ -97,6 +98,19 @@ export function startScheduler() {
   };
   const reservationTimer = setInterval(expireReservations, 60_000);
   void expireReservations();
+
+  let dailyReportRunning = false;
+  const dailyReportTimer = setInterval(async () => {
+    if (dailyReportRunning) return;
+    dailyReportRunning = true;
+    try {
+      await runDailyWhatsAppReports(new Date());
+    } catch (error) {
+      if (!isSchemaError(error)) console.warn("[Scheduler] Daily WhatsApp report unavailable:", (error as { code?: string })?.code);
+    } finally {
+      dailyReportRunning = false;
+    }
+  }, 5 * 60_000);
 
   let subscriptionsRunning = false;
   const processSubscriptions = async () => {
@@ -201,6 +215,7 @@ export function startScheduler() {
     clearInterval(handoffTimer);
     clearInterval(sellerNoticeTimer);
     clearInterval(reservationTimer);
+    clearInterval(dailyReportTimer);
     clearInterval(subscriptionTimer);
   } };
 }

@@ -320,4 +320,46 @@ router.post("/niche/send-report", async (req: AuthRequest, res) => {
   }
 });
 
+const lastDailyReportSentDay = new Map<string, string>();
+
+export async function runDailyWhatsAppReports(now = new Date()): Promise<void> {
+  const hour = Number(formatInTimeZone(now, MAPUTO_TZ, "HH"));
+  if (hour !== 20) return;
+  const todayKey = formatInTimeZone(now, MAPUTO_TZ, "yyyy-MM-dd");
+
+  const { data: profiles } = await supabaseAdmin
+    .from("profiles")
+    .select("id, admin_phones")
+    .not("admin_phones", "is", null);
+
+  for (const profile of profiles || []) {
+    const userId = String(profile.id || "");
+    if (!userId || lastDailyReportSentDay.get(userId) === todayKey) continue;
+    const targets = Array.from(new Set(
+      String(profile.admin_phones || "")
+        .split(/[,;\s]+/)
+        .map((s) => normalizeContactPhone(s))
+        .filter((s): s is string => Boolean(s))
+    ));
+    if (!targets.length) continue;
+    if (whatsappManager.getSession(userId)?.status !== "connected") continue;
+
+    try {
+      const { data: company } = await supabaseAdmin
+        .from("company_profile")
+        .select("niche")
+        .eq("user_id", userId)
+        .maybeSingle();
+      const stats = await computeNicheAnalytics(userId, "day");
+      const message = formatReportMessage(stats, String(company?.niche || "general").toLowerCase());
+      for (const phone of targets) {
+        await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, message);
+      }
+      lastDailyReportSentDay.set(userId, todayKey);
+    } catch (err) {
+      console.warn("[Analytics] Daily report failed for user:", userId, err);
+    }
+  }
+}
+
 export default router;
