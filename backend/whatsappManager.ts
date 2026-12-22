@@ -18,6 +18,7 @@ import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { handleIncomingMessage } from "./automationManager.ts";
 import { handleAgentMessage } from "./agentManager.ts";
 import { handleSalesMessage } from "./services/salesEngine.ts";
+import { hasActiveGuidedCatalogState } from "./services/guidedCatalog.ts";
 import { processGuidedAppointmentStep, startGuidedBooking } from "./services/guidedAppointments.ts";
 import { useSupabaseAuthState, clearSupabaseAuthCache } from "./lib/supabaseAuthState.ts";
 import fs from "fs";
@@ -502,9 +503,14 @@ export class WhatsAppManager implements IWhatsAppTransport {
             .catch((error) => console.warn("[WhatsApp] Could not send contact alert:", error?.code || "delivery_failed"));
         }
         if (runAssistant) {
+          const activeCatalog = !isMe && Boolean(saved?.contact_id) && !isGroupJid(jid)
+            ? await hasActiveGuidedCatalogState(userId, saved.contact_id)
+            : false;
           const isButton = Boolean(msg.message?.buttonsResponseMessage || msg.message?.templateButtonReplyMessage || msg.message?.interactiveResponseMessage);
-          const handledByAutomation = await handleIncomingMessage(this, userId, jid, text, isButton,
-            isMe ? null : saved?.contact_id, msgKeyId);
+          const handledByAutomation = activeCatalog
+            ? false
+            : await handleIncomingMessage(this, userId, jid, text, isButton,
+              isMe ? null : saved?.contact_id, msgKeyId);
           if (!handledByAutomation) {
             const content = extractMessageContent(msg.message);
             const replyTo = content?.extendedTextMessage?.contextInfo?.stanzaId ??

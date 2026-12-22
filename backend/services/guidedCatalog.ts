@@ -100,7 +100,31 @@ export async function clearGuidedCatalogState(userId: string, contactId?: string
   }
 }
 
-function isFreeFormEscape(text: string): boolean {
+export async function hasActiveGuidedCatalogState(userId: string, contactId?: string): Promise<boolean> {
+  if (!contactId) return false;
+  return Boolean(await loadGuidedCatalogState(userId, contactId));
+}
+
+function mentionsCatalogProduct(normalized: string, liveProducts: any[] | null): boolean {
+  if (!liveProducts?.length) return false;
+  const queryTokens = new Set(
+    normalized
+      .split(/[^\p{L}\p{N}]+/u)
+      .map((t) => t.replace(/s$/, ""))
+      .filter((t) => t.length >= 3)
+  );
+  if (!queryTokens.size) return false;
+  return liveProducts.some((p) => {
+    const nameTokens = String(p?.name || "")
+      .normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .map((t) => t.replace(/s$/, ""))
+      .filter((t) => t.length >= 3);
+    return nameTokens.some((t) => queryTokens.has(t));
+  });
+}
+
+function isFreeFormEscape(text: string, liveProducts: any[] | null): boolean {
   const trimmed = text.trim();
   if (trimmed.endsWith("?")) return true;
   const normalized = trimmed.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -111,6 +135,13 @@ function isFreeFormEscape(text: string): boolean {
     return true;
   }
   if (isExplicitPurchase(trimmed) || requestedCatalogQuantity(trimmed) !== null) {
+    return true;
+  }
+  // Any text expressing a question/intent or mentioning a real product exits cleanly
+  if (/\b(?:quero|queria|tem|tens|foto|imagem|preco|valor|stock|estoque|fala|sobre|mostra|ver)\b/.test(normalized)) {
+    return true;
+  }
+  if (mentionsCatalogProduct(normalized, liveProducts)) {
     return true;
   }
   const tokens = normalized.split(/\s+/).filter(Boolean);
@@ -143,8 +174,8 @@ export async function processGuidedCatalogStep(params: {
     return "Pedido cancelado. Quando quiseres ver os produtos novamente, escreve «catálogo».";
   }
 
-  // Allow free-form commands/purchases to break out cleanly
-  if (isFreeFormEscape(trimmed)) {
+  // Allow free-form commands/purchases/product mentions to break out cleanly
+  if (isFreeFormEscape(trimmed, liveProducts)) {
     await clearGuidedCatalogState(userId, contactId);
     return null;
   }
