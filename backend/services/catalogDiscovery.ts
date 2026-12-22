@@ -176,6 +176,13 @@ export function discoverCatalog(message: string, catalog: readonly CatalogDiscov
     .filter(({ score }) => !keywords.length || score > 0)
     .sort((left, right) => right.score - left.score);
   let selected = candidates.map(({ product }) => product);
+  // If user asked for a specific model number (e.g. "tens o iphone 18?") that isn't in any matched product name,
+  // don't blindly dump a different model as a robotic list — let agentFallback/AI respond honestly like a real seller.
+  const queryNumbers = (text.match(/\b\d+\b/g) || []).filter((n) => n.length <= 4);
+  if (!budget && selected.length > 0 && queryNumbers.length > 0 &&
+      !selected.some((item) => queryNumbers.every((n) => words(item.name).split(/\s+/).includes(n)))) {
+    return null;
+  }
   const currenciesInStock = new Set((selected.length ? selected : available).map((product) => currencyCode(product.currency)));
   if (budget && !budget.currency && currenciesInStock.size > 1 && !currenciesInStock.has("MZN")) {
     return { text: "Em que moeda é o teu orçamento?" };

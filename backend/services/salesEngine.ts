@@ -192,8 +192,8 @@ export async function handleSalesMessage(
       return true;
     }
 
-    // 4. Cancel open order ("cancelar pedido" / "cancelar")
-    if (/^(?:cancelar|cancelar pedido|quero cancelar)[?!.]*$/.test(normalized)) {
+    // 4. Cancel open order ("cancelar pedido" / "cancela" / "pode cancelar")
+    if (/^(?:cancela|cancelar|pode cancelar|quero cancelar|desisto|desistir|nao quero mais)(?: (?:o |este |meu )?(?:pedido|compra|isso))?[?!.]*$/.test(normalized)) {
       if (toolPhone) {
         const { data: openOrders } = await supabaseAdmin
           .from("orders")

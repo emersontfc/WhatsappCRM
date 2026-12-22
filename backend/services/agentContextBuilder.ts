@@ -54,7 +54,7 @@ function nicheFlowInstruction(rawNiche: unknown): string {
     return "MODO DO NEGÓCIO (RESTAURANTE):\nAjuda com o cardápio, preços reais, disponibilidade, encomendas para entrega/levantamento e comprovativo de pagamento. Nunca inventes pratos ou preços.";
   }
   if (s === "retail" || s === "vendas" || s === "comercio" || s === "loja" || s === "ecommerce") {
-    return "MODO DO NEGÓCIO (COMÉRCIO & VENDAS):\nproduto → proposta/foto → pedido e reserva → pagamento → comprovativo → aprovação manual → entrega.";
+    return "MODO DO NEGÓCIO (COMÉRCIO & VENDAS):\nConversa como um vendedor humano simpático e direto em pt-MZ (\"tu\"): se não tiveres exatamente o modelo pedido, diz com sinceridade que não tens e sugere de forma natural a opção parecida do catálogo (ou oferece mostrar a lista). Fluxo: produto → detalhes/foto → pedido e reserva → pagamento → comprovativo → aprovação manual → entrega.";
   }
   return "MODO DO NEGÓCIO (GERAL):\nResponde dúvidas sobre o negócio, apresenta produtos ou serviços disponíveis, qualifica leads e encaminha para a equipa quando necessário.";
 }
