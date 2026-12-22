@@ -42,9 +42,27 @@ function determineNextFlowStep(orders: any[]): string {
   return "Passo atual: Cliente sem pedidos em aberto → Próximo passo: Ajudar em nova compra ou dúvida.";
 }
 
+function nicheFlowInstruction(rawNiche: unknown): string {
+  const s = String(rawNiche || "").trim().toLowerCase();
+  if (s === "clinic" || s === "clinica" || s === "saude" || s === "consultorio") {
+    return "MODO DO NEGÓCIO (CLÍNICA / SAÚDE):\nAcolhe o paciente, esclarece serviços e horários e orienta a marcação pelo fluxo guiado ou 'get_booking_link'. Nunca faças diagnósticos nem confirmes datas sem registo.";
+  }
+  if (s === "services" || s === "servicos" || s === "estetica" || s === "salao") {
+    return "MODO DO NEGÓCIO (SERVIÇOS / SALÃO / ESTÉTICA):\nApresenta serviços, duração e preços reais, e conduz a marcação pelo fluxo guiado ou 'get_booking_link'. Se houver sinal/pagamento, aguarda aprovação humana.";
+  }
+  if (s === "restaurant" || s === "restaurante" || s === "bar" || s === "lanchonete") {
+    return "MODO DO NEGÓCIO (RESTAURANTE):\nAjuda com o cardápio, preços reais, disponibilidade, encomendas para entrega/levantamento e comprovativo de pagamento. Nunca inventes pratos ou preços.";
+  }
+  if (s === "retail" || s === "vendas" || s === "comercio" || s === "loja" || s === "ecommerce") {
+    return "MODO DO NEGÓCIO (COMÉRCIO & VENDAS):\nproduto → proposta/foto → pedido e reserva → pagamento → comprovativo → aprovação manual → entrega.";
+  }
+  return "MODO DO NEGÓCIO (GERAL):\nResponde dúvidas sobre o negócio, apresenta produtos ou serviços disponíveis, qualifica leads e encaminha para a equipa quando necessário.";
+}
+
 export async function buildAgentBusinessAndCustomerContext(input: AgentContextInput): Promise<string> {
   const { userId, role, contactId, phone } = input;
   const sections: string[] = [];
+  let activeNiche: string | undefined;
 
   try {
     const [companyRes, sellerRes] = await Promise.all([
@@ -61,6 +79,7 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
     ]);
 
     const company = companyRes.data;
+    activeNiche = company?.niche || undefined;
     const seller = sellerRes.data;
     const activeMethods = seller?.payment_destinations
       ? Object.keys(seller.payment_destinations).filter((k) => Boolean(seller.payment_destinations[k]?.recipient))
@@ -84,9 +103,7 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
   }
 
   if (role === "lead") {
-    sections.push(
-      "REGRA DO FLUXO DE COMPRA:\nproduto → proposta → pedido e reserva → pagamento → comprovativo → aprovação manual → entrega."
-    );
+    sections.push(nicheFlowInstruction(activeNiche));
 
     try {
       const cleanPhone = (phone || "").replace(/\D/g, "");
