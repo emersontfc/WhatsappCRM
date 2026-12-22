@@ -372,7 +372,7 @@ Ajude o cliente a escolher. Entenda pedidos informais como "queria algo para ofe
 
   const toolsInstruction = getToolsPromptDescription(role);
   const systemInstruction = `${roleHeader}\n\n${baseInstruction}\n\n${toolsInstruction}${catalogContext}`;
-  const contextStr = (Array.isArray(context) ? context : []).slice(-5)
+  const contextStr = (Array.isArray(context) ? context : []).slice(-10)
     .filter((turn): turn is string => typeof turn === "string")
     .map((turn) => turn.startsWith("Agent:") && containsPaymentInstructions(turn)
       ? "Agent: Foram consultadas as instruções do pedido." : turn.slice(0, 1000)).join("\n");

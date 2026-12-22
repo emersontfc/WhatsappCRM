@@ -450,6 +450,13 @@ export default function Agent() {
         </div>
       </div>
 
+      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <Sparkles size={14} className="text-emerald-600 shrink-0" />
+        <span>
+          <strong>Integrado ao sistema:</strong> o agente lê automaticamente o teu <strong>modo de negócio</strong>, <strong>dados da empresa</strong>, <strong>catálogo/stock</strong>, <strong>pedidos/marcações do cliente</strong> e as <strong>últimas 10 mensagens</strong> (incluindo respostas manuais).
+        </span>
+      </div>
+
       {/* Navegação em 4 separadores */}
       <div
         role="tablist"
