@@ -59,7 +59,7 @@ export class CommerceService {
 
   async listAgentProducts(userId: string) {
     const [productsRes, available] = await Promise.all([
-      supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock")
+      supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock,image_url")
         .eq("user_id", userId).eq("is_active", true)
         .order("created_at", { ascending: false }).order("id"),
       readSellerAvailableStock(userId).catch((err) => {

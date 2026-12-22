@@ -44,6 +44,7 @@ interface Product {
   type: string;
   digital_content?: string;
   deliverable_name?: string;
+  image_url?: string | null;
 }
 
 interface Order {
@@ -233,6 +234,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     digital_content: ""
   });
   const [savingProduct, setSavingProduct] = useState(false);
+  const [productImageFile, setProductImageFile] = useState<File | null>(null);
   const [productToDelete, setProductToDelete] = useState<Product | null>(null);
   const [deletingProduct, setDeletingProduct] = useState(false);
 
@@ -472,6 +474,22 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     }
   };
 
+  const attachProductImage = async (id: string, file: File) => {
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("A imagem excede 5 MB.");
+      return;
+    }
+    try {
+      const body = new FormData();
+      body.append("image", file);
+      await commerceFetch(`/api/commerce/products/${id}/image`, { method: "PUT", body });
+      toast.success("Imagem do produto guardada.");
+      await fetchData();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao guardar a imagem.");
+    }
+  };
+
   const handleCreateProduct = async () => {
     if (!newProduct.name || !newProduct.price) {
       toast.error("Nome e preço são obrigatórios.");
@@ -493,8 +511,12 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       });
 
       if (res.success) {
+        if (productImageFile && res.data?.id) {
+          await attachProductImage(res.data.id, productImageFile);
+        }
         setProductFile(null);
-        toast.success("Produto cadastrado com sucesso!");
+        setProductImageFile(null);
+        toast.success("Produto registado com sucesso!");
         setShowProductModal(false);
         setNewProduct({
           name: "",
@@ -1112,6 +1134,11 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             {products.map(prod => (
               <Card key={prod.id} className="border border-slate-100 shadow-sm flex flex-col justify-between">
                 <CardHeader>
+                  {prod.image_url && (
+                    <div className="mb-3 overflow-hidden rounded-xl border border-slate-100 bg-slate-50 aspect-[16/10]">
+                      <img src={prod.image_url} alt={prod.name} className="h-full w-full object-cover" loading="lazy" />
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600">
                       {prod.category || "Geral"}
@@ -1141,6 +1168,20 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     <span className="text-2xl font-black text-slate-900">{prod.price} {prod.currency || "MT"}</span>
                     <span className="text-xs text-emerald-600 font-bold uppercase">{prod.type}</span>
                   </div>
+                  <label className="block text-xs font-medium text-slate-600">
+                    {prod.image_url ? "Trocar imagem do catálogo" : "Adicionar imagem do catálogo"}
+                    <Input
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp"
+                      aria-label={`Imagem de ${prod.name}`}
+                      className="mt-1 text-xs"
+                      onChange={(event) => {
+                        const selected = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (selected) void attachProductImage(prod.id, selected);
+                      }}
+                    />
+                  </label>
                   {prod.type === "digital" && (
                     <label className="block text-sm">
                       {prod.deliverable_name ? `Ficheiro atual: ${prod.deliverable_name}` : "Anexar ficheiro para entrega"}
@@ -1526,6 +1567,20 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                 />
               </div>
 
+              <label className="block text-xs font-bold text-slate-700">
+                Imagem do produto (opcional — JPEG, PNG ou WebP, até 5 MB)
+                <Input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  className="mt-1"
+                  onChange={(event) => setProductImageFile(event.currentTarget.files?.[0] ?? null)}
+                />
+                {productImageFile && (
+                  <span className="mt-1 block text-[11px] font-normal text-emerald-700">
+                    Selecionada: {productImageFile.name}
+                  </span>
+                )}
+              </label>
               {newProduct.type === "digital" && (
                 <label className="block text-sm font-medium">
                   Ficheiro de entrega privado (PDF, EPUB, JPEG, PNG ou WebP, até 20 MiB)
@@ -1533,6 +1588,20 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     onChange={(event) => setProductFile(event.currentTarget.files?.[0] ?? null)} />
                 </label>
               )}
+              <label className="block text-xs font-bold text-slate-700">
+                Imagem do produto (opcional — JPEG, PNG ou WebP, até 5 MB)
+                <Input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  className="mt-1"
+                  onChange={(event) => setProductImageFile(event.currentTarget.files?.[0] ?? null)}
+                />
+                {productImageFile && (
+                  <span className="mt-1 block text-[11px] font-normal text-emerald-700">
+                    Selecionada: {productImageFile.name}
+                  </span>
+                )}
+              </label>
               {newProduct.type === "digital" && (
                 <div>
                   <label className="text-xs font-bold text-slate-700">Conteúdo Digital / Instrução de Entrega</label>
@@ -1547,7 +1616,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               )}
             </CardContent>
             <div className="p-6 border-t border-slate-100 flex justify-end gap-3 bg-slate-50">
-              <Button variant="ghost" onClick={() => { setProductFile(null); setShowProductModal(false); }}>
+              <Button variant="ghost" onClick={() => { setProductFile(null); setProductImageFile(null); setShowProductModal(false); }}>
                 Cancelar
               </Button>
               <Button onClick={handleCreateProduct} disabled={savingProduct} className="bg-emerald-600 hover:bg-emerald-700 font-bold">

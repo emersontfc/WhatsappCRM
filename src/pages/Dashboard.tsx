@@ -1,4 +1,5 @@
 import { Workflows } from "../components/Workflows";
+import { NicheAnalyticsPanel } from "../components/NicheAnalyticsPanel";
 import { OperationsStatus } from "../components/OperationsStatus";
 import { useState, useEffect, useRef } from "react";
 import type { User as AuthUser } from "@supabase/supabase-js";
@@ -867,6 +868,9 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
           </div>
         </Card>
       </div>
+
+      {/* Niche Analytics Panel (full-width, light mode, real data) */}
+      <NicheAnalyticsPanel niche={niche} />
 
       {/* Main Grid: Left (8 cols: Weekly SVG Chart + Niche Hot Items) & Right (4 cols: WhatsApp & Bot) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

@@ -1,5 +1,8 @@
 import express from "express";
 import multer from "multer";
+import path from "node:path";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import { loadCommerceScope, requireCommerceRole, type CommerceRequest } from "../middleware/commerceScope.ts";
 import { commerceService, sellerOperationSummary } from "../services/commerceService.ts";
 import { supabaseAdmin, supabaseAdminConfigured } from "../supabaseAdmin.ts";
@@ -19,7 +22,16 @@ const platform = makePlatformChecks(supabaseAdminConfigured);
 const ownerOnly = requireCommerceRole("owner");
 const salesTeam = requireCommerceRole("owner", "operator");
 const financeTeam = requireCommerceRole("owner", "finance_admin");
-const productFields = "id,name,description,price,currency,category,stock,type,deliverable_name";
+const productFields = "id,name,description,price,currency,category,stock,type,deliverable_name,image_url";
+const productUploadsDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(productUploadsDir)) fs.mkdirSync(productUploadsDir, { recursive: true });
+const productImageUpload = multer({
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ok = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+    cb(null, ok);
+  },
+}).single("image");
 const orderFields = "id,order_number,customer_name,customer_phone,total_amount,currency,status,reservation_expires_at,payment_method,delivery_started_at,delivery_error,created_at,order_items(id,product_name,quantity,unit_price,total_price)";
 const proofFields = "id,order_id,customer_phone,provider,transaction_reference,amount,currency,sender_name,sender_phone,proof_type,proof_raw_text,proof_media_url,confidence_score,created_at,extracted_data,orders(order_number,total_amount,currency,customer_name,customer_phone,payment_method,seller_payment)";
 const orderUuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -128,7 +140,7 @@ router.get("/products", salesTeam, async (req: CommerceRequest, res) => {
 router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, res) => {
   const { accountId: userId, role } = req.commerce!;
 
-  const { name, description, price, currency, category, stock, type, digital_content } = req.body;
+  const { name, description, price, currency, category, stock, type, digital_content, image_url } = req.body;
   const file = req.file;
   const filename = file && productFilename(file);
   if (file && (!filename || (type && type !== "digital"))) {
@@ -154,6 +166,7 @@ router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, 
         stock: stock !== undefined ? Number(stock) : 999,
         type: type || "digital",
         digital_content: digital_content || "",
+        image_url: typeof image_url === "string" && image_url.trim() ? image_url.trim() : null,
         ...deliverable,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
@@ -185,6 +198,56 @@ router.put("/products/:id/deliverable", salesTeam, productUpload, async (req: Co
     return res.json({ success: true, data: updated });
   } catch {
     return res.status(503).json({ error: "Não foi possível guardar o ficheiro." });
+  }
+});
+
+router.put("/products/:id/image", salesTeam, (req, res, next) => {
+  productImageUpload(req, res, (error) => {
+    if (error) {
+      res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({ error: "Imagem inválida. Usa JPEG, PNG ou WebP até 5 MB." });
+      return;
+    }
+    next();
+  });
+}, async (req: CommerceRequest, res) => {
+  const { accountId: userId } = req.commerce!;
+  try {
+    const { data: product, error } = await supabaseAdmin
+      .from("products")
+      .select("id")
+      .eq("id", req.params.id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!product) return res.status(404).json({ error: "Produto não encontrado." });
+
+    let nextImageUrl: string | null = null;
+    if (req.file) {
+      const ext = req.file.mimetype === "image/png" ? ".png" : req.file.mimetype === "image/webp" ? ".webp" : ".jpg";
+      const filename = `product-${userId}-${randomUUID()}${ext}`;
+      await fs.promises.writeFile(path.join(productUploadsDir, filename), req.file.buffer);
+      const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+      const host = req.headers["x-forwarded-host"] || req.get("host");
+      nextImageUrl = `${protocol}://${host}/uploads/${filename}`;
+    } else if (typeof req.body?.image_url === "string" && req.body.image_url.trim()) {
+      const trimmed = req.body.image_url.trim();
+      if (!/^https?:\/\//i.test(trimmed) && !trimmed.startsWith("/uploads/")) {
+        return res.status(400).json({ error: "URL de imagem inválido." });
+      }
+      nextImageUrl = trimmed;
+    }
+
+    const { data: updated, error: updateError } = await supabaseAdmin
+      .from("products")
+      .update({ image_url: nextImageUrl, updated_at: new Date().toISOString() })
+      .eq("id", product.id)
+      .eq("user_id", userId)
+      .select("id,image_url")
+      .single();
+    if (updateError) throw updateError;
+    return res.json({ success: true, data: updated });
+  } catch {
+    return res.status(503).json({ error: "Não foi possível guardar a imagem do produto." });
   }
 });
 

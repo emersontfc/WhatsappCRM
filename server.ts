@@ -28,6 +28,7 @@ import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
 import integrationRoutes from "./backend/routes/integrations.ts";
+import analyticsRoutes from "./backend/routes/analytics.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
 import { startScheduler } from "./backend/scheduler.ts";
@@ -160,6 +161,7 @@ async function startServer() {
     });
   });
   app.use("/api/integrations", integrationRoutes);
+  app.use("/api/analytics", authenticate, analyticsRoutes);
 
   // Secure uploads access with strict Path Traversal sanitization
   const uploadsDir = path.join(process.cwd(), "uploads");

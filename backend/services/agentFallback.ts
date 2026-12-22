@@ -9,6 +9,7 @@ type CatalogItem = {
   price?: number | string | null;
   currency?: string | null;
   stock?: number | string | null;
+  image_url?: string | null;
 };
 
 const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -230,7 +231,7 @@ export function suggestsHumanHandoff(reply: string) {
 }
 
 export type CatalogOffer = { productId: string; unitPrice: number; currency: string };
-type CatalogReply = { text: string; offer?: CatalogOffer; listedProductIds?: string[]; askProvider?: true };
+type CatalogReply = { text: string; offer?: CatalogOffer; listedProductIds?: string[]; imageUrl?: string | null; askProvider?: true };
 
 export function readCatalogReply(message: string, catalog: CatalogItem[] | null, context: string[] = []): CatalogReply | null {
   const text = words(message);
@@ -248,7 +249,8 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
     .map((item) => ({
       id: item.id, name: item.name!, category: String(item.category ?? "").trim(),
       price: Number(item.price), currency: item.currency || "MT", stock: Number(item.stock),
-      description: String(item.description ?? "").trim().slice(0, 180)
+      description: String(item.description ?? "").trim().slice(0, 180),
+      image_url: typeof item.image_url === "string" && item.image_url.trim() ? item.image_url.trim() : null
     }));
   if (catalog.length && !products.length) return null;
 
@@ -262,7 +264,8 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
   };
   const viewingCatalog = catalogQuestion.test(text);
   let selected = viewingCatalog ? products.filter((item) => item.stock > 0) : matches(text);
-  if (!viewingCatalog && !productQuestion.test(text) && !(selected.length && (/\b(?:tem|tens|ha|vendem|vende|mostra|mostre)\b/.test(text) ||
+  const exactMention = !viewingCatalog && selected.length > 0 && selected.some((item) => (" " + text + " ").includes(" " + words(item.name) + " "));
+  if (!viewingCatalog && !productQuestion.test(text) && !exactMention && !(selected.length && (/\b(?:tem|tens|ha|vendem|vende|mostra|mostre|fala|sobre|info)\b/.test(text) ||
       selected.some((item) => words(item.name) === text)))) return null;
   if (!selected.length && /^(?:preco|valor|quanto custa|ainda (?:tem|esta disponivel)|tem stock)$/.test(text)) {
     const lastProductMessage = context.slice(-4).reverse().find((turn) => turn.startsWith("User:") && matches(turn).length === 1);
@@ -270,9 +273,22 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
   }
   if (!selected.length) {
     if (!products.length) return { text: "O catálogo ainda não tem produtos publicados.", askProvider: true };
-    return viewingCatalog
-      ? { text: "Os produtos do catálogo estão sem stock neste momento." }
-      : { text: "Diz-me o nome do produto para consultar o preço e o stock.", askProvider: true };
+    const inStock = products.filter((item) => item.stock > 0).slice(0, 5);
+    if (!inStock.length) {
+      return { text: "Os produtos do catálogo estão sem stock neste momento." };
+    }
+    const listRows = inStock.map((product, idx) => {
+      const priceLabel = `${product.price.toLocaleString("pt-MZ")} ${product.currency}`;
+      return `*${idx + 1}. ${product.name}*\n💰 ${priceLabel} · ${product.stock} em stock`;
+    });
+    const listIds = inStock.map((p) => p.id).filter((id): id is string => Boolean(id));
+    const intro = viewingCatalog
+      ? "*🛍️ Produtos disponíveis*"
+      : "Não encontrei esse produto no catálogo. Estes são os produtos disponíveis agora:";
+    return {
+      text: [intro, ...listRows, "Responde com o *número do produto* (ex.: *1*) para ver detalhes ou encomendar."].join("\n\n"),
+      ...(listIds.length ? { listedProductIds: listIds } : {})
+    };
   }
 
   const visible = selected.slice(0, 5);
@@ -307,9 +323,11 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
         ? "Responde com o *número do produto* (ex.: *1*) para ver detalhes ou encomendar."
         : null;
   const heading = viewingCatalog ? "*🛍️ Produtos disponíveis*" : "*🔎 Preço e stock no catálogo*";
+  const imageUrl = item?.image_url || null;
   return {
     text: [heading, ...rows, next].filter(Boolean).join("\n\n"),
     ...(offer ? { offer } : {}),
+    ...(imageUrl ? { imageUrl } : {}),
     ...(listedProductIds.length ? { listedProductIds } : {})
   };
 }

@@ -129,8 +129,18 @@ export async function handleSalesMessage(
       whatsappManager,
     };
 
-    const sendAndSaveQuote = async (replyText: string, offer?: CatalogOffer) => {
-      const sent = await whatsappManager.sendMessage(userId, jid, replyText);
+    const sendAndSaveQuote = async (replyText: string, offer?: CatalogOffer, imageUrl?: string | null) => {
+      let sent: any = null;
+      if (imageUrl) {
+        try {
+          sent = await whatsappManager.sendMessage(userId, jid, replyText, imageUrl, "image");
+        } catch (imgErr) {
+          console.warn("[SalesEngine] Failed to send product image, falling back to text:", imgErr);
+          sent = await whatsappManager.sendMessage(userId, jid, replyText);
+        }
+      } else {
+        sent = await whatsappManager.sendMessage(userId, jid, replyText);
+      }
       if (offer && resolvedContactId && sent?.key?.id && sent?.savedMessage?.contact_id === resolvedContactId) {
         try {
           await saveSellerQuote({
@@ -420,14 +430,14 @@ export async function handleSalesMessage(
       }
     }
 
-    // 8. Catalog & price questions ("catálogo", "quanto custam 2 camisetas?", "camiseta shein")
+    // 8. Catalog & price questions ("catálogo", "quanto custam 2 camisetas?", "iPhone X")
     const catalogReply = readCatalogReply(text, liveProducts, []);
-    if (catalogReply && !catalogReply.askProvider) {
+    if (catalogReply && (!catalogReply.askProvider || catalogReply.listedProductIds?.length)) {
       if (catalogReply.listedProductIds?.length) {
         salesListCache.set(contextKey, catalogReply.listedProductIds);
         await saveGuidedCatalogList(userId, resolvedContactId, catalogReply.listedProductIds);
       }
-      return await sendAndSaveQuote(catalogReply.text, catalogReply.offer);
+      return await sendAndSaveQuote(catalogReply.text, catalogReply.offer, catalogReply.imageUrl);
     }
 
     // 9. Payment methods / "quero pagar"
