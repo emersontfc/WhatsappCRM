@@ -126,8 +126,9 @@ export async function processGuidedCatalogStep(params: {
   text: string;
   liveProducts: any[] | null;
   executeOrder: (productId: string, quantity: number, paymentMethod: SellerMethod) => Promise<string>;
+  sendWithImage?: (imageUrl: string, caption: string) => Promise<boolean>;
 }): Promise<string | null> {
-  const { userId, contactId, text, liveProducts, executeOrder } = params;
+  const { userId, contactId, text, liveProducts, executeOrder, sendWithImage } = params;
   if (!contactId) return null;
 
   const state = await loadGuidedCatalogState(userId, contactId);
@@ -177,7 +178,18 @@ export async function processGuidedCatalogStep(params: {
       selected_product_id: product.id,
       quantity: null,
     });
-    return `Escolheste *${product.name}* (${formatMoney(Number(product.price))} ${product.currency || "MT"}).\nQuantas unidades?`;
+    const details = [
+      `*${product.name}*`,
+      `💰 ${formatMoney(Number(product.price))} ${product.currency || "MT"} · ${product.stock} em stock`,
+      product.description ? `_${String(product.description).trim().slice(0, 180)}_` : "",
+      "",
+      "Quantas unidades?",
+    ].filter((line, idx, arr) => line !== "" || (idx > 0 && arr[idx - 1] !== "")).join("\n");
+    if (product.image_url && sendWithImage) {
+      const sentWithImg = await sendWithImage(product.image_url, details);
+      if (sentWithImg) return "__SENT_WITH_IMAGE__";
+    }
+    return details;
   }
 
   if (state.step === "choose_quantity") {

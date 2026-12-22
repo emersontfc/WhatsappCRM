@@ -42,4 +42,19 @@ describe("catalog mention flow with images and fallback", () => {
     expect(reply?.text).toContain("Camiseta Shein");
     expect(reply?.listedProductIds).toEqual(["prod-1", "prod-2"]);
   });
+
+  it("matches partial product name on 'quero iphone' and returns imageUrl", () => {
+    const reply = readCatalogReply("quero iphone", sampleCatalog, []);
+    expect(reply).not.toBeNull();
+    expect(reply?.text).toContain("iPhone X");
+    expect(reply?.imageUrl).toBe("https://agentx.kazix.site/uploads/iphone-x.jpg");
+  });
+
+  it("is honest when user asks for a model number not in catalog ('quero iphone 12')", () => {
+    const reply = readCatalogReply("quero iphone 12", sampleCatalog, []);
+    expect(reply).not.toBeNull();
+    expect(reply?.text).toContain("Não encontrei exatamente esse modelo");
+    expect(reply?.text).toContain("iPhone X");
+    expect(reply?.listedProductIds).toEqual(["prod-1"]);
+  });
 });

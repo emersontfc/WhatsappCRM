@@ -237,9 +237,20 @@ export async function handleSalesMessage(
         const res = await executeToolByName("createOrder", { productName: productId, quantity, paymentMethod }, toolContext);
         return res.message;
       },
+      sendWithImage: async (imageUrl, caption) => {
+        try {
+          await whatsappManager.sendMessage(userId, jid, caption, imageUrl, "image");
+          return true;
+        } catch (imgErr) {
+          console.warn("[SalesEngine] Failed to send guided product image, falling back to text:", imgErr);
+          return false;
+        }
+      },
     });
     if (guidedReply) {
-      await whatsappManager.sendMessage(userId, jid, guidedReply);
+      if (guidedReply !== "__SENT_WITH_IMAGE__") {
+        await whatsappManager.sendMessage(userId, jid, guidedReply);
+      }
       return true;
     }
 

@@ -265,8 +265,25 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
   const viewingCatalog = catalogQuestion.test(text);
   let selected = viewingCatalog ? products.filter((item) => item.stock > 0) : matches(text);
   const exactMention = !viewingCatalog && selected.length > 0 && selected.some((item) => (" " + text + " ").includes(" " + words(item.name) + " "));
-  if (!viewingCatalog && !productQuestion.test(text) && !exactMention && !(selected.length && (/\b(?:tem|tens|ha|vendem|vende|mostra|mostre|fala|sobre|info)\b/.test(text) ||
+  const productIntent = /\b(?:tem|tens|ha|vendem|vende|mostra|mostre|fala|sobre|info|quero|queria|procuro|preciso|manda|envia|peco)\b/.test(text);
+  if (!viewingCatalog && !productQuestion.test(text) && !exactMention && !(selected.length && (productIntent ||
       selected.some((item) => words(item.name) === text)))) return null;
+  // If user asked for a specific model number (e.g. "quero iphone 12") not present in matched product names, be honest and list available options
+  const queryNumbers = (text.match(/\b\d+\b/g) || []).filter((n) => n.length <= 4);
+  const partialModelMismatch = !viewingCatalog && selected.length > 0 && queryNumbers.length > 0 &&
+    !selected.some((item) => queryNumbers.every((n) => words(item.name).split(/\s+/).includes(n)));
+  if (partialModelMismatch) {
+    const altRows = selected.slice(0, 5).map((product, idx) => {
+      const priceLabel = `${product.price.toLocaleString("pt-MZ")} ${product.currency}`;
+      const stockLabel = product.stock > 0 ? `${product.stock} em stock` : "Esgotado";
+      return `*${idx + 1}. ${product.name}*\n💰 ${priceLabel} · ${stockLabel}`;
+    });
+    const altIds = selected.slice(0, 5).map((p) => p.id).filter((id): id is string => Boolean(id));
+    return {
+      text: ["Não encontrei exatamente esse modelo no catálogo, mas tenho estas opções parecidas:", ...altRows, "Responde com o *número* (ex.: *1*) para ver a foto e encomendar."].join("\n\n"),
+      ...(altIds.length ? { listedProductIds: altIds } : {})
+    };
+  }
   if (!selected.length && /^(?:preco|valor|quanto custa|ainda (?:tem|esta disponivel)|tem stock)$/.test(text)) {
     const lastProductMessage = context.slice(-4).reverse().find((turn) => turn.startsWith("User:") && matches(turn).length === 1);
     if (lastProductMessage) selected = matches(lastProductMessage);
