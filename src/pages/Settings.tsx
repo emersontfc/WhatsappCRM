@@ -9,6 +9,22 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../co
 import { cn } from "../lib/utils";
 import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
+import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
+
+const PLAN_LABELS: Record<string, string> = {
+  free: "Gratuito",
+  gratuito: "Gratuito",
+  starter: "Essencial",
+  essential: "Essencial",
+  essencial: "Essencial",
+  pro: "Crescimento",
+  growth: "Crescimento",
+  crescimento: "Crescimento",
+  premium: "Pacote Coletivo",
+  team: "Pacote Coletivo",
+  coletivo: "Pacote Coletivo",
+  enterprise: "Enterprise",
+};
 
 interface LicenseKey {
   id: string;
@@ -452,28 +468,28 @@ export default function Settings() {
               <>
                 <Button 
                   variant={activeTab === "keys" ? "primary" : "ghost"} 
-                  onClick={() => setActiveTab("keys")}
+                  onClick={() => { setActiveTab("keys"); setSearchParams({ tab: "keys" }); }}
                   className="h-8 text-xs flex-1 md:flex-none"
                 >
                   Senhas
                 </Button>
                 <Button 
                   variant={activeTab === "users" ? "primary" : "ghost"} 
-                  onClick={() => setActiveTab("users")}
+                  onClick={() => { setActiveTab("users"); setSearchParams({ tab: "users" }); }}
                   className="h-8 text-xs flex-1 md:flex-none"
                 >
-                  Usuários
+                  Utilizadores
                 </Button>
                 <Button 
                   variant={activeTab === "plans" ? "primary" : "ghost"} 
-                  onClick={() => setActiveTab("plans")}
+                  onClick={() => { setActiveTab("plans"); setSearchParams({ tab: "plans" }); }}
                   className="h-8 text-xs flex-1 md:flex-none"
                 >
                   Planos
                 </Button>
                 <Button 
                   variant={activeTab === "settings" ? "primary" : "ghost"} 
-                  onClick={() => setActiveTab("settings")}
+                  onClick={() => { setActiveTab("settings"); setSearchParams({ tab: "settings" }); }}
                   className="h-8 text-xs flex-1 md:flex-none"
                 >
                   Config. Globais
@@ -488,7 +504,7 @@ export default function Settings() {
                 <Card className="lg:col-span-2">
                   <CardHeader>
                     <CardTitle>Configurações de Perfil</CardTitle>
-                    <CardDescription>Gerencie suas informações pessoais.</CardDescription>
+                    <CardDescription>Gere as tuas informações pessoais.</CardDescription>
                   </CardHeader>
                   <CardContent>
                     <form onSubmit={updateProfile} className="space-y-4">
@@ -559,7 +575,7 @@ export default function Settings() {
                         "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase",
                         (profile.role === "admin" || profile.role === "superadmin") ? "bg-emerald-100 text-emerald-700" : profile.plan === "Premium" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-700"
                       )}>
-                        {(profile.role === "admin" || profile.role === "superadmin") ? "Admin" : (profile.plan || "Gratuito")}
+                        {agentxPlan?.name || ((profile.role === "admin" || profile.role === "superadmin") ? "Enterprise" : (PLAN_LABELS[String(profile.plan || "").trim().toLowerCase()] || profile.plan || "Gratuito"))}
                       </div>
                     </div>
 
@@ -628,11 +644,14 @@ export default function Settings() {
                     onClick={handleResetStats}
                     disabled={loading}
                   >
-                    {loading ? "Zerando..." : "Zerar Estatísticas"}
+                    {loading ? "A reiniciar..." : "Reiniciar Estatísticas"}
                   </Button>
                 </div>
                   </CardContent>
                 </Card>
+                <div className="lg:col-span-3">
+                  <WhatsAppOperatorCard agendaLink={true} />
+                </div>
               </div>
             ) : (
               <div className="text-center py-12">
@@ -848,7 +867,7 @@ export default function Settings() {
                     {keys.map((key) => (
                       <tr key={key.id} className="hover:bg-slate-50/50">
                         <td className="px-6 py-4 font-mono font-bold text-emerald-600">{key.code}</td>
-                        <td className="px-6 py-4">{key.plan}</td>
+                        <td className="px-6 py-4">{PLAN_LABELS[String(key.plan || "").trim().toLowerCase()] || key.plan}</td>
                         <td className="px-6 py-4">{key.duration_days} dias</td>
                         <td className="px-6 py-4">
                           {key.is_used ? (
@@ -876,8 +895,8 @@ export default function Settings() {
       ) : activeTab === "users" ? (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Usuários Cadastrados</CardTitle>
-            <CardDescription>Gerencie os usuários do sistema e seus planos.</CardDescription>
+            <CardTitle className="text-lg">Utilizadores Registados</CardTitle>
+            <CardDescription>Gere os utilizadores do sistema e os seus planos.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
@@ -957,7 +976,7 @@ export default function Settings() {
                             value={user.role}
                             onChange={(e) => updateUserRole(user.id, e.target.value)}
                           >
-                            <option value="user">Usuário</option>
+                            <option value="user">Utilizador</option>
                             <option value="admin">Admin</option>
                           </select>
                         </td>
@@ -1055,7 +1074,7 @@ export default function Settings() {
               </div>
 
               <Button type="submit" disabled={loading} className="w-full">
-                {loading ? "Salvando..." : "Salvar Configurações"}
+                {loading ? "A guardar..." : "Guardar Configurações"}
               </Button>
             </form>
           </CardContent>

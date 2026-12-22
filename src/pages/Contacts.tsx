@@ -518,7 +518,7 @@ export default function Contacts() {
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
             <Users className="text-emerald-600" />
-            Base de Clientes
+            Contactos
           </h2>
           <p className="text-sm text-slate-500 font-medium mt-1">
             Gestão unificada de clientes WhatsApp, contactos manuais e leads.

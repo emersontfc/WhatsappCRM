@@ -83,6 +83,12 @@ export function Workflows({ accountId, niche, whatsappStatus, free }: {
   const suggested = canonical === "clinic" ? "clinic" : canonical === "services" ? "salon" : canonical === "retail" ? "sales" : null;
   const workflow = selected ?? suggested;
   const current = workflow && workflows[workflow];
+  const visibleWorkflowKeys = (Object.keys(workflows) as Workflow[]).filter((key) => {
+    if (canonical === "retail" || canonical === "restaurant") {
+      return key !== "clinic" && key !== "salon";
+    }
+    return true;
+  });
 
   function select(value: Workflow) {
     setChoice(value);
@@ -101,7 +107,7 @@ export function Workflows({ accountId, niche, whatsappStatus, free }: {
       <h2 id="workflow-title" className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">O que queres fazer?</h2>
       <p className="mt-1 text-sm text-slate-600">Escolhe uma tarefa para abrir as ações de que precisas.</p>
       <div className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-5">
-        {(Object.keys(workflows) as Workflow[]).map((item) => {
+        {visibleWorkflowKeys.map((item) => {
           const { title, description, icon: Icon } = workflows[item];
           const active = item === workflow;
           return <button key={item} type="button" onClick={() => select(item)} aria-pressed={active}

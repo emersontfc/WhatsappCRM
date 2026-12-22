@@ -121,47 +121,44 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     }
   };
 
-  // Navigation items for the sidebar organized by sections
+  // Navigation items for the sidebar organized by clean product sections
   const sections = [
     {
-      title: "Principal",
+      title: "Operação",
       items: [
         { name: "Início", path: "/dashboard", icon: LayoutDashboard },
         { name: "Mensagens", path: "/messages", icon: MessageCircle },
-        { name: "Marcações e lembretes", path: "/appointments", icon: CalendarCheck },
-      ]
-    },
-    {
-      title: "Vendas e clientes",
-      items: [
-        { name: "Vendedor", path: "/seller", icon: ShoppingCart },
-        { name: "Catálogo e pedidos", path: "/orders", icon: ShoppingCart },
-        { name: "Cobranças e subscrições", path: "/subscriptions", icon: Repeat },
-        { name: "Equipa", path: "/team", icon: Users2 },
+        { name: "Pedidos e catálogo", path: "/orders", icon: ShoppingCart },
+        { name: "Marcações", path: "/appointments", icon: CalendarCheck },
         { name: "Contactos", path: "/contacts", icon: Users },
-        { name: "Leads", path: "/leads", icon: UserPlus },
       ]
     },
     {
-      title: "WhatsApp e automações",
+      title: "Atendimento IA",
       items: [
-        { name: "Grupos", path: "/groups", icon: Users2, premiumOnly: true },
-        { name: "Mensagens e publicações", path: "/schedule", icon: Clock, premiumOnly: true },
         { name: "Agente IA", path: "/agent", icon: Bot, premiumOnly: true },
-        { name: "Automações", path: "/automations", icon: Zap },
         { name: "Menu Inteligente", path: "/menu-builder", icon: Hash, premiumOnly: true },
+        { name: "Automações", path: "/automations", icon: Zap },
         { name: "Respostas Rápidas", path: "/quick-replies", icon: MessageSquareText },
         { name: "Modelos", path: "/models", icon: FileText, premiumOnly: true },
       ]
     },
     {
-      title: "Sistema",
+      title: "Marketing e Recorrência",
       items: [
-        { name: "Atividade", path: "/activity", icon: Activity },
-        { name: "Documentação", path: "/docs", icon: BookOpen },
+        { name: "Grupos", path: "/groups", icon: Users2, premiumOnly: true },
+        { name: "Publicações e Campanhas", path: "/schedule", icon: Clock, premiumOnly: true },
+        { name: "Cobranças", path: "/subscriptions", icon: Repeat },
+      ]
+    },
+    {
+      title: "Conta e Sistema",
+      items: [
+        { name: "Equipa", path: "/team", icon: Users2 },
         { name: "Conectores", path: "/connectors", icon: Plug },
         { name: "Planos", path: "/plans", icon: CreditCard },
         { name: "Configurações", path: "/settings", icon: Settings },
+        { name: "Documentação", path: "/docs", icon: BookOpen },
       ]
     }
   ];
@@ -189,7 +186,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const canSeePlanPath = (itemPath: string) => {
     const reqFeature = PLAN_PATH_FEATURES[itemPath];
     if (!reqFeature) return true;
-    if (isPlanAdmin || user?.role === "admin" || user?.role === "superadmin") return true;
+    if (isPlanAdmin || isAdmin) return true;
     if (planLoading) return false;
     return hasPlanFeature(reqFeature);
   };
@@ -243,7 +240,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     const systemIdx = primarySections.findIndex(
       (section) =>
         typeof section.title === 'string' &&
-        section.title.toLowerCase() === 'sistema',
+        (section.title.toLowerCase() === 'conta e sistema' || section.title.toLowerCase() === 'sistema'),
     );
     if (systemIdx === -1) {
       return [...primarySections, otherSection];
@@ -255,13 +252,20 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     ];
   })();
 
-  // Add conditional items to the System section
-  if (isAdmin) {
-    visibleSections.find(s => s.title === "Sistema")?.items.push({ name: "Gerir Packs", path: "/admin/packs", icon: Package });
+  // Dedicated Admin section (visible only to admins)
+  if (isAdmin || isPlanAdmin) {
+    visibleSections.push({
+      title: "Admin",
+      items: [
+        { name: "Planos Admin", path: "/admin/plans", icon: ShieldCheck },
+        { name: "Gerir Packs", path: "/admin/packs", icon: Package },
+        { name: "Atividade", path: "/activity", icon: Activity },
+      ]
+    });
   }
 
   if (userPlan && ["free", "gratuito"].includes(userPlan.trim().toLowerCase())) {
-    visibleSections.find(s => s.title === "Sistema")?.items.push({ name: "Upgrade", path: "/activate", icon: CreditCard });
+    visibleSections.find(s => s.title === "Conta e Sistema")?.items.push({ name: "Upgrade", path: "/activate", icon: CreditCard });
   }
 
   const allNavItems = visibleSections.flatMap(s => s.items);

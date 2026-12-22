@@ -236,7 +236,7 @@ function GroupsUnlocked() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Gestão de Grupos</h1>
-          <p className="text-slate-500 mt-1">Gerencie seus grupos de WhatsApp, participantes e regras de moderação.</p>
+          <p className="text-slate-500 mt-1">Gere os teus grupos de WhatsApp, participantes e regras de moderação.</p>
         </div>
         <button 
           onClick={fetchGroups}
@@ -597,7 +597,7 @@ function GroupsUnlocked() {
                 <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-4">
                   <Users className="w-10 h-10 text-slate-200" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-900">Selecione um grupo</h2>
+                <h2 className="text-xl font-bold text-slate-900">Seleciona um grupo</h2>
                 <p className="text-slate-500 max-w-xs mx-auto mt-2">Escolha um grupo na lista ao lado para gerenciar participantes e configurar regras de moderação.</p>
               </div>
             )}

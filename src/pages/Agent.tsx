@@ -1,4 +1,3 @@
-import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -571,8 +570,6 @@ export default function Agent() {
               </CardContent>
             </Card>
           </div>
-
-          <WhatsAppOperatorCard />
 
           {/* Visão geral de como o agente trabalha com os menus numerados */}
           <Card>

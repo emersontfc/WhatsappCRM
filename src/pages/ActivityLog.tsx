@@ -155,7 +155,7 @@ export default function ActivityLog() {
                         {log.level}
                       </Badge>
                       <span className="text-[10px] text-slate-400 font-bold">
-                        {new Date(log.created_at).toLocaleString()}
+                        {new Date(log.created_at).toLocaleString("pt-MZ", { timeZone: "Africa/Maputo" })}
                       </span>
                     </div>
                   </div>
@@ -163,11 +163,16 @@ export default function ActivityLog() {
                     {log.message}
                   </p>
                   {log.details && Object.keys(log.details).length > 0 && (
-                    <div className="mt-2 p-2 bg-slate-900 rounded-lg overflow-x-auto">
-                      <pre className="text-[10px] text-emerald-400">
-                        {JSON.stringify(log.details, null, 2)}
-                      </pre>
-                    </div>
+                    <details className="mt-2 group">
+                      <summary className="cursor-pointer select-none text-[11px] font-sans font-semibold text-slate-500 hover:text-slate-700">
+                        Ver detalhes técnicos
+                      </summary>
+                      <div className="mt-1.5 p-2 bg-slate-900 rounded-lg overflow-x-auto">
+                        <pre className="text-[10px] text-emerald-400">
+                          {JSON.stringify(log.details, null, 2)}
+                        </pre>
+                      </div>
+                    </details>
                   )}
                 </div>
               </div>

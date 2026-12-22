@@ -426,7 +426,7 @@ groups.post("/:jid/scheduled-promotions", forGroupPost(async (req, res, { userId
 
   let repeatWeekdays: number[] | null = null;
   if (Array.isArray(req.body?.repeat_weekdays) && req.body.repeat_weekdays.length > 0) {
-    const valid = [...new Set(req.body.repeat_weekdays.map((d: unknown) => Number(d)))];
+    const valid: number[] = Array.from(new Set(req.body.repeat_weekdays.map((d: unknown) => Number(d))));
     if (valid.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
       return res.status(400).json({ error: "Seleciona dias da semana válidos." });
     }

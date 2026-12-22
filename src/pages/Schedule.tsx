@@ -1,4 +1,3 @@
-import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { 
@@ -337,7 +336,7 @@ function ScheduleUnlocked() {
         method: editingId ? "PATCH" : "POST",
         body: JSON.stringify({ ...newMessage, target_type: newMessage.target_type ?? "contact",
           request_key: requestKey.current, scheduled_at: scheduledDate.toISOString(),
-          repeat_zone: newMessage.repeat_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone })
+          repeat_zone: newMessage.repeat_zone ?? "Africa/Maputo" })
       });
       if (result?.success !== true || typeof result.id !== "string") throw new Error("A API não confirmou a gravação.");
       const createdId = result.id;
@@ -480,7 +479,6 @@ function ScheduleUnlocked() {
 
   return (
     <div className="space-y-8">
-      <WhatsAppOperatorCard agendaLink={false} />
       {agendaWarnings.length > 0 && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
         {agendaWarnings.map((warning) => <p key={warning}>{warning}</p>)}
         <Button variant="outline" size="sm" className="mt-2" onClick={refreshAgenda}>Atualizar agenda</Button>
@@ -500,7 +498,7 @@ function ScheduleUnlocked() {
             <span className="h-1 w-1 rounded-full bg-slate-300" />
             <div className="flex items-center gap-1 text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
               <Clock size={12} />
-              {Intl.DateTimeFormat().resolvedOptions().timeZone}
+              Africa/Maputo
             </div>
           </div>
         </div>
@@ -519,7 +517,7 @@ function ScheduleUnlocked() {
             disabled={!isActivated}
           >
             <Upload size={18} />
-            Importar Contatos
+            Importar Contactos
           </Button>
           <Button 
             className="flex-1 sm:flex-none gap-2" 
@@ -527,7 +525,7 @@ function ScheduleUnlocked() {
             disabled={!isActivated}
           >
             <CalendarIcon size={18} />
-            Novo Agendamento
+            Nova Publicação
           </Button>
         </div>
       </div>
@@ -787,7 +785,7 @@ function ScheduleUnlocked() {
               <p className="font-medium">Nenhum agendamento</p>
               <p className="text-sm">Programe mensagens para enviar depois.</p>
             </div>
-            <Button variant="outline" onClick={() => setIsAdding(true)}>Agendar Agora</Button>
+            <Button variant="outline" onClick={() => setIsAdding(true)}>Agendar Envio</Button>
           </div>
         ) : (
           messages.map((msg) => (

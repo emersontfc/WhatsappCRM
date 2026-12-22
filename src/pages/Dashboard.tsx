@@ -844,7 +844,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
             <div className="flex items-center justify-between">
               <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">Limite Diário</span>
               <span className="text-[9px] sm:text-[10px] font-extrabold uppercase px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                {plan}
+                {String(plan || "").toLowerCase() === "admin" || String(plan || "").toLowerCase() === "superadmin" ? "Enterprise" : plan}
               </span>
             </div>
             <div className="flex items-baseline justify-between">
@@ -1088,7 +1088,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                         onClick={pauseSession}
                       >
                         <Pause size={14} />
-                        Pausar
+                        Desligar WhatsApp
                       </Button>
                       <Button 
                         variant="outline" 

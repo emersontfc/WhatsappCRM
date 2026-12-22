@@ -66,9 +66,9 @@ const UPCOMING_CONNECTORS = [
   },
   {
     id: "mpesa-emola",
-    name: "M-Pesa / e-Mola",
+    name: "M-Pesa / e-Mola (API automática)",
     description:
-      "Reconciliação automática de pagamentos móveis e confirmação instantânea de pedidos e reservas.",
+      "Reconciliação automática via API de pagamentos móveis. O fluxo manual por referência/SMS já funciona em Pedidos e Cobranças.",
     icon: Smartphone,
   },
 ];

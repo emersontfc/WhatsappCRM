@@ -5,14 +5,14 @@ import { cn } from "../lib/utils";
 type NavGroup = "sales" | "clients";
 
 const SALES_ITEMS = [
-  { label: "Painel da Loja", to: "/seller", icon: Store },
-  { label: "Catálogo e Pedidos", to: "/orders", icon: ShoppingCart },
-  { label: "Equipa e Tarefas", to: "/team", icon: Users2 },
+  { label: "Vendedor", to: "/seller", icon: Store },
+  { label: "Pedidos e catálogo", to: "/orders", icon: ShoppingCart },
+  { label: "Equipa", to: "/team", icon: Users2 },
 ];
 
 const CLIENT_ITEMS = [
   { label: "Contactos", to: "/contacts", icon: Users },
-  { label: "Funil de Leads", to: "/leads", icon: UserPlus },
+  { label: "Leads", to: "/leads", icon: UserPlus },
 ];
 
 export function SalesClientsNav({ group }: { group: NavGroup }) {

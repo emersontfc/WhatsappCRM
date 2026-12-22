@@ -980,7 +980,7 @@ export default function Messages() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
             <Input
-              placeholder="Buscar conversa..."
+              placeholder="Procurar conversa..."
               className="pl-9 h-9 text-xs rounded-xl bg-slate-50 border-slate-100 focus:bg-white transition-all"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -1568,7 +1568,7 @@ export default function Messages() {
             <div className="space-y-1">
               <p className="text-sm font-bold text-slate-800">Selecione uma conversa</p>
               <p className="text-xs text-slate-400 max-w-[240px]">
-                Escolha um contato na lista à esquerda para visualizar as mensagens e o painel CRM.
+                Escolhe um contacto na lista à esquerda para visualizar as mensagens e o painel CRM.
               </p>
             </div>
           </div>

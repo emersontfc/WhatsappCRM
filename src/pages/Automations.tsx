@@ -484,7 +484,7 @@ export default function Automations() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Automações Inteligentes</h2>
-          <p className="text-slate-500 mt-1">Crie fluxos automáticos e menus interativos para seu atendimento.</p>
+          <p className="text-slate-500 mt-1">Cria fluxos automáticos e menus interativos para o teu atendimento.</p>
           {planDetails && automations.length >= (planDetails.automation_level === 'basic' ? 5 : 100) && (
             <div className="mt-4">
               <UpgradePrompt 
@@ -858,7 +858,7 @@ export default function Automations() {
                 <span className="text-[10px] font-bold uppercase tracking-[0.3em]">Dica de Especialista</span>
               </div>
               <div className="space-y-4">
-                <h3 className="text-2xl md:text-4xl font-bold tracking-tight leading-tight">Potencialize seu atendimento 24/7</h3>
+                <h3 className="text-2xl md:text-4xl font-bold tracking-tight leading-tight">Potencializa o teu atendimento 24/7</h3>
                 <p className="text-slate-400 text-base md:text-lg leading-relaxed">
                   Use automações inteligentes para responder perguntas frequentes instantaneamente. Isso economiza tempo e garante que seu cliente nunca fique sem resposta.
                 </p>

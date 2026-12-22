@@ -338,14 +338,14 @@ export default function Plans({ accountId }: { accountId: string }) {
                 isCurrent && "border-slate-900 ring-2 ring-slate-900/10",
               )}
             >
-              <div className="flex items-start justify-between gap-2">
-                <h4 className="text-base font-bold text-slate-900">{plan.name}</h4>
+              <div className="flex items-start justify-between gap-2 min-w-0">
+                <h4 className="text-base font-bold text-slate-900 truncate">{plan.name}</h4>
                 {isCurrent ? (
-                  <Badge variant="info" className="text-[10px] uppercase">
+                  <Badge variant="info" className="text-[10px] uppercase shrink-0 whitespace-nowrap">
                     Ativo
                   </Badge>
                 ) : plan.highlighted ? (
-                  <Badge variant="success" className="text-[10px] uppercase inline-flex items-center gap-1">
+                  <Badge variant="success" className="text-[10px] uppercase inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
                     <Sparkles size={10} /> Popular
                   </Badge>
                 ) : null}
@@ -359,11 +359,11 @@ export default function Plans({ accountId }: { accountId: string }) {
                 {displayPrice === null ? (
                   <p className="text-2xl font-bold text-slate-900">Sob consulta</p>
                 ) : (
-                  <div className="flex items-baseline gap-1">
-                    <span className="text-2xl font-bold text-slate-900">
+                  <div className="flex items-baseline gap-1 flex-wrap">
+                    <span className="text-2xl font-bold text-slate-900 whitespace-nowrap">
                       {formatMt(displayPrice)} MT
                     </span>
-                    <span className="text-xs text-slate-500">/mês</span>
+                    <span className="text-xs text-slate-500 whitespace-nowrap">/mês</span>
                   </div>
                 )}
                 <p className="mt-1 text-[11px] text-slate-400">

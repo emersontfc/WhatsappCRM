@@ -313,7 +313,7 @@ export default function Leads() {
       toast.error("Nenhuma oportunidade para exportar.");
       return;
     }
-    const headers = ["Nome", "Telefone", "Etapa", "Valor (MZN)", "Origem", "Última Mensagem", "Notas", "Data de Criação"];
+    const headers = ["Nome", "Telefone", "Etapa", "Valor (MT)", "Origem", "Última Mensagem", "Notas", "Data de Criação"];
     const rows = filteredLeads.map(l => [
       `"${(l.name || 'Sem Nome').replace(/"/g, '""')}"`,
       `"${l.phone || ''}"`,
@@ -395,7 +395,7 @@ export default function Leads() {
             Pipeline de Vendas & Leads
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 font-medium">
-            Gerencie o funil comercial, acompanhe o valor negociado e converta conversas em vendas fechadas.
+            Gere o funil comercial, acompanha o valor negociado e converte conversas em vendas fechadas.
           </p>
         </div>
 
@@ -457,7 +457,7 @@ export default function Leads() {
           </div>
           <div className="mt-2">
             <span className="text-lg sm:text-2xl font-black text-slate-900">
-              {metrics.pipelineValue.toLocaleString()} <span className="text-xs font-bold text-slate-400">MZN</span>
+              {metrics.pipelineValue.toLocaleString()} <span className="text-xs font-bold text-slate-400">MT</span>
             </span>
             <p className="text-[10px] text-slate-400 mt-0.5">Em negociação ativa</p>
           </div>
@@ -473,7 +473,7 @@ export default function Leads() {
           </div>
           <div className="mt-2">
             <span className="text-lg sm:text-2xl font-black text-emerald-700">
-              {metrics.wonValue.toLocaleString()} <span className="text-xs font-bold text-emerald-500">MZN</span>
+              {metrics.wonValue.toLocaleString()} <span className="text-xs font-bold text-emerald-500">MT</span>
             </span>
             <p className="text-[10px] text-emerald-600 font-medium mt-0.5">{metrics.wonCount} negócio(s) fechado(s)</p>
           </div>
@@ -638,7 +638,7 @@ export default function Leads() {
 
               {col.totalValue > 0 && (
                 <div className="text-[10px] text-slate-500 font-semibold mb-2 px-1">
-                  Total: <span className="text-slate-800 font-bold">{col.totalValue.toLocaleString()} MZN</span>
+                  Total: <span className="text-slate-800 font-bold">{col.totalValue.toLocaleString()} MT</span>
                 </div>
               )}
 
@@ -668,7 +668,7 @@ export default function Leads() {
 
                         {lead.value ? (
                           <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-200 whitespace-nowrap">
-                            {lead.value.toLocaleString()} MZN
+                            {lead.value.toLocaleString()} MT
                           </span>
                         ) : null}
                       </div>
@@ -789,7 +789,7 @@ export default function Leads() {
                     </td>
 
                     <td className="px-5 py-3.5 font-bold text-emerald-700">
-                      {lead.value ? `${lead.value.toLocaleString()} MZN` : <span className="text-slate-300 font-normal">-</span>}
+                      {lead.value ? `${lead.value.toLocaleString()} MT` : <span className="text-slate-300 font-normal">-</span>}
                     </td>
 
                     <td className="px-5 py-3.5">
@@ -922,7 +922,7 @@ export default function Leads() {
               <div className="space-y-1.5">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1">
                   <DollarSign size={13} className="text-emerald-600" />
-                  Valor da Oportunidade (MZN)
+                  Valor da Oportunidade (MT)
                 </label>
                 <Input 
                   type="number"
@@ -1113,7 +1113,7 @@ export default function Leads() {
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Valor Estimado (MZN)
+                    Valor Estimado (MT)
                   </label>
                   <Input
                     type="number"

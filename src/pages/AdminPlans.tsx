@@ -487,6 +487,11 @@ export default function AdminPlans() {
               <h2 className="text-base font-bold text-white">Dados de pagamento (M-Pesa / e-Mola)</h2>
               <p className="mt-0.5 text-xs text-slate-400">Mostrados automaticamente no modal de upgrade.</p>
             </div>
+            {(!mpesaNumber.trim() || !emolaNumber.trim() || !paymentHolder.trim()) && (
+              <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                Atenção: preenche o Número M-Pesa, Número e-Mola e Nome do Titular para que os clientes vejam os dados reais ao pedir upgrade.
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
               <label className="space-y-1">
                 <span className="font-semibold text-slate-300">Número M-Pesa</span>

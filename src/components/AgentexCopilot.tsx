@@ -180,12 +180,13 @@ export function AgentexCopilot() {
 
   return (
     <>
-      {/* Floating Trigger Button (Bottom-Right) */}
+      {/* Floating Trigger Button (Bottom-Right — compact 48x48 circle on mobile) */}
       <button
         onClick={() => setIsOpen(true)}
+        aria-label="Abrir Copiloto AgentX"
         className={cn(
-          "fixed right-5 z-40 flex items-center gap-2.5 px-4 py-3 rounded-2xl",
-          pathname.replace(/\/$/, "") === "/messages" ? "bottom-20" : "bottom-5",
+          "fixed right-4 sm:right-5 z-40 flex items-center justify-center sm:gap-2.5 h-12 w-12 sm:h-auto sm:w-auto p-0 sm:px-4 sm:py-3 rounded-full sm:rounded-2xl",
+          pathname.replace(/\/$/, "") === "/messages" ? "bottom-20" : "bottom-4 sm:bottom-5",
           "bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-bold text-xs uppercase tracking-wider",
           "shadow-xl shadow-emerald-600/30 hover:shadow-2xl hover:shadow-emerald-600/40 hover:scale-105 active:scale-95",
           "transition-all duration-300 cursor-pointer border border-emerald-400/40 backdrop-blur-sm group",
@@ -194,15 +195,15 @@ export function AgentexCopilot() {
         title="Abrir Copiloto AgentX"
       >
         <div className="relative">
-          <div className="h-7 w-7 rounded-xl bg-white/20 flex items-center justify-center text-white group-hover:rotate-12 transition-transform">
+          <div className="h-7 w-7 rounded-full sm:rounded-xl bg-white/20 flex items-center justify-center text-white group-hover:rotate-12 transition-transform">
             <Bot size={16} />
           </div>
-          <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+          <span className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 flex h-2.5 w-2.5">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-200"></span>
           </span>
         </div>
-        <div className="flex flex-col text-left">
+        <div className="hidden sm:flex flex-col text-left">
           <span className="text-[10px] text-emerald-100 font-extrabold leading-none">Copiloto IA</span>
           <span className="text-xs font-black tracking-tight text-white mt-0.5">AgentX</span>
         </div>

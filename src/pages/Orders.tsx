@@ -738,7 +738,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
         <Card className="border border-slate-100 shadow-sm">
           <CardContent className="p-6 flex items-center justify-between">
             <div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Faturamento Aprovado</p>
+              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Faturação Aprovada</p>
               <h3 className="text-2xl font-black text-slate-900 mt-1">{totalRevenue.toLocaleString("pt-MZ")} MT</h3>
             </div>
             <div className="h-12 w-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -775,7 +775,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           <CardContent className="p-6 flex items-center justify-between">
             <div>
               <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Itens no Catálogo</p>
-              <h3 className="text-2xl font-black text-slate-900 mt-1">{products.length} ativos</h3>
+              <h3 className="text-2xl font-black text-slate-900 mt-1">{products.length} {products.length === 1 ? "ativo" : "ativos"}</h3>
             </div>
             <div className="h-12 w-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
               <Package size={24} />
@@ -839,13 +839,13 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             <div className="relative w-full sm:w-80">
               <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <Input
-                placeholder="Buscar por pedido, nome ou telefone..."
+                placeholder="Procurar pedido, nome ou telefone..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="pl-10"
               />
             </div>
-            <div className="flex gap-2 w-full sm:w-auto overflow-x-auto pb-1">
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto pb-1">
               {orderStatusFilters.map(([st, label]) => (
                 <button
                   key={st}
@@ -871,7 +871,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     <th className="py-3 px-4">Cliente</th>
                     <th className="py-3 px-4">Itens</th>
                     <th className="py-3 px-4">Total</th>
-                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4">Estado</th>
                     <th className="py-3 px-4 text-right">Ações</th>
                   </tr>
                 </thead>
