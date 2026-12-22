@@ -83,8 +83,14 @@ export default function App() {
           <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Landing />} />
           <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="/book/:userId" element={<PublicBooking />} />
-          <Route path="/docs" element={<Docs />} />
-          <Route path="/documentacao" element={<Docs />} />
+          <Route
+            path="/docs"
+            element={user ? <Layout user={user} pageTitle="Documentação"><Docs /></Layout> : <Docs />}
+          />
+          <Route
+            path="/documentacao"
+            element={user ? <Layout user={user} pageTitle="Documentação"><Docs /></Layout> : <Docs />}
+          />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
 

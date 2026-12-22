@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
-import { fetchBusinessProfile } from "../lib/niches";
+import { fetchBusinessProfile, getStoredNiche } from "../lib/niches";
 import { 
   Calendar as CalendarIcon, 
   Clock, 
@@ -124,7 +124,13 @@ function AppointmentsUnlocked() {
     updated.delete("new");
     return updated;
   });
-  const [profile, setProfile] = useState("general");
+  const [profile, setProfile] = useState<string>(() => getStoredNiche());
+  const isCommerce = profile === "retail" || profile === "restaurant";
+  const teamLabel = isCommerce ? "Equipa e Estafetas" : "Profissionais";
+  const teamAllLabel = isCommerce ? "Toda Equipa" : "Todos Profissionais";
+  const teamNewLabel = isCommerce ? "Novo Membro" : "Novo Profissional";
+  const teamEditLabel = isCommerce ? "Editar Membro" : "Editar Profissional";
+  const teamResponsibleLabel = isCommerce ? "Responsável / Estafeta" : "Profissional Responsável";
   const clinic = params.get("context") === "clinic" || (!params.get("context") && profile === "clinic");
   const salon = params.get("context") === "salon" || (!params.get("context") && profile === "services");
   const appointmentLabel = clinic ? "consulta" : salon ? "atendimento" : "marcação";
@@ -619,7 +625,7 @@ function AppointmentsUnlocked() {
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          <Users size={16} /> Profissionais ({professionals.length})
+          <Users size={16} /> {teamLabel} ({professionals.length})
         </button>
         <button
           onClick={() => setActiveTab("share")}
@@ -669,7 +675,7 @@ function AppointmentsUnlocked() {
                 onChange={(e) => setFilterProf(e.target.value)}
                 className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none"
               >
-                <option value="all">Todos Profissionais</option>
+                <option value="all">{teamAllLabel}</option>
                 {professionals.map(p => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
@@ -928,7 +934,7 @@ function AppointmentsUnlocked() {
               }}
               className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl gap-1.5 text-xs font-bold"
             >
-              <Plus size={16} /> Novo Profissional
+              <Plus size={16} /> {teamNewLabel}
             </Button>
           </div>
 
@@ -1148,7 +1154,7 @@ function AppointmentsUnlocked() {
                   </div>
 
                   <div>
-                    <label htmlFor="appointment-professional" className="block mb-1">Profissional Responsável</label>
+                    <label htmlFor="appointment-professional" className="block mb-1">{teamResponsibleLabel}</label>
                     <select id="appointment-professional"
                       value={appForm.professional_id}
                       onChange={e => setAppForm({...appForm, professional_id: e.target.value})}
@@ -1284,7 +1290,7 @@ function AppointmentsUnlocked() {
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl p-6 max-w-lg w-full shadow-2xl border border-slate-100 space-y-4 animate-in zoom-in-95">
             <div className="flex justify-between items-center border-b pb-3">
-              <h3 className="font-bold text-base text-slate-900">{profForm.id ? "Editar Profissional" : "Novo Profissional"}</h3>
+              <h3 className="font-bold text-base text-slate-900">{profForm.id ? teamEditLabel : teamNewLabel}</h3>
               <button onClick={() => setShowProfModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
             </div>
 
