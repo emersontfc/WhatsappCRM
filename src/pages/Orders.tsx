@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { 
   ShoppingCart, 
@@ -1503,8 +1504,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       )}
 
       {/* Delete Product Confirmation Modal */}
-      {role === "owner" && productToDelete && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      {role === "owner" && productToDelete && createPortal(
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
           <Card className="w-full max-w-md shadow-2xl bg-white">
             <CardHeader>
               <CardTitle className="text-lg font-black text-slate-900">Apagar produto?</CardTitle>
@@ -1526,13 +1527,14 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               </Button>
             </div>
           </Card>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* New Product Modal */}
-      {canManageSales && showProductModal && (
+      {canManageSales && showProductModal && createPortal(
         <div
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Novo Produto ou Serviço"
@@ -1724,7 +1726,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               </Button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* Order Specific Timeline Modal */}

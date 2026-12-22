@@ -359,7 +359,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative z-10 h-[100dvh]">
+      <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative h-[100dvh]">
         <header className="h-16 sm:h-20 border-b-2 border-slate-50 bg-white/80 backdrop-blur-xl sticky top-0 z-30 flex items-center px-3 sm:px-8 lg:px-12 justify-between shrink-0">
           <div className="flex items-center gap-3 sm:gap-6 min-w-0">
             <Button 
