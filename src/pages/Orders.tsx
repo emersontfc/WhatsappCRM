@@ -1140,10 +1140,10 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             <p className="my-2 text-sm text-slate-600">O agente consulta os produtos ativos deste catálogo para apresentar preços no WhatsApp.</p>
             <Button onClick={() => setShowProductModal(true)}>Adicionar produto</Button>
           </div>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
             {products.map(prod => (
-              <Card key={prod.id} className="border border-slate-200/80 shadow-xs flex flex-col justify-between overflow-hidden bg-white">
-                <div>
+              <div key={prod.id} className="rounded-2xl border border-slate-200 bg-white shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
+                <div className="min-w-0">
                   <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden border-b border-slate-100">
                     {prod.image_url ? (
                       <img src={prod.image_url} alt={prod.name} className="h-full w-full object-cover" loading="lazy" />
@@ -1153,7 +1153,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                         <span className="text-[11px] font-medium">Sem foto no WhatsApp</span>
                       </div>
                     )}
-                    <label className="absolute bottom-2 right-2 cursor-pointer inline-flex items-center gap-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-xs transition-colors">
+                    <label className="absolute bottom-2 right-2 cursor-pointer inline-flex items-center gap-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-xs transition-colors min-h-[34px]">
                       {prod.image_url ? "Trocar foto" : "Adicionar foto"}
                       <input
                         type="file"
@@ -1168,8 +1168,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                       />
                     </label>
                   </div>
-                  <CardHeader className="p-4 pb-2">
-                    <div className="flex items-center justify-between gap-2">
+                  <div className="p-4 pb-2 space-y-1.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 min-w-0">
                       <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 text-slate-600 truncate">
                         {prod.category || "Geral"}
                       </span>
@@ -1190,14 +1190,14 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                         )}
                       </div>
                     </div>
-                    <CardTitle className="text-base font-bold text-slate-900 mt-2 line-clamp-1">{prod.name}</CardTitle>
-                    <CardDescription className="line-clamp-2 text-xs">{prod.description || "Sem descrição."}</CardDescription>
-                  </CardHeader>
+                    <h3 className="text-base font-bold text-slate-900 mt-1.5 line-clamp-1">{prod.name}</h3>
+                    <p className="text-xs text-slate-500 line-clamp-2">{prod.description || "Sem descrição."}</p>
+                  </div>
                 </div>
-                <CardContent className="p-4 pt-2 space-y-3">
-                  <div className="flex items-baseline justify-between pt-2 border-t border-slate-100">
-                    <span className="text-xl font-black text-slate-900">{Number(prod.price).toLocaleString("pt-MZ")} {prod.currency || "MT"}</span>
-                    <span className="text-[10px] text-emerald-700 font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50">
+                <div className="p-4 pt-2 space-y-2.5">
+                  <div className="flex items-baseline justify-between pt-2 border-t border-slate-100 gap-2">
+                    <span className="text-lg sm:text-xl font-black text-slate-900 whitespace-nowrap">{Number(prod.price).toLocaleString("pt-MZ")} {prod.currency || "MT"}</span>
+                    <span className="text-[10px] text-emerald-700 font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 shrink-0">
                       {prod.type === "digital" ? "Digital" : prod.type === "service" ? "Serviço" : prod.type === "package" ? "Pacote" : "Físico"}
                     </span>
                   </div>
@@ -1222,8 +1222,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                       </label>
                     </div>
                   )}
-                </CardContent>
-              </Card>
+                </div>
+              </div>
             ))}
           </div>
         </div>
@@ -1531,18 +1531,33 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
 
       {/* New Product Modal */}
       {canManageSales && showProductModal && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-          <Card className="w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl bg-white overflow-hidden">
-            <CardHeader className="p-4 sm:p-6 pb-3 border-b border-slate-100 shrink-0">
-              <CardTitle className="text-lg sm:text-xl font-black text-slate-900">Novo Produto / Serviço</CardTitle>
-              <CardDescription className="text-xs sm:text-sm">
-                Preenche os dados e vê à direita exatamente como o cliente recebe no WhatsApp.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 sm:p-6 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Novo Produto ou Serviço"
+        >
+          <div className="w-full max-w-4xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl bg-white flex flex-col overflow-hidden">
+            <div className="p-4 sm:px-6 sm:py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-black text-slate-900">Novo Produto / Serviço</h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Preenche os dados e vê como o cliente recebe no WhatsApp.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Fechar modal"
+                onClick={() => { setProductFile(null); setProductImageFile(null); setShowProductModal(false); }}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="p-4 sm:p-6 overflow-y-auto flex-1 overscroll-contain">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
                 {/* Form column */}
-                <div className="lg:col-span-7 space-y-4">
+                <div className="lg:col-span-7 space-y-4 min-w-0">
                   <div>
                     <label className="text-xs font-bold text-slate-700">Nome do Produto</label>
                     <Input
@@ -1665,12 +1680,12 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                 </div>
 
                 {/* Live WhatsApp preview column */}
-                <div className="lg:col-span-5">
+                <div className="lg:col-span-5 min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
                     Pré-visualização no WhatsApp
                   </p>
-                  <div className="rounded-2xl border border-slate-200 bg-[#efeae2] p-3.5">
-                    <div className="max-w-[300px] rounded-xl bg-white shadow-xs overflow-hidden text-xs text-slate-900">
+                  <div className="rounded-2xl border border-slate-200 bg-[#efeae2] p-3">
+                    <div className="w-full max-w-[320px] mx-auto rounded-xl bg-white shadow-xs overflow-hidden text-xs text-slate-900">
                       {productImagePreviewUrl ? (
                         <img
                           src={productImagePreviewUrl}
@@ -1699,16 +1714,16 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                   </div>
                 </div>
               </div>
-            </CardContent>
-            <div className="p-4 sm:p-5 border-t border-slate-100 flex justify-end gap-3 bg-slate-50 shrink-0">
-              <Button variant="ghost" onClick={() => { setProductFile(null); setProductImageFile(null); setShowProductModal(false); }}>
+            </div>
+            <div className="p-4 sm:px-6 sm:py-4 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:justify-end gap-2 sm:gap-3 bg-slate-50 shrink-0">
+              <Button variant="ghost" className="min-h-[42px]" onClick={() => { setProductFile(null); setProductImageFile(null); setShowProductModal(false); }}>
                 Cancelar
               </Button>
-              <Button onClick={handleCreateProduct} disabled={savingProduct} className="bg-emerald-600 hover:bg-emerald-700 font-bold min-h-[40px]">
+              <Button onClick={handleCreateProduct} disabled={savingProduct} className="bg-emerald-600 hover:bg-emerald-700 font-bold min-h-[42px]">
                 {savingProduct ? "A guardar..." : "Guardar produto"}
               </Button>
             </div>
-          </Card>
+          </div>
         </div>
       )}
 
