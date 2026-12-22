@@ -58,17 +58,33 @@ export class CommerceService {
   }
 
   async listAgentProducts(userId: string) {
-    const [productsRes, available] = await Promise.all([
-      supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock,image_url")
-        .eq("user_id", userId).eq("is_active", true)
-        .order("created_at", { ascending: false }).order("id"),
+    const fetchProducts = () => supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock,image_url")
+      .eq("user_id", userId).eq("is_active", true)
+      .order("created_at", { ascending: false }).order("id");
+    const fetchProductsLegacy = () => supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock")
+      .eq("user_id", userId).eq("is_active", true)
+      .order("created_at", { ascending: false }).order("id");
+
+    const [firstRes, available] = await Promise.all([
+      fetchProducts(),
       readSellerAvailableStock(userId).catch((err) => {
         console.warn("[Catalog] Availability RPC unavailable, using product stock fallback:", err?.message || err);
         return null;
       })
     ]);
-    if (productsRes.error) throw productsRes.error;
-    return (productsRes.data ?? []).map((item) => ({
+    let productsData: any[] | null = firstRes.data as any[] | null;
+    if (firstRes.error) {
+      const code = String((firstRes.error as { code?: string })?.code || "");
+      const msg = String(firstRes.error.message || "");
+      if (code === "42703" || code === "PGRST204" || /image_url/i.test(msg)) {
+        const legacyRes = await fetchProductsLegacy();
+        if (legacyRes.error) throw legacyRes.error;
+        productsData = (legacyRes.data ?? []) as any[];
+      } else {
+        throw firstRes.error;
+      }
+    }
+    return (productsData ?? []).map((item) => ({
       ...item,
       stock: available ? (available.get(item.id) ?? 0) : (Number(item.stock) || 0)
     }));

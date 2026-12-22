@@ -23,6 +23,12 @@ const ownerOnly = requireCommerceRole("owner");
 const salesTeam = requireCommerceRole("owner", "operator");
 const financeTeam = requireCommerceRole("owner", "finance_admin");
 const productFields = "id,name,description,price,currency,category,stock,type,deliverable_name,image_url";
+const productFieldsLegacy = "id,name,description,price,currency,category,stock,type,deliverable_name";
+const isMissingImageColumn = (err: unknown) => {
+  const code = String((err as { code?: string })?.code || "");
+  const msg = String((err as { message?: string })?.message || "");
+  return code === "42703" || code === "PGRST204" || /image_url/i.test(msg);
+};
 const productUploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(productUploadsDir)) fs.mkdirSync(productUploadsDir, { recursive: true });
 const productImageUpload = multer({
@@ -128,8 +134,14 @@ router.get("/products", salesTeam, async (req: CommerceRequest, res) => {
   const { accountId: userId, role } = req.commerce!;
   try {
     if (role === "owner") return res.json({ success: true, data: await commerceService.listProducts(userId) });
-    const { data, error } = await supabaseAdmin.from("products").select(productFields)
+    let { data, error } = await supabaseAdmin.from("products").select(productFields)
       .eq("user_id", userId).eq("is_active", true).order("created_at", { ascending: false });
+    if (error && isMissingImageColumn(error)) {
+      const legacy = await supabaseAdmin.from("products").select(productFieldsLegacy)
+        .eq("user_id", userId).eq("is_active", true).order("created_at", { ascending: false });
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
     if (error) throw error;
     return res.json({ success: true, data: data ?? [] });
   } catch {
@@ -154,30 +166,46 @@ router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, 
 
   try {
     const deliverable = file && filename ? await storeProductFile(userId, file, filename) : {};
-    const { data: product, error } = await supabaseAdmin
+    const parsedStock = stock === undefined || stock === null || String(stock).trim() === "" ? 999 : Number(stock);
+    const baseInsert = {
+      user_id: userId,
+      name: name.trim(),
+      description: description || "",
+      price: Number(price) || 0,
+      currency: currency || "MT",
+      category: category || "Geral",
+      stock: Number.isInteger(parsedStock) && parsedStock >= 0 ? parsedStock : 999,
+      type: type || "digital",
+      digital_content: digital_content || "",
+      ...deliverable,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+    const withImage = typeof image_url === "string" && image_url.trim()
+      ? { ...baseInsert, image_url: image_url.trim() }
+      : baseInsert;
+
+    let { data: product, error } = await supabaseAdmin
       .from("products")
-      .insert({
-        user_id: userId,
-        name: name.trim(),
-        description: description || "",
-        price: Number(price) || 0,
-        currency: currency || "MT",
-        category: category || "Geral",
-        stock: stock !== undefined ? Number(stock) : 999,
-        type: type || "digital",
-        digital_content: digital_content || "",
-        image_url: typeof image_url === "string" && image_url.trim() ? image_url.trim() : null,
-        ...deliverable,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-      })
+      .insert(withImage)
       .select(role === "owner" ? "*" : productFields)
       .single();
+
+    if (error && isMissingImageColumn(error)) {
+      const retry = await supabaseAdmin
+        .from("products")
+        .insert(baseInsert)
+        .select(role === "owner" ? "*" : productFieldsLegacy)
+        .single();
+      product = retry.data as typeof product;
+      error = retry.error;
+    }
 
     if (error) throw error;
     res.json({ success: true, data: product });
   } catch (error) {
     if ((error as { code?: string })?.code === "23505") return res.status(409).json({ error: "Já existe um produto com esses dados." });
+    console.error("[Commerce] Failed to create product:", error);
     return res.status(503).json({ error: "Não foi possível criar o produto." });
   }
 });
@@ -244,7 +272,12 @@ router.put("/products/:id/image", salesTeam, (req, res, next) => {
       .eq("user_id", userId)
       .select("id,image_url")
       .single();
-    if (updateError) throw updateError;
+    if (updateError) {
+      if (isMissingImageColumn(updateError)) {
+        return res.status(503).json({ error: "Executa a migração 46_product_images.sql no Supabase para ativar fotos no catálogo." });
+      }
+      throw updateError;
+    }
     return res.json({ success: true, data: updated });
   } catch {
     return res.status(503).json({ error: "Não foi possível guardar a imagem do produto." });
