@@ -125,16 +125,20 @@ function AppointmentsUnlocked() {
     return updated;
   });
   const [profile, setProfile] = useState<string>(() => getStoredNiche());
-  const isCommerce = profile === "retail" || profile === "restaurant";
-  const teamLabel = isCommerce ? "Equipa e Estafetas" : "Profissionais";
-  const teamAllLabel = isCommerce ? "Toda Equipa" : "Todos Profissionais";
-  const teamNewLabel = isCommerce ? "Novo Membro" : "Novo Profissional";
-  const teamEditLabel = isCommerce ? "Editar Membro" : "Editar Profissional";
-  const teamResponsibleLabel = isCommerce ? "Responsável / Estafeta" : "Profissional Responsável";
+  const isCommerce = profile === "retail" || profile === "restaurant" || profile === "pharmacy";
+  const isAuto = profile === "auto";
+  const isRealEstate = profile === "real_estate";
+  const isEducation = profile === "education";
   const clinic = params.get("context") === "clinic" || (!params.get("context") && profile === "clinic");
   const salon = params.get("context") === "salon" || (!params.get("context") && profile === "services");
-  const appointmentLabel = clinic ? "consulta" : salon ? "atendimento" : "marcação";
-  const customerLabel = clinic ? "paciente" : "cliente";
+
+  const teamLabel = isAuto ? "Mecânicos / Técnicos" : isRealEstate ? "Consultores" : isEducation ? "Professores / Tutores" : isCommerce ? "Equipa e Estafetas" : "Profissionais";
+  const teamAllLabel = isAuto ? "Todos Mecânicos" : isRealEstate ? "Todos Consultores" : isEducation ? "Todos Professores" : isCommerce ? "Toda Equipa" : "Todos Profissionais";
+  const teamNewLabel = isAuto ? "Novo Mecânico" : isRealEstate ? "Novo Consultor" : isEducation ? "Novo Professor" : isCommerce ? "Novo Membro" : "Novo Profissional";
+  const teamEditLabel = isAuto ? "Editar Mecânico" : isRealEstate ? "Editar Consultor" : isEducation ? "Editar Professor" : isCommerce ? "Editar Membro" : "Editar Profissional";
+  const teamResponsibleLabel = isAuto ? "Mecânico Responsável" : isRealEstate ? "Consultor Responsável" : isEducation ? "Professor Responsável" : isCommerce ? "Responsável / Estafeta" : "Profissional Responsável";
+  const appointmentLabel = isAuto ? "revisão" : isRealEstate ? "visita" : isEducation ? "entrevista" : clinic ? "consulta" : salon ? "atendimento" : "marcação";
+  const customerLabel = clinic ? "paciente" : isEducation ? "aluno" : "cliente";
   const [timeZone, setTimeZone] = useState("Africa/Maputo");
   const today = formatInTimeZone(new Date(), timeZone, "yyyy-MM-dd");
   const [sendingReminder, setSendingReminder] = useState<string | null>(null);

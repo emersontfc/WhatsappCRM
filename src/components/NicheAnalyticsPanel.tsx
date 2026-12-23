@@ -88,11 +88,19 @@ export function NicheAnalyticsPanel({ niche }: { niche: BusinessNiche }) {
   const isBookings = canonical === "clinic" || canonical === "services" || canonical === "auto";
   const series = data ? (isSales ? data.sales.series : isBookings ? data.bookings.series : data.general.series) : [];
   const maxVal = Math.max(1, ...series.map((s) => s.value));
-  const title = isSales
-    ? "Estatísticas de Vendas e Stock"
-    : isBookings
-      ? "Estatísticas de Marcações e Atendimentos"
-      : "Resumo de Atendimento e Leads";
+  const title = canonical === "auto"
+    ? "Oficina: Revisões e Atendimentos"
+    : canonical === "pharmacy"
+      ? "Farmácia: Vendas e Stock Crítico"
+      : canonical === "real_estate"
+        ? "Imobiliária: Interessados e Leads"
+        : canonical === "education"
+          ? "Escola: Alunos e Inscrições"
+          : isSales
+            ? "Estatísticas de Vendas e Stock"
+            : isBookings
+              ? "Estatísticas de Marcações e Atendimentos"
+              : "Resumo de Atendimento e Leads";
 
   const Icon = isSales ? Package : isBookings ? CalendarCheck : MessageSquare;
 
