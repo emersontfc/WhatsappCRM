@@ -327,20 +327,34 @@ router.get("/api/plans/upgrade-config", async (_req, res: Response) => {
     mpesaNumber: (process.env.MPESA_NUMBER || process.env.PLATFORM_MPESA_NUMBER || "").trim(),
     emolaNumber: (process.env.EMOLA_NUMBER || process.env.PLATFORM_EMOLA_NUMBER || "").trim(),
     paymentHolder: (process.env.PAYMENT_HOLDER || process.env.PLATFORM_PAYMENT_HOLDER || "").trim(),
+    mpesaHolder: (process.env.MPESA_HOLDER || process.env.PAYMENT_HOLDER || process.env.PLATFORM_PAYMENT_HOLDER || "").trim(),
+    emolaHolder: (process.env.EMOLA_HOLDER || process.env.PAYMENT_HOLDER || process.env.PLATFORM_PAYMENT_HOLDER || "").trim(),
   };
   try {
-    const { data } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from("platform_payment_config")
-      .select("mpesa_number, emola_number, payment_holder, updated_at")
+      .select("mpesa_number, emola_number, payment_holder, mpesa_holder, emola_holder, updated_at")
       .eq("id", "default")
       .maybeSingle();
+    if (error && /mpesa_holder|emola_holder/i.test(String(error.message || ""))) {
+      const legacy = await supabaseAdmin
+        .from("platform_payment_config")
+        .select("mpesa_number, emola_number, payment_holder, updated_at")
+        .eq("id", "default")
+        .maybeSingle();
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
     if (!data) return res.json({ success: true, data: fb });
+    const legacyHolder = String(data.payment_holder || "").trim() || fb.paymentHolder;
     return res.json({
       success: true,
       data: {
         mpesaNumber: String(data.mpesa_number || "").trim() || fb.mpesaNumber,
         emolaNumber: String(data.emola_number || "").trim() || fb.emolaNumber,
-        paymentHolder: String(data.payment_holder || "").trim() || fb.paymentHolder,
+        paymentHolder: legacyHolder,
+        mpesaHolder: String((data as any).mpesa_holder || "").trim() || legacyHolder || fb.mpesaHolder,
+        emolaHolder: String((data as any).emola_holder || "").trim() || legacyHolder || fb.emolaHolder,
         updatedAt: data.updated_at || null,
       },
     });
@@ -357,20 +371,43 @@ router.put("/api/admin/upgrade-config", authenticate, async (req: AuthRequest, r
     const b = req.body ?? {};
     const mpesa_number = String(b.mpesa_number ?? b.mpesaNumber ?? "").trim().slice(0, 40);
     const emola_number = String(b.emola_number ?? b.emolaNumber ?? "").trim().slice(0, 40);
-    const payment_holder = String(b.payment_holder ?? b.paymentHolder ?? "").trim().slice(0, 120);
-    const { data, error } = await supabaseAdmin
+    const mpesa_holder = String(b.mpesa_holder ?? b.mpesaHolder ?? b.payment_holder ?? b.paymentHolder ?? "").trim().slice(0, 120);
+    const emola_holder = String(b.emola_holder ?? b.emolaHolder ?? b.payment_holder ?? b.paymentHolder ?? "").trim().slice(0, 120);
+    const payment_holder = mpesa_holder || emola_holder;
+    const baseRow = {
+      id: "default",
+      mpesa_number,
+      emola_number,
+      payment_holder,
+      updated_by: req.user?.id || null,
+      updated_at: new Date().toISOString(),
+    };
+    let { data, error } = await supabaseAdmin
       .from("platform_payment_config")
-      .upsert(
-        { id: "default", mpesa_number, emola_number, payment_holder, updated_by: req.user?.id || null, updated_at: new Date().toISOString() },
-        { onConflict: "id" },
-      )
-      .select("mpesa_number, emola_number, payment_holder, updated_at")
+      .upsert({ ...baseRow, mpesa_holder, emola_holder }, { onConflict: "id" })
+      .select("mpesa_number, emola_number, payment_holder, mpesa_holder, emola_holder, updated_at")
       .single();
+    if (error && /mpesa_holder|emola_holder/i.test(String(error.message || ""))) {
+      const legacy = await supabaseAdmin
+        .from("platform_payment_config")
+        .upsert(baseRow, { onConflict: "id" })
+        .select("mpesa_number, emola_number, payment_holder, updated_at")
+        .single();
+      data = legacy.data as typeof data;
+      error = legacy.error;
+    }
     if (error) throw error;
     return res.json({
       success: true,
       message: "Dados de pagamento guardados!",
-      data: { mpesaNumber: data.mpesa_number || "", emolaNumber: data.emola_number || "", paymentHolder: data.payment_holder || "", updatedAt: data.updated_at },
+      data: {
+        mpesaNumber: data.mpesa_number || "",
+        emolaNumber: data.emola_number || "",
+        paymentHolder: data.payment_holder || "",
+        mpesaHolder: (data as any).mpesa_holder || mpesa_holder || data.payment_holder || "",
+        emolaHolder: (data as any).emola_holder || emola_holder || data.payment_holder || "",
+        updatedAt: data.updated_at,
+      },
     });
   } catch (err: any) {
     console.error("[PlanUpgrades] config error:", err);

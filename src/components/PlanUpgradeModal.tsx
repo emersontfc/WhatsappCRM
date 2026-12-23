@@ -10,6 +10,8 @@ interface UpgradeConfig {
   mpesaNumber: string;
   emolaNumber: string;
   paymentHolder: string;
+  mpesaHolder?: string;
+  emolaHolder?: string;
 }
 
 interface PlanUpgradeModalProps {
@@ -63,6 +65,8 @@ export default function PlanUpgradeModal({
             mpesaNumber: String(res.data.mpesaNumber || ""),
             emolaNumber: String(res.data.emolaNumber || ""),
             paymentHolder: String(res.data.paymentHolder || ""),
+            mpesaHolder: String(res.data.mpesaHolder || res.data.paymentHolder || ""),
+            emolaHolder: String(res.data.emolaHolder || res.data.paymentHolder || ""),
           });
         }
       })
@@ -194,7 +198,7 @@ export default function PlanUpgradeModal({
           ) : (
             <div className="mt-3 space-y-1 text-slate-700">
               <p><strong>Número ({provider === "mpesa" ? "M-Pesa" : "e-Mola"}):</strong> {destNumber || "Não configurado — confirma com o suporte"}</p>
-              <p><strong>Titular:</strong> {config.paymentHolder || "Não configurado"}</p>
+              <p><strong>Titular:</strong> {(provider === "mpesa" ? config.mpesaHolder : config.emolaHolder) || config.paymentHolder || "Não configurado"}</p>
             </div>
           )}
         </div>

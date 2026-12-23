@@ -74,8 +74,9 @@ export default function AdminPlans() {
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [mpesaNumber, setMpesaNumber] = useState("");
+  const [mpesaHolder, setMpesaHolder] = useState("");
   const [emolaNumber, setEmolaNumber] = useState("");
-  const [paymentHolder, setPaymentHolder] = useState("");
+  const [emolaHolder, setEmolaHolder] = useState("");
   const [savingPaymentCfg, setSavingPaymentCfg] = useState(false);
   const [plans, setPlans] = useState<EditablePlan[]>([]);
   const [orgs, setOrgs] = useState<EditableOrg[]>([]);
@@ -148,8 +149,9 @@ export default function AdminPlans() {
       const res = await apiFetch("/api/plans/upgrade-config");
       if (res?.success && res.data) {
         setMpesaNumber(String(res.data.mpesaNumber || ""));
+        setMpesaHolder(String(res.data.mpesaHolder || res.data.paymentHolder || ""));
         setEmolaNumber(String(res.data.emolaNumber || ""));
-        setPaymentHolder(String(res.data.paymentHolder || ""));
+        setEmolaHolder(String(res.data.emolaHolder || res.data.paymentHolder || ""));
       }
     } catch {}
   }, []);
@@ -160,7 +162,13 @@ export default function AdminPlans() {
     try {
       const res = await apiFetch("/api/admin/upgrade-config", {
         method: "PUT",
-        body: JSON.stringify({ mpesa_number: mpesaNumber.trim(), emola_number: emolaNumber.trim(), payment_holder: paymentHolder.trim() }),
+        body: JSON.stringify({
+          mpesa_number: mpesaNumber.trim(),
+          mpesa_holder: mpesaHolder.trim(),
+          emola_number: emolaNumber.trim(),
+          emola_holder: emolaHolder.trim(),
+          payment_holder: mpesaHolder.trim() || emolaHolder.trim(),
+        }),
       });
       if (res?.success) toast.success(res.message || "Dados de pagamento guardados!");
       else toast.error(res?.error || "Não foi possível guardar os dados.");
@@ -487,23 +495,27 @@ export default function AdminPlans() {
               <h2 className="text-base font-bold text-white">Dados de pagamento (M-Pesa / e-Mola)</h2>
               <p className="mt-0.5 text-xs text-slate-400">Mostrados automaticamente no modal de upgrade.</p>
             </div>
-            {(!mpesaNumber.trim() || !emolaNumber.trim() || !paymentHolder.trim()) && (
+            {(!mpesaNumber.trim() || !emolaNumber.trim() || !mpesaHolder.trim() || !emolaHolder.trim()) && (
               <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
-                Atenção: preenche o Número M-Pesa, Número e-Mola e Nome do Titular para que os clientes vejam os dados reais ao pedir upgrade.
+                Atenção: preenche o número e o titular de M-Pesa e e-Mola para que os clientes vejam os dados reais ao pedir upgrade.
               </div>
             )}
-            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <label className="space-y-1">
                 <span className="font-semibold text-slate-300">Número M-Pesa</span>
                 <input className={inputCls} value={mpesaNumber} onChange={(e) => setMpesaNumber(e.target.value)} placeholder="84XXXXXXX" />
+              </label>
+              <label className="space-y-1">
+                <span className="font-semibold text-slate-300">Titular M-Pesa</span>
+                <input className={inputCls} value={mpesaHolder} onChange={(e) => setMpesaHolder(e.target.value)} placeholder="Nome completo (M-Pesa)" />
               </label>
               <label className="space-y-1">
                 <span className="font-semibold text-slate-300">Número e-Mola</span>
                 <input className={inputCls} value={emolaNumber} onChange={(e) => setEmolaNumber(e.target.value)} placeholder="87XXXXXXX" />
               </label>
               <label className="space-y-1">
-                <span className="font-semibold text-slate-300">Nome do Titular</span>
-                <input className={inputCls} value={paymentHolder} onChange={(e) => setPaymentHolder(e.target.value)} placeholder="Nome completo" />
+                <span className="font-semibold text-slate-300">Titular e-Mola</span>
+                <input className={inputCls} value={emolaHolder} onChange={(e) => setEmolaHolder(e.target.value)} placeholder="Nome completo (e-Mola)" />
               </label>
             </div>
             <button type="submit" disabled={savingPaymentCfg} className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60">
