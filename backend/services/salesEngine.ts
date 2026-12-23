@@ -21,6 +21,7 @@ import { acceptSellerQuote, saveSellerQuote } from "./sellerQuotes.ts";
 import { clearGuidedCatalogState, processGuidedCatalogStep, saveGuidedCatalogList } from "./guidedCatalog.ts";
 import { getBookingLinkTool } from "../tools/automations/getBookingLink.ts";
 import { processGuidedAppointmentStep, startGuidedBooking } from "./guidedAppointments.ts";
+import { isAiAgentReady } from "../agentManager.ts";
 
 export const SALES_COMMANDS_HELP =
   "Olá! Como posso ajudar-te hoje? Responde com o número da opção:\n\n" +
@@ -442,13 +443,21 @@ export async function handleSalesMessage(
     }
 
     // 8. Catalog & price questions ("catálogo", "quanto custam 2 camisetas?", "iPhone X")
-    const catalogReply = readCatalogReply(text, liveProducts, []);
-    if (catalogReply && (!catalogReply.askProvider || catalogReply.listedProductIds?.length)) {
-      if (catalogReply.listedProductIds?.length) {
-        salesListCache.set(contextKey, catalogReply.listedProductIds);
-        await saveGuidedCatalogList(userId, resolvedContactId, catalogReply.listedProductIds);
+    // When the AI Agent is active, let open product questions (e.g. "o iphone 11 é normal?") pass straight through to the AI
+    // so it answers like a real human salesperson instead of pasting a robotic catalog card.
+    const isExplicitCatalogBrowse = /^(?:ver |mostra |mostre |lista |listar )?(?:o )?(?:catalogo|produtos|cardapio|menu de produtos)[?!.]*$/.test(normalized)
+      || /\b(?:o ?que (?:tem|tens|vendem|vende|ha)(?: a venda| disponivel| ai)?|quais (?:sao )?(?:os )?produtos)\b/.test(normalized);
+    const isDirectPriceOrStockQuestion = /\b(?:quanto cust[ao]|quanto e|qual (?:o )?preco|preco|valor|stock|estoque)\b/.test(normalized);
+    const aiActive = await isAiAgentReady(userId).catch(() => false);
+    if (!aiActive || isExplicitCatalogBrowse || isDirectPriceOrStockQuestion) {
+      const catalogReply = readCatalogReply(text, liveProducts, []);
+      if (catalogReply && (!catalogReply.askProvider || catalogReply.listedProductIds?.length)) {
+        if (catalogReply.listedProductIds?.length) {
+          salesListCache.set(contextKey, catalogReply.listedProductIds);
+          await saveGuidedCatalogList(userId, resolvedContactId, catalogReply.listedProductIds);
+        }
+        return await sendAndSaveQuote(catalogReply.text, catalogReply.offer, catalogReply.imageUrl);
       }
-      return await sendAndSaveQuote(catalogReply.text, catalogReply.offer, catalogReply.imageUrl);
     }
 
     // 9. Payment methods / "quero pagar"
