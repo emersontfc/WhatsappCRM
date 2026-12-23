@@ -84,8 +84,8 @@ export function NicheAnalyticsPanel({ niche }: { niche: BusinessNiche }) {
     }
   };
 
-  const isSales = canonical === "retail" || canonical === "restaurant";
-  const isBookings = canonical === "clinic" || canonical === "services";
+  const isSales = canonical === "retail" || canonical === "restaurant" || canonical === "pharmacy";
+  const isBookings = canonical === "clinic" || canonical === "services" || canonical === "salon" || canonical === "auto";
   const series = data ? (isSales ? data.sales.series : isBookings ? data.bookings.series : data.general.series) : [];
   const maxVal = Math.max(1, ...series.map((s) => s.value));
   const title = isSales

@@ -16,20 +16,39 @@ import {
   Clock,
   UtensilsCrossed,
   Store,
-  Briefcase
+  Briefcase,
+  Building2,
+  GraduationCap,
+  Car,
+  Pill
 } from "lucide-react";
 import { apiFetch } from "./api";
 
-export type CanonicalBusinessType = "general" | "clinic" | "retail" | "restaurant" | "services";
-export type BusinessNiche = CanonicalBusinessType | "geral" | "clinica" | "vendas" | "servicos";
+export type CanonicalBusinessType =
+  | "general"
+  | "clinic"
+  | "retail"
+  | "restaurant"
+  | "services"
+  | "salon"
+  | "pharmacy"
+  | "real_estate"
+  | "education"
+  | "auto";
+export type BusinessNiche = CanonicalBusinessType | "geral" | "clinica" | "vendas" | "servicos" | "imobiliaria" | "escola" | "oficina" | "farmacia" | "barbearia";
 
 export function toCanonicalNiche(raw: string | null | undefined): CanonicalBusinessType {
   if (!raw) return "general";
   const lower = String(raw).trim().toLowerCase();
   if (lower === "clinic" || lower === "clinica" || lower === "saude" || lower === "consultorio") return "clinic";
+  if (lower === "pharmacy" || lower === "farmacia" || lower === "drogaria") return "pharmacy";
   if (lower === "retail" || lower === "vendas" || lower === "comercio" || lower === "loja" || lower === "ecommerce") return "retail";
   if (lower === "restaurant" || lower === "restaurante" || lower === "bar" || lower === "lanchonete") return "restaurant";
-  if (lower === "services" || lower === "servicos" || lower === "estetica" || lower === "salao") return "services";
+  if (lower === "salon" || lower === "salao" || lower === "barbearia" || lower === "estetica") return "salon";
+  if (lower === "auto" || lower === "oficina" || lower === "mecanica" || lower === "viaturas" || lower === "rentacar") return "auto";
+  if (lower === "real_estate" || lower === "imobiliaria" || lower === "imoveis" || lower === "arrendamento") return "real_estate";
+  if (lower === "education" || lower === "escola" || lower === "cursos" || lower === "formacao" || lower === "explicacoes") return "education";
+  if (lower === "services" || lower === "servicos") return "services";
   return "general";
 }
 
@@ -154,6 +173,111 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
       { label: "Ver Conversas", icon: MessageSquare, path: "/messages" },
       { label: "Cardápio de Serviços", icon: Activity, path: "/menu-builder" },
       { label: "Assistente 24h (IA)", icon: Bot, path: "/agent" },
+    ]
+  },
+  salon: {
+    id: "salon",
+    label: "Barbearia & Salão",
+    badge: "Beleza, Corte e Marcações",
+    icon: Scissors,
+    tagline: "Agenda de cortes, tratamentos, equipa e lembretes automáticos por WhatsApp.",
+    description: "Feito para barbearias, salões de beleza, manicure, cabeleireiros e estética que vivem de marcações.",
+    features: ["Agenda por Profissional", "Preçário de Serviços", "Lembretes 24 h e 2 h", "Link de Marcação"],
+    kpi1: { label: "Marcações do Dia", icon: CalendarCheck, color: "text-emerald-600", bg: "bg-emerald-50" },
+    kpi2: { label: "Clientes Atendidos", icon: UserCheck, color: "text-blue-600", bg: "bg-blue-50" },
+    kpi3: { label: "Lembretes Enviados", icon: BellRing, color: "text-purple-600", bg: "bg-purple-50" },
+    leadsTitle: "Próximos Clientes na Agenda",
+    leadsSubtitle: "Cortes e tratamentos marcados pelo WhatsApp",
+    emptyLeadsText: "Nenhuma marcação pendente neste momento.",
+    quickActions: [
+      { label: "Abrir Agenda", icon: CalendarPlus, path: "/appointments", isPrimary: true },
+      { label: "Ver Conversas", icon: MessageSquare, path: "/messages" },
+      { label: "Equipa", icon: Users, path: "/team" },
+      { label: "Rececionista IA", icon: Bot, path: "/agent" },
+    ]
+  },
+  pharmacy: {
+    id: "pharmacy",
+    label: "Farmácia & Saúde",
+    badge: "Catálogo, Stock e Receitas",
+    icon: Pill,
+    tagline: "Stock controlado, pedidos rápidos e encaminhamento humano para receitas.",
+    description: "Ideal para farmácias, parafarmácias e lojas de bem-estar com venda direta e atenção farmacêutica.",
+    features: ["Controlo de Stock Baixo", "Pedidos e Entregas", "Receitas via Equipa", "Pagamentos M-Pesa/e-Mola"],
+    kpi1: { label: "Pedidos Hoje", icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-50" },
+    kpi2: { label: "Stock em Alerta", icon: Activity, color: "text-amber-600", bg: "bg-amber-50" },
+    kpi3: { label: "Atendimentos IA", icon: Bot, color: "text-blue-600", bg: "bg-blue-50" },
+    leadsTitle: "Pedidos e Receitas Recentes",
+    leadsSubtitle: "Solicitações de medicamentos e entregas pelo WhatsApp",
+    emptyLeadsText: "Sem pedidos pendentes neste momento.",
+    quickActions: [
+      { label: "Catálogo e Pedidos", icon: Store, path: "/orders", isPrimary: true },
+      { label: "Ver Conversas", icon: MessageSquare, path: "/messages" },
+      { label: "Contactos", icon: Users, path: "/contacts" },
+      { label: "Assistente IA", icon: Bot, path: "/agent" },
+    ]
+  },
+  real_estate: {
+    id: "real_estate",
+    label: "Imobiliária",
+    badge: "Imóveis, Fotos e Leads",
+    icon: Building2,
+    tagline: "Qualificação de interessados, envio de fotos dos imóveis e agendamento de visitas.",
+    description: "Pensado para mediadores, arrendamento, venda de casas, apartamentos e terrenos.",
+    features: ["Catálogo com Fotos", "Funil de Interessados", "Marcação de Visitas", "Follow-up WhatsApp"],
+    kpi1: { label: "Leads Ativos", icon: Users, color: "text-emerald-600", bg: "bg-emerald-50" },
+    kpi2: { label: "Visitas Marcadas", icon: CalendarCheck, color: "text-blue-600", bg: "bg-blue-50" },
+    kpi3: { label: "Imóveis Publicados", icon: Building2, color: "text-purple-600", bg: "bg-purple-50" },
+    leadsTitle: "Interessados em Imóveis",
+    leadsSubtitle: "Clientes a pedir informações, fotos ou visita",
+    emptyLeadsText: "Nenhum interessado novo neste momento.",
+    quickActions: [
+      { label: "Ver Pipeline", icon: TrendingUp, path: "/leads", isPrimary: true },
+      { label: "Catálogo de Imóveis", icon: Building2, path: "/orders" },
+      { label: "Visitas", icon: CalendarPlus, path: "/appointments" },
+      { label: "Consultor IA", icon: Bot, path: "/agent" },
+    ]
+  },
+  education: {
+    id: "education",
+    label: "Escola & Cursos",
+    badge: "Matrículas e Cobranças",
+    icon: GraduationCap,
+    tagline: "Captação de alunos, informações de turmas, matrículas e lembretes de propinas.",
+    description: "Ideal para escolas, centros de formação, cursos online, explicadores e academias.",
+    features: ["Funil de Inscrições", "Cobranças Recorrentes", "Avisos para Alunos", "Atendimento IA 24h"],
+    kpi1: { label: "Novos Interessados", icon: UserPlus, color: "text-emerald-600", bg: "bg-emerald-50" },
+    kpi2: { label: "Conversas Ativas", icon: MessageSquare, color: "text-blue-600", bg: "bg-blue-50" },
+    kpi3: { label: "Cobranças Ativas", icon: BellRing, color: "text-amber-600", bg: "bg-amber-50" },
+    leadsTitle: "Pedidos de Inscrição e Informações",
+    leadsSubtitle: "Potenciais alunos à espera de retorno",
+    emptyLeadsText: "Nenhum pedido de inscrição recente.",
+    quickActions: [
+      { label: "Ver Inscrições", icon: UserPlus, path: "/leads", isPrimary: true },
+      { label: "Cobranças", icon: BellRing, path: "/subscriptions" },
+      { label: "Conversas", icon: MessageSquare, path: "/messages" },
+      { label: "Secretaria IA", icon: Bot, path: "/agent" },
+    ]
+  },
+  auto: {
+    id: "auto",
+    label: "Oficina & Auto",
+    badge: "Serviços, Peças e Viaturas",
+    icon: Car,
+    tagline: "Marcação de revisões, orçamentos de reparação, venda de peças e avisos de entrega.",
+    description: "Perfeito para oficinas mecânicas, lava-jatos, rent-a-car e stands de viaturas.",
+    features: ["Agenda de Oficina", "Orçamentos e Peças", "Avisos de Conclusão", "Histórico do Cliente"],
+    kpi1: { label: "Viaturas Agendadas", icon: CalendarCheck, color: "text-emerald-600", bg: "bg-emerald-50" },
+    kpi2: { label: "Pedidos de Peças", icon: Store, color: "text-blue-600", bg: "bg-blue-50" },
+    kpi3: { label: "Alertas Enviados", icon: BellRing, color: "text-purple-600", bg: "bg-purple-50" },
+    leadsTitle: "Marcações e Orçamentos Auto",
+    leadsSubtitle: "Clientes a pedir revisão, orçamento ou peça",
+    emptyLeadsText: "Nenhuma marcação de oficina pendente.",
+    quickActions: [
+      { label: "Abrir Agenda", icon: CalendarPlus, path: "/appointments", isPrimary: true },
+      { label: "Peças e Pedidos", icon: Store, path: "/orders" },
+      { label: "Conversas", icon: MessageSquare, path: "/messages" },
+      { label: "Assistente IA", icon: Bot, path: "/agent" },
     ]
   }
 };

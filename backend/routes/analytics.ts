@@ -223,7 +223,7 @@ function formatReportMessage(data: Awaited<ReturnType<typeof computeNicheAnalyti
   const periodLabel = data.period === "day" ? "Hoje" : data.period === "week" ? "Últimos 7 dias" : "Últimos 30 dias";
   const lines = [`*📊 Relatório AgentX — ${periodLabel}*`, ""];
 
-  if (niche === "retail" || niche === "restaurant") {
+  if (niche === "retail" || niche === "restaurant" || niche === "pharmacy") {
     lines.push(`• Vendas aprovadas: *${data.sales.approvedOrders}* (${data.sales.revenueMt.toLocaleString("pt-MZ")} MT)`);
     lines.push(`• Pedidos pendentes: *${data.sales.pendingOrders}*`);
     lines.push(`• Cancelados: *${data.sales.cancelledOrders}*`);
@@ -239,7 +239,7 @@ function formatReportMessage(data: Awaited<ReturnType<typeof computeNicheAnalyti
         lines.push(`• ${p.name}: *${p.stock} un*`);
       });
     }
-  } else if (niche === "clinic" || niche === "services") {
+  } else if (niche === "clinic" || niche === "services" || niche === "salon" || niche === "auto") {
     lines.push(`• Total de marcações: *${data.bookings.total}*`);
     lines.push(`• Confirmadas: *${data.bookings.confirmed}*`);
     lines.push(`• Concluídas: *${data.bookings.completed}*`);

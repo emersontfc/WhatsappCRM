@@ -48,8 +48,20 @@ function nicheFlowInstruction(rawNiche: unknown): string {
   if (s === "clinic" || s === "clinica" || s === "saude" || s === "consultorio") {
     return `MODO DO NEGÓCIO (CLÍNICA / SAÚDE):\n${baseRule}\nAtua como uma rececionista experiente: acolhe o paciente com empatia, esclarece os serviços/duração/valores reais abaixo, indica os profissionais disponíveis e só inicia a marcação guiada ou 'get_booking_link' quando o paciente quiser marcar. Nunca faças diagnósticos médicos nem confirmes datas sem registo no sistema.`;
   }
-  if (s === "services" || s === "servicos" || s === "estetica" || s === "salao") {
-    return `MODO DO NEGÓCIO (SERVIÇOS / SALÃO / ESTÉTICA):\n${baseRule}\nAtua como alguém da equipa que domina todos os serviços abaixo (duração, preços reais e profissionais). Recomenda o serviço adequado e convida naturalmente para marcar horário quando o cliente mostrar interesse. Se houver sinal/pagamento, aguarda aprovação humana.`;
+  if (s === "pharmacy" || s === "farmacia" || s === "drogaria") {
+    return `MODO DO NEGÓCIO (FARMÁCIA & SAÚDE):\n${baseRule}\nAtua com rigor e cuidado: consulta preços e stock reais no catálogo, recolhe pedidos para entrega/levantamento e transfere sempre receitas médicas, dosagens ou dúvidas clínicas para um farmacêutico/equipa humana. Nunca prescrevas medicamentos nem aproves pagamentos automaticamente.`;
+  }
+  if (s === "real_estate" || s === "imobiliaria" || s === "imoveis" || s === "arrendamento") {
+    return `MODO DO NEGÓCIO (IMOBILIÁRIA):\n${baseRule}\nAtua como um consultor imobiliário experiente: pergunta tipo de imóvel, zona e orçamento, apresenta imóveis reais com detalhes/fotos do catálogo, qualifica o lead e convida naturalmente para agendar visita via fluxo guiado ou 'get_booking_link'. Nunca inventes preços, áreas ou disponibilidade.`;
+  }
+  if (s === "education" || s === "escola" || s === "cursos" || s === "formacao" || s === "explicacoes") {
+    return `MODO DO NEGÓCIO (ESCOLA & CURSOS):\n${baseRule}\nAtua como um orientador de matrículas: explica cursos/turmas/horários com base nos dados reais, responde dúvidas sobre valores e pagamentos, qualifica o interessado e orienta a inscrição ou encaminha para a secretaria humana quando necessário.`;
+  }
+  if (s === "auto" || s === "oficina" || s === "mecanica" || s === "viaturas" || s === "rentacar") {
+    return `MODO DO NEGÓCIO (OFICINA & AUTO):\n${baseRule}\nAtua como um rececionista técnico: identifica marca/modelo/problema ou peça procurada, apresenta serviços ou peças reais do catálogo/agenda e ajuda a marcar revisão ou pedir orçamento com a equipa.`;
+  }
+  if (s === "salon" || s === "salao" || s === "barbearia" || s === "estetica" || s === "services" || s === "servicos") {
+    return `MODO DO NEGÓCIO (BARBEARIA / SALÃO / SERVIÇOS):\n${baseRule}\nAtua como alguém da equipa que domina todos os serviços abaixo (duração, preços reais e profissionais). Recomenda o serviço adequado e convida naturalmente para marcar horário quando o cliente mostrar interesse. Se houver sinal/pagamento, aguarda aprovação humana.`;
   }
   if (s === "restaurant" || s === "restaurante" || s === "bar" || s === "lanchonete") {
     return `MODO DO NEGÓCIO (RESTAURANTE):\n${baseRule}\nAtua como um atendente atento: conhece o cardápio real, recomenda pratos, informa preços/disponibilidade e orienta encomendas para entrega/levantamento e comprovativo de pagamento. Nunca inventes pratos, preços ou prazos.`;
@@ -108,7 +120,7 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
 
     // Provide real services & professionals for clinic/services/general modes so the agent is a true domain expert
     const nicheLower = String(activeNiche || "").trim().toLowerCase();
-    const includeBookingsCatalog = ["clinic", "clinica", "saude", "consultorio", "services", "servicos", "estetica", "salao", "general", "geral", ""].includes(nicheLower);
+    const includeBookingsCatalog = ["clinic", "clinica", "saude", "consultorio", "services", "servicos", "estetica", "salao", "salon", "barbearia", "auto", "oficina", "mecanica", "real_estate", "imobiliaria", "education", "escola", "general", "geral", ""].includes(nicheLower);
     if (includeBookingsCatalog) {
       try {
         const [servicesRes, profsRes] = await Promise.all([
