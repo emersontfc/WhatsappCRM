@@ -86,6 +86,21 @@ interface PlansPayload {
   canSelfSwitch: boolean;
 }
 
+interface MyUpgradeRequest {
+  id: string;
+  request_kind?: "plan" | "addon";
+  addon_id?: string | null;
+  requested_tier: string;
+  billing_cycle: "monthly" | "annual";
+  expected_amount_mt?: number | null;
+  paid_amount_mt?: number | null;
+  provider: string;
+  payment_reference: string;
+  status: "pending" | "approved" | "rejected";
+  admin_note?: string | null;
+  created_at: string;
+}
+
 const FEATURE_ROWS: { key: PlanFeature; label: string }[] = [
   { key: "google_calendar", label: "Google Calendar" },
   { key: "schedule_posts", label: "Publicações agendadas" },
@@ -111,6 +126,20 @@ export default function Plans({ accountId }: { accountId: string }) {
   const [submittingTier, setSubmittingTier] = useState<BillingTier | null>(null);
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanDefinition | null>(null);
   const [upgradeAddon, setUpgradeAddon] = useState<PlanAddOn | null>(null);
+  const [myRequests, setMyRequests] = useState<MyUpgradeRequest[]>([]);
+
+  const loadMyRequests = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/plans/my-requests");
+      if (res?.success) setMyRequests(Array.isArray(res.data) ? res.data : []);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMyRequests();
+  }, [loadMyRequests]);
   const [catalogAddons, setCatalogAddons] = useState<PlanAddOn[]>([]);
 
   const loadPlans = useCallback(async () => {
@@ -516,6 +545,48 @@ export default function Plans({ accountId }: { accountId: string }) {
         </div>
       </section>
 
+      {/* User's own upgrade/addon requests feedback */}
+      {myRequests.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">Os teus pedidos de upgrade e extras</h3>
+            <p className="text-xs text-slate-500">Acompanha aqui o estado da verificação feita pela equipa.</p>
+          </div>
+          <div className="space-y-2.5">
+            {myRequests.map((req) => {
+              const amount = req.paid_amount_mt ?? req.expected_amount_mt ?? null;
+              const isAddon = req.request_kind === "addon";
+              const label = isAddon
+                ? (data.addOns.find((a) => a.id === req.addon_id)?.name || req.addon_id || "Extra")
+                : (data.plans.find((p) => p.id === req.requested_tier)?.name || req.requested_tier);
+              const badgeVariant = req.status === "approved" ? "success" : req.status === "rejected" ? "error" : "warning";
+              const statusText = req.status === "approved" ? "Aprovado" : req.status === "rejected" ? "Recusado" : "Pendente de verificação";
+              return (
+                <div key={req.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-bold text-slate-900">
+                      {isAddon ? "Extra: " : "Plano: "}{label}
+                      {amount != null ? ` · ${formatMt(Number(amount))} MT` : ""}
+                    </p>
+                    <p className="text-slate-500">
+                      Ref.: <span className="font-mono text-slate-700">{req.payment_reference}</span> · {req.provider.toUpperCase()} · {new Date(req.created_at).toLocaleDateString("pt-MZ", { day: "2-digit", month: "2-digit", year: "numeric" })}
+                    </p>
+                    {req.admin_note && (
+                      <p className={req.status === "rejected" ? "text-rose-700 font-medium" : "text-emerald-700 font-medium"}>
+                        Nota da equipa: {req.admin_note}
+                      </p>
+                    )}
+                  </div>
+                  <Badge variant={badgeVariant} className="shrink-0 whitespace-nowrap self-start sm:self-center">
+                    {statusText}
+                  </Badge>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <PlanUpgradeModal
         open={Boolean(upgradeModalPlan)}
         onClose={() => setUpgradeModalPlan(null)}
@@ -525,7 +596,7 @@ export default function Plans({ accountId }: { accountId: string }) {
         monthlyPriceMt={upgradeModalPlan?.monthlyPriceMt ?? null}
         discountRate={discount}
         initialCycle={billingCycle}
-        onSubmitted={() => void loadPlans()}
+        onSubmitted={() => { void loadPlans(); void loadMyRequests(); }}
       />
       <PlanUpgradeModal
         open={Boolean(upgradeAddon)}
@@ -539,7 +610,7 @@ export default function Plans({ accountId }: { accountId: string }) {
         requestKind="addon"
         addonId={upgradeAddon?.id}
         addonQuantity={1}
-        onSubmitted={() => void loadPlans()}
+        onSubmitted={() => { void loadPlans(); void loadMyRequests(); }}
       />
     </div>
   );

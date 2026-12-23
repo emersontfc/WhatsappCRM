@@ -194,6 +194,51 @@ async function handleCreateUpgradeOrAddonRequest(req: AuthRequest, res: Response
 router.post("/api/plans/upgrade-request", authenticate, handleCreateUpgradeOrAddonRequest);
 router.post("/api/plans/upgrade-requests", authenticate, handleCreateUpgradeOrAddonRequest);
 
+router.get("/api/plans/my-requests", authenticate, async (req: AuthRequest, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Sessão inválida." });
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("plan_upgrade_requests")
+      .select("id, request_kind, addon_id, addon_quantity, requested_tier, billing_cycle, duration_days, expected_amount_mt, paid_amount_mt, provider, payment_reference, status, admin_note, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw error;
+    return res.json({ success: true, data: data ?? [] });
+  } catch (err: any) {
+    console.error("[PlanUpgrades] my-requests error:", err);
+    return res.status(503).json({ success: false, error: "Não foi possível consultar os teus pedidos." });
+  }
+});
+
+router.delete("/api/admin/upgrade-requests/:id", authenticate, async (req: AuthRequest, res: Response) => {
+  if (!isPlatformAdmin(req.user)) {
+    return res.status(403).json({ success: false, error: "Acesso reservado à administração." });
+  }
+  try {
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from("plan_upgrade_requests")
+      .select("id, status")
+      .eq("id", req.params.id)
+      .maybeSingle();
+    if (fetchErr) throw fetchErr;
+    if (!existing) return res.status(404).json({ success: false, error: "Pedido não encontrado." });
+    if (existing.status === "pending") {
+      return res.status(400).json({ success: false, error: "Aprova ou rejeita o pedido antes de o apagar." });
+    }
+    const { error } = await supabaseAdmin
+      .from("plan_upgrade_requests")
+      .delete()
+      .eq("id", req.params.id);
+    if (error) throw error;
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("[PlanUpgrades] delete error:", err);
+    return res.status(500).json({ success: false, error: err?.message || "Erro ao apagar pedido." });
+  }
+});
+
 router.get("/api/admin/upgrade-requests", authenticate, async (req: AuthRequest, res: Response) => {
   try {
     if (!isPlatformAdmin(req.user)) return res.status(403).json({ success: false, error: "Acesso reservado ao Admin." });

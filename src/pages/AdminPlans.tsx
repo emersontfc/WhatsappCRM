@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Clock, Loader2, Save, Sparkles, Users, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, Loader2, Save, Sparkles, Trash2, Users, XCircle } from "lucide-react";
 
 interface UpgradeRequestRow {
   id: string;
@@ -191,6 +191,21 @@ export default function AdminPlans() {
       setRequestsLoading(false);
     }
   }, []);
+
+  const handleDeleteRequest = async (id: string) => {
+    setReviewingId(id);
+    try {
+      const res = await apiFetch(`/api/admin/upgrade-requests/${id}`, { method: "DELETE" });
+      if (res?.success) {
+        setRequests((prev) => prev.filter((r) => r.id !== id));
+        toast.success("Pedido removido do histórico.");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível apagar o pedido.");
+    } finally {
+      setReviewingId(null);
+    }
+  };
 
   const handleReviewRequest = async (id: string, action: "approve" | "reject") => {
     setReviewingId(id);
@@ -547,7 +562,7 @@ export default function AdminPlans() {
                   <p className="text-[11px] text-slate-400">{new Date(r.created_at).toLocaleString("pt-MZ")}</p>
                 </div>
                 <pre className="whitespace-pre-wrap rounded-xl border border-white/10 bg-[#030712] p-3 text-[11px] text-slate-200">{r.sms_text || r.proof_text || ""}</pre>
-                {r.status === "pending" && (
+                {r.status === "pending" ? (
                   <div className="flex gap-2 pt-1">
                     <button
                       type="button"
@@ -566,6 +581,18 @@ export default function AdminPlans() {
                     >
                       <XCircle size={14} />
                       Rejeitar
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex justify-end pt-1">
+                    <button
+                      type="button"
+                      disabled={reviewingId === r.id}
+                      onClick={() => void handleDeleteRequest(r.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-200 disabled:opacity-60"
+                    >
+                      {reviewingId === r.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                      Apagar do histórico
                     </button>
                   </div>
                 )}
