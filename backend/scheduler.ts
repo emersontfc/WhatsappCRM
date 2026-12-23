@@ -6,6 +6,7 @@ import { processSellerNotices } from "./services/sellerNotices.ts";
 import { processExpiringReservationReminders } from "./services/reservationReminder.ts";
 import { processPaymentSubscriptions } from "./services/paymentSubscriptions.ts";
 import { runDailyWhatsAppReports } from "./routes/analytics.ts";
+import { processWhatsAppDisconnectAlerts } from "./services/disconnectAlertEmail.ts";
 import { supabaseAdmin } from "./supabaseAdmin.ts";
 import { whatsappManager } from "./whatsappManager.ts";
 
@@ -112,6 +113,19 @@ export function startScheduler() {
     }
   }, 5 * 60_000);
 
+  let disconnectAlertRunning = false;
+  const disconnectAlertTimer = setInterval(async () => {
+    if (disconnectAlertRunning) return;
+    disconnectAlertRunning = true;
+    try {
+      await processWhatsAppDisconnectAlerts();
+    } catch (error) {
+      if (!isSchemaError(error)) console.warn("[Scheduler] Disconnect email alerts unavailable:", (error as { code?: string })?.code);
+    } finally {
+      disconnectAlertRunning = false;
+    }
+  }, 2 * 60_000);
+
   let subscriptionsRunning = false;
   const processSubscriptions = async () => {
     if (subscriptionsRunning) return;
@@ -216,6 +230,7 @@ export function startScheduler() {
     clearInterval(sellerNoticeTimer);
     clearInterval(reservationTimer);
     clearInterval(dailyReportTimer);
+    clearInterval(disconnectAlertTimer);
     clearInterval(subscriptionTimer);
   } };
 }
