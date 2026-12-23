@@ -1101,16 +1101,13 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
             return found?.id && found?.name ? { id: String(found.id), name: String(found.name) } : null;
           })();
 
-          const quickOptions =
-            extracted.options ??
-            buildDefaultQuickOptions({
-              hasProducts: Boolean(liveProducts?.length),
-              specialization: agent.specialization,
-              featuredProduct: featured,
-            });
-
-          finalReply = `${finalReply}\n\n${formatQuickOptionsFooter(quickOptions)}`;
-          await saveMenuState(userId, jid, `${AI_NEXT_MENU_PREFIX}${Date.now()}`, quickOptions);
+          const quickOptions = extracted.options?.length ? extracted.options : null;
+          if (quickOptions) {
+            finalReply = `${finalReply}\n\n${formatQuickOptionsFooter(quickOptions)}`;
+            await saveMenuState(userId, jid, `${AI_NEXT_MENU_PREFIX}${Date.now()}`, quickOptions);
+          } else {
+            await clearMenuState(userId, jid);
+          }
         } else if (role === "lead" && (isOrderCreated || containsPaymentInstructions(finalReply))) {
           await clearMenuState(userId, jid);
         }
