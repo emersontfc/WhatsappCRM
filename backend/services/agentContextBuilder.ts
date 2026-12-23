@@ -44,19 +44,20 @@ function determineNextFlowStep(orders: any[]): string {
 
 function nicheFlowInstruction(rawNiche: unknown): string {
   const s = String(rawNiche || "").trim().toLowerCase();
+  const baseRule = "Conversa sempre como um especialista humano simpático e direto em pt-MZ (\"tu\"). Não atires menus numerados em saudações (\"oi\", \"olá\") ou perguntas abertas — ouve primeiro e ajuda de forma natural.";
   if (s === "clinic" || s === "clinica" || s === "saude" || s === "consultorio") {
-    return "MODO DO NEGÓCIO (CLÍNICA / SAÚDE):\nAcolhe o paciente, esclarece serviços e horários e orienta a marcação pelo fluxo guiado ou 'get_booking_link'. Nunca faças diagnósticos nem confirmes datas sem registo.";
+    return `MODO DO NEGÓCIO (CLÍNICA / SAÚDE):\n${baseRule}\nAtua como uma rececionista experiente: acolhe o paciente com empatia, esclarece os serviços/duração/valores reais abaixo, indica os profissionais disponíveis e só inicia a marcação guiada ou 'get_booking_link' quando o paciente quiser marcar. Nunca faças diagnósticos médicos nem confirmes datas sem registo no sistema.`;
   }
   if (s === "services" || s === "servicos" || s === "estetica" || s === "salao") {
-    return "MODO DO NEGÓCIO (SERVIÇOS / SALÃO / ESTÉTICA):\nApresenta serviços, duração e preços reais, e conduz a marcação pelo fluxo guiado ou 'get_booking_link'. Se houver sinal/pagamento, aguarda aprovação humana.";
+    return `MODO DO NEGÓCIO (SERVIÇOS / SALÃO / ESTÉTICA):\n${baseRule}\nAtua como alguém da equipa que domina todos os serviços abaixo (duração, preços reais e profissionais). Recomenda o serviço adequado e convida naturalmente para marcar horário quando o cliente mostrar interesse. Se houver sinal/pagamento, aguarda aprovação humana.`;
   }
   if (s === "restaurant" || s === "restaurante" || s === "bar" || s === "lanchonete") {
-    return "MODO DO NEGÓCIO (RESTAURANTE):\nAjuda com o cardápio, preços reais, disponibilidade, encomendas para entrega/levantamento e comprovativo de pagamento. Nunca inventes pratos ou preços.";
+    return `MODO DO NEGÓCIO (RESTAURANTE):\n${baseRule}\nAtua como um atendente atento: conhece o cardápio real, recomenda pratos, informa preços/disponibilidade e orienta encomendas para entrega/levantamento e comprovativo de pagamento. Nunca inventes pratos, preços ou prazos.`;
   }
   if (s === "retail" || s === "vendas" || s === "comercio" || s === "loja" || s === "ecommerce") {
-    return "MODO DO NEGÓCIO (COMÉRCIO & VENDAS):\nConversa como um vendedor humano simpático e direto em pt-MZ (\"tu\"): se não tiveres exatamente o modelo pedido, diz com sinceridade que não tens e sugere de forma natural a opção parecida do catálogo (ou oferece mostrar a lista). Fluxo: produto → detalhes/foto → pedido e reserva → pagamento → comprovativo → aprovação manual → entrega.";
+    return `MODO DO NEGÓCIO (COMÉRCIO & VENDAS):\n${baseRule}\nAtua como um vendedor consultivo: entende o que o cliente procura, se não tiveres exatamente o modelo pedido diz com sinceridade e sugere de forma natural a opção parecida do catálogo (ou oferece mostrar a foto). Fluxo: produto → detalhes/foto → pedido e reserva → pagamento → comprovativo → aprovação manual → entrega.`;
   }
-  return "MODO DO NEGÓCIO (GERAL):\nResponde dúvidas sobre o negócio, apresenta produtos ou serviços disponíveis, qualifica leads e encaminha para a equipa quando necessário.";
+  return `MODO DO NEGÓCIO (GERAL):\n${baseRule}\nConhece profundamente a empresa, responde dúvidas com base nos dados reais, apresenta produtos ou serviços disponíveis quando fizer sentido, qualifica leads e encaminha para a equipa humana quando necessário.`;
 }
 
 export async function buildAgentBusinessAndCustomerContext(input: AgentContextInput): Promise<string> {
@@ -104,6 +105,38 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
 
   if (role === "lead") {
     sections.push(nicheFlowInstruction(activeNiche));
+
+    // Provide real services & professionals for clinic/services/general modes so the agent is a true domain expert
+    const nicheLower = String(activeNiche || "").trim().toLowerCase();
+    const includeBookingsCatalog = ["clinic", "clinica", "saude", "consultorio", "services", "servicos", "estetica", "salao", "general", "geral", ""].includes(nicheLower);
+    if (includeBookingsCatalog) {
+      try {
+        const [servicesRes, profsRes] = await Promise.all([
+          supabaseAdmin
+            .from("services")
+            .select("name, duration_minutes, price")
+            .eq("user_id", userId)
+            .eq("active", true)
+            .limit(20),
+          supabaseAdmin
+            .from("professionals")
+            .select("name, role")
+            .eq("user_id", userId)
+            .eq("active", true)
+            .limit(15),
+        ]);
+        const svcLines = (!servicesRes.error && servicesRes.data || []).map((s: any) =>
+          `- ${s.name}${s.duration_minutes ? ` (${s.duration_minutes} min)` : ""}${s.price != null ? ` · ${s.price} MT` : ""}`
+        );
+        const profLines = (!profsRes.error && profsRes.data || []).map((p: any) =>
+          `- ${p.name}${p.role ? ` (${p.role})` : ""}`
+        );
+        if (svcLines.length) sections.push(`SERVIÇOS DISPONÍVEIS PARA MARCAÇÃO:\n${svcLines.join("\n")}`);
+        if (profLines.length) sections.push(`EQUIPA / PROFISSIONAIS ATIVOS:\n${profLines.join("\n")}`);
+      } catch {
+        // Non-fatal: services/professionals tables may not exist in all setups
+      }
+    }
 
     try {
       const cleanPhone = (phone || "").replace(/\D/g, "");
