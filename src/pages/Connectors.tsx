@@ -19,6 +19,7 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { usePlanAccess } from "../lib/usePlanAccess";
 import PlanLockCard from "../components/PlanLockCard";
+import { WebhooksConnectorCard } from "../components/WebhooksConnectorCard";
 
 interface GoogleCalendarStatus {
   configured: boolean;
@@ -50,13 +51,6 @@ function formatLastSynced(iso: string | null): string {
 }
 
 const UPCOMING_CONNECTORS = [
-  {
-    id: "webhook-n8n",
-    name: "Webhook / n8n",
-    description:
-      "Envia eventos de marcações, leads e pedidos em tempo real para o n8n, Make ou o teu próprio servidor.",
-    icon: Webhook,
-  },
   {
     id: "google-sheets",
     name: "Google Sheets",
@@ -320,6 +314,9 @@ function ConnectorsUnlocked() {
           )}
         </div>
       </section>
+
+      {/* Active connector: Webhooks */}
+      <WebhooksConnectorCard />
 
       {/* Upcoming connectors */}
       <section className="space-y-3">

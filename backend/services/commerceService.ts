@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { emitWebhookEvent } from "./webhooks.ts";
 import { loadProductFile, PRODUCT_FILE_LIMIT, ProductFileError } from "./catalogDeliverables.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
@@ -106,6 +107,14 @@ export class CommerceService {
     });
     if (error) throw error;
     if (!order?.id || !order?.order_number) throw new Error("Order write returned no identifier");
+    emitWebhookEvent(params.userId, "order.created", {
+      order_id: order.id,
+      order_number: order.order_number,
+      customer_phone: order.customer_phone ?? params.customerPhone,
+      total_amount: order.total_amount ?? null,
+      currency: order.currency ?? "MT",
+      status: order.status ?? "awaiting_payment",
+    });
     return { order };
   }
 
@@ -152,6 +161,14 @@ export class CommerceService {
     void this.syncLeadStage(adminUserId, order.contact_id ?? null, order.customer_phone ?? "", "venda_fechada", orderId);
     try {
       const fulfillment = await this.fulfillOrder(orderId, adminUserId, team);
+      emitWebhookEvent(adminUserId, "order.paid", {
+        order_id: order?.id ?? orderId,
+        order_number: order?.order_number ?? null,
+        total_amount: order?.total_amount ?? null,
+        currency: order?.currency ?? "MT",
+        payment_method: confirmation.method ?? null,
+        reference: confirmation.reference ?? null,
+      });
       return { success: true, order, fulfillment };
     } catch {
       return { success: true, order,
