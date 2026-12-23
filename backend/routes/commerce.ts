@@ -15,6 +15,7 @@ import { formatAgentOrderPaymentReply } from "../services/agentPaymentReply.ts";
 import { makePlatformChecks } from "../services/platformChecks.ts";
 
 import { PRODUCT_FILE_LIMIT, productFilename, storeProductFile } from "../services/catalogDeliverables.ts";
+import { cleanMetadataRecord } from "../../shared/nicheMetadata.ts";
 import { downloadPaymentProofAttachment } from "./groupProofs.ts";
 
 const router = express.Router();
@@ -22,12 +23,12 @@ const platform = makePlatformChecks(supabaseAdminConfigured);
 const ownerOnly = requireCommerceRole("owner");
 const salesTeam = requireCommerceRole("owner", "operator");
 const financeTeam = requireCommerceRole("owner", "finance_admin");
-const productFields = "id,name,description,price,currency,category,stock,type,deliverable_name,image_url";
+const productFields = "id,name,description,price,currency,category,stock,type,deliverable_name,image_url,metadata";
 const productFieldsLegacy = "id,name,description,price,currency,category,stock,type,deliverable_name";
 const isMissingImageColumn = (err: unknown) => {
   const code = String((err as { code?: string })?.code || "");
   const msg = String((err as { message?: string })?.message || "");
-  return code === "42703" || code === "PGRST204" || /image_url/i.test(msg);
+  return code === "42703" || code === "PGRST204" || /image_url|metadata/i.test(msg);
 };
 const productUploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(productUploadsDir)) fs.mkdirSync(productUploadsDir, { recursive: true });
@@ -152,7 +153,13 @@ router.get("/products", salesTeam, async (req: CommerceRequest, res) => {
 router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, res) => {
   const { accountId: userId, role } = req.commerce!;
 
-  const { name, description, price, currency, category, stock, type, digital_content, image_url } = req.body;
+  const { name, description, price, currency, category, stock, type, digital_content, image_url, metadata } = req.body;
+  let parsedMetadata: Record<string, string> = {};
+  if (typeof metadata === "string" && metadata.trim()) {
+    try { parsedMetadata = cleanMetadataRecord(JSON.parse(metadata)); } catch { parsedMetadata = {}; }
+  } else if (metadata && typeof metadata === "object") {
+    parsedMetadata = cleanMetadataRecord(metadata);
+  }
   const file = req.file;
   const filename = file && productFilename(file);
   if (file && (!filename || (type && type !== "digital"))) {
@@ -181,9 +188,11 @@ router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, 
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
-    const withImage = typeof image_url === "string" && image_url.trim()
-      ? { ...baseInsert, image_url: image_url.trim() }
-      : baseInsert;
+    const withImage = {
+      ...baseInsert,
+      ...(typeof image_url === "string" && image_url.trim() ? { image_url: image_url.trim() } : {}),
+      ...(Object.keys(parsedMetadata).length ? { metadata: parsedMetadata } : {}),
+    };
 
     let { data: product, error } = await supabaseAdmin
       .from("products")

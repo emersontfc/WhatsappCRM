@@ -34,6 +34,7 @@ import { cn } from "../lib/utils";
 import { isSellerMethod, sellerMethods, sellerReservationLabel, type OrderPayment, type RecipientEvidence } from "../../shared/seller";
 import { sellerTeamRoles, type SellerTeamRole } from "../../shared/sellerTeam";
 import { getStoredNiche, fetchBusinessProfile, type CanonicalBusinessType } from "../lib/niches";
+import { NICHE_PRODUCT_FIELDS, formatProductMetadataLine } from "../../shared/nicheMetadata";
 
 const ORDERS_NICHE_COPY: Record<CanonicalBusinessType, {
   title: string;
@@ -149,6 +150,7 @@ interface Product {
   digital_content?: string;
   deliverable_name?: string;
   image_url?: string | null;
+  metadata?: Record<string, string> | null;
 }
 
 interface Order {
@@ -339,6 +341,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     return () => { active = false; window.removeEventListener("crm_niche_changed", onChange); };
   }, []);
   const nicheCopy = ORDERS_NICHE_COPY[activeNiche] || ORDERS_NICHE_COPY.general;
+  const nicheFields = NICHE_PRODUCT_FIELDS[activeNiche] || [];
+  const [productMetadata, setProductMetadata] = useState<Record<string, string>>({});
 
   const [showProductModal, setShowProductModal] = useState(false);
   const [newProduct, setNewProduct] = useState({
@@ -631,10 +635,12 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     try {
       const body = new FormData();
       for (const [key, value] of Object.entries(newProduct)) body.append(key, value);
+      const hasMeta = Object.values(productMetadata).some((v) => String(v || "").trim());
+      if (hasMeta) body.append("metadata", JSON.stringify(productMetadata));
       if (newProduct.type === "digital" && productFile) body.append("file", productFile);
       const res = await commerceFetch("/api/commerce/products", {
         method: "POST",
-        body: productFile && newProduct.type === "digital" ? body : JSON.stringify(newProduct)
+        body: productFile && newProduct.type === "digital" ? body : JSON.stringify({ ...newProduct, ...(hasMeta ? { metadata: productMetadata } : {}) })
       });
 
       if (res.success) {
@@ -643,6 +649,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
         }
         setProductFile(null);
         setProductImageFile(null);
+        setProductMetadata({});
         toast.success("Produto registado com sucesso!");
         setShowProductModal(false);
         setNewProduct({
@@ -1308,6 +1315,11 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                       </div>
                     </div>
                     <h3 className="text-base font-bold text-slate-900 mt-1.5 line-clamp-1">{prod.name}</h3>
+                    {formatProductMetadataLine(prod.metadata) && (
+                      <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2 py-1">
+                        {formatProductMetadataLine(prod.metadata)}
+                      </p>
+                    )}
                     <p className="text-xs text-slate-500 line-clamp-2">{prod.description || "Sem descrição."}</p>
                   </div>
                 </div>
@@ -1732,6 +1744,37 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     </select>
                   </div>
 
+                  {nicheFields.length > 0 && (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5 space-y-3">
+                      <p className="text-xs font-bold text-emerald-900">Detalhes específicos deste modo</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {nicheFields.map((field) => (
+                          <div key={field.key}>
+                            <label className="text-[11px] font-bold text-slate-700">{field.label}</label>
+                            {field.type === "select" ? (
+                              <select
+                                className="w-full h-9 mt-1 px-2.5 rounded-lg border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                                value={productMetadata[field.key] || ""}
+                                onChange={(e) => setProductMetadata({ ...productMetadata, [field.key]: e.target.value })}
+                              >
+                                {(field.options || []).map((opt) => (
+                                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <Input
+                                className="h-9 mt-1 text-xs bg-white"
+                                placeholder={field.placeholder}
+                                value={productMetadata[field.key] || ""}
+                                onChange={(e) => setProductMetadata({ ...productMetadata, [field.key]: e.target.value })}
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div>
                     <label className="text-xs font-bold text-slate-700">Descrição Comercial</label>
                     <textarea
@@ -1821,6 +1864,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                           <strong>1. {newProduct.name.trim() || "Nome do produto"}</strong><br />
                           💰 {newProduct.price ? Number(newProduct.price).toLocaleString("pt-MZ") : "0"} MT · {newProduct.stock || "0"} em stock
                         </p>
+                        {formatProductMetadataLine(productMetadata) && (
+                          <p className="text-emerald-800 font-medium">{formatProductMetadataLine(productMetadata)}</p>
+                        )}
                         {newProduct.description.trim() && (
                           <p className="italic text-slate-600">{newProduct.description.trim()}</p>
                         )}

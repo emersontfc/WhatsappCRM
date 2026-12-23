@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { sellerMethods, sellerMethodKeys, type SellerMethod } from "../../shared/seller.ts";
 import { sellerSettings } from "./sellerWorkspace.ts";
+import { formatProductMetadataLine } from "../../shared/nicheMetadata.ts";
 import { isExplicitPurchase, parseQuantityToken, requestedCatalogQuantity } from "./agentFallback.ts";
 
 export type GuidedStep = "choose_product" | "choose_quantity" | "confirm_summary" | "choose_payment";
@@ -209,9 +210,11 @@ export async function processGuidedCatalogStep(params: {
       selected_product_id: product.id,
       quantity: null,
     });
+    const metaLine = formatProductMetadataLine(product.metadata);
     const details = [
       `*${product.name}*`,
       `💰 ${formatMoney(Number(product.price))} ${product.currency || "MT"} · ${product.stock} em stock`,
+      metaLine || "",
       product.description ? `_${String(product.description).trim().slice(0, 180)}_` : "",
       "",
       "Quantas unidades?",

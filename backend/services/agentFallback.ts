@@ -1,5 +1,6 @@
 import type { SellerMethod } from "../../shared/seller.ts";
 import { discoverCatalog } from "./catalogDiscovery.ts";
+import { formatProductMetadataLine } from "../../shared/nicheMetadata.ts";
 
 type CatalogItem = {
   id?: string | null;
@@ -10,6 +11,7 @@ type CatalogItem = {
   currency?: string | null;
   stock?: number | string | null;
   image_url?: string | null;
+  metadata?: Record<string, unknown> | null;
 };
 
 const fold = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -250,7 +252,8 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
       id: item.id, name: item.name!, category: String(item.category ?? "").trim(),
       price: Number(item.price), currency: item.currency || "MT", stock: Number(item.stock),
       description: String(item.description ?? "").trim().slice(0, 180),
-      image_url: typeof item.image_url === "string" && item.image_url.trim() ? item.image_url.trim() : null
+      image_url: typeof item.image_url === "string" && item.image_url.trim() ? item.image_url.trim() : null,
+      metadata: item.metadata ?? null
     }));
   if (catalog.length && !products.length) return null;
 
@@ -323,6 +326,10 @@ export function readCatalogReply(message: string, catalog: CatalogItem[] | null,
     const priceLabel = `${product.price.toLocaleString("pt-MZ")} ${product.currency}`;
     const stockLabel = product.stock > 0 ? `${product.stock} em stock` : "Esgotado";
     blocks.push(`*${idx + 1}. ${product.name}*\n💰 ${priceLabel} · ${stockLabel}`);
+    const metaLine = formatProductMetadataLine(product.metadata);
+    if (metaLine && (!viewingCatalog || selected.length === 1)) {
+      blocks.push(metaLine);
+    }
     if (!viewingCatalog && selected.length === 1 && product.description) {
       blocks.push(`_${product.description}_`);
     }

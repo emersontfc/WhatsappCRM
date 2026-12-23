@@ -58,7 +58,7 @@ export class CommerceService {
   }
 
   async listAgentProducts(userId: string) {
-    const fetchProducts = () => supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock,image_url")
+    const fetchProducts = () => supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock,image_url,metadata")
       .eq("user_id", userId).eq("is_active", true)
       .order("created_at", { ascending: false }).order("id");
     const fetchProductsLegacy = () => supabaseAdmin.from("products").select("id,name,description,price,currency,category,stock")
@@ -76,7 +76,7 @@ export class CommerceService {
     if (firstRes.error) {
       const code = String((firstRes.error as { code?: string })?.code || "");
       const msg = String(firstRes.error.message || "");
-      if (code === "42703" || code === "PGRST204" || /image_url/i.test(msg)) {
+      if (code === "42703" || code === "PGRST204" || /image_url|metadata/i.test(msg)) {
         const legacyRes = await fetchProductsLegacy();
         if (legacyRes.error) throw legacyRes.error;
         productsData = (legacyRes.data ?? []) as any[];
