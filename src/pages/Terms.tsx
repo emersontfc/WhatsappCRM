@@ -138,8 +138,8 @@ export default function Terms() {
                 Para dúvidas, reclamações ou pedidos relacionados com estes termos, contacta:<br />
                 AgentX 2.0 by Kazix — Maputo, Moçambique<br />
                 E-mail:{" "}
-                <a href="mailto:emersontorres42@gmail.com" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
-                  emersontorres42@gmail.com
+                <a href="mailto:suporte@agentx.kazix.site" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
+                  suporte@agentx.kazix.site
                 </a>
               </p>
             </section>

@@ -57,8 +57,8 @@ export default function Privacy() {
                 </a>
                 , recolhe, utiliza, armazena e protege os dados pessoais dos seus utilizadores e dos clientes geridos através do serviço.
                 Para qualquer questão relacionada com privacidade, podes contactar-nos através de{" "}
-                <a href="mailto:emersontorres42@gmail.com" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
-                  emersontorres42@gmail.com
+                <a href="mailto:suporte@agentx.kazix.site" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
+                  suporte@agentx.kazix.site
                 </a>
                 .
               </p>
@@ -147,10 +147,10 @@ export default function Privacy() {
             <section>
               <h2 className="text-xl font-semibold text-white">5. Armazenamento e segurança</h2>
               <p className="mt-3">
-                Os dados da aplicação são armazenados em <strong className="text-slate-100">Supabase</strong> com políticas de isolamento
-                ao nível da linha (<strong className="text-slate-100">Row Level Security — RLS</strong>), garantindo que cada conta acede
-                apenas aos seus próprios registos. Os tokens de autenticação OAuth (incluindo os tokens do Google Calendar) são mantidos
-                exclusivamente do lado do servidor e nunca expostos no código do navegador.
+                Os dados da aplicação são armazenados em infraestrutura de nuvem segura com isolamento estrito por conta,
+                garantindo que cada organização acede apenas aos seus próprios registos. As credenciais e tokens de integração
+                (incluindo os do Google Calendar) são mantidos exclusivamente em ambiente protegido no servidor e nunca expostos
+                no navegador.
               </p>
             </section>
 
@@ -166,8 +166,8 @@ export default function Privacy() {
               </p>
               <p className="mt-3">
                 Para pedir acesso, retificação, exportação ou eliminação definitiva dos teus dados pessoais ou da tua conta, envia um e-mail para{" "}
-                <a href="mailto:emersontorres42@gmail.com" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
-                  emersontorres42@gmail.com
+                <a href="mailto:suporte@agentx.kazix.site" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
+                  suporte@agentx.kazix.site
                 </a>
                 . Responderemos no menor prazo razoável.
               </p>
@@ -186,8 +186,8 @@ export default function Privacy() {
               <p className="mt-3">
                 AgentX 2.0 by Kazix — Maputo, Moçambique<br />
                 E-mail:{" "}
-                <a href="mailto:emersontorres42@gmail.com" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
-                  emersontorres42@gmail.com
+                <a href="mailto:suporte@agentx.kazix.site" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
+                  suporte@agentx.kazix.site
                 </a>
               </p>
             </section>
