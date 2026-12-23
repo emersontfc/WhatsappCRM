@@ -552,6 +552,8 @@ export default function Landing() {
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <Link to="/docs#messages-inbox" className={"rounded-md text-sm text-slate-300 hover:text-white " + focus}>Conversas e atendimento</Link>
             <Link to="/docs#schedule-messages" className={"rounded-md text-sm text-slate-300 hover:text-white " + focus}>Mensagens e publicações</Link>
+            <Link to="/terms" className={"rounded-md text-sm text-slate-300 hover:text-white " + focus}>Termos de Uso</Link>
+            <Link to="/privacy" className={"rounded-md text-sm text-slate-300 hover:text-white " + focus}>Política de Privacidade</Link>
           </div>
           <p className="text-sm text-slate-400">© {new Date().getFullYear()} AgentX</p>
         </div>
