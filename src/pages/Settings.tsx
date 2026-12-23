@@ -793,13 +793,23 @@ export default function Settings() {
                   </p>
                 </div>
 
-                <Button
-                  onClick={() => navigate("/")}
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-2 shrink-0 h-10 px-4 shadow-sm shadow-emerald-600/20"
-                >
-                  <span>Abrir Início</span>
-                  <ArrowRight size={14} />
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate("/models")}
+                    className="rounded-xl border-emerald-200 text-emerald-800 hover:bg-emerald-50 font-bold text-xs gap-2 h-10 px-4"
+                  >
+                    <span>Packs prontos</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                  <Button
+                    onClick={() => navigate("/")}
+                    className="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs gap-2 h-10 px-4 shadow-sm shadow-emerald-600/20"
+                  >
+                    <span>Abrir Início</span>
+                    <ArrowRight size={14} />
+                  </Button>
+                </div>
               </div>
             </div>
           ) : activeTab === "keys" ? (
