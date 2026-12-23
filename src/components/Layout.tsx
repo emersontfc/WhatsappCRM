@@ -121,16 +121,18 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     }
   };
 
-  // Navigation items for the sidebar organized by clean product sections
+  const navLabels = NICHE_CONFIGS[activeNiche]?.navLabels;
+
+  // Navigation items for the sidebar organized by clean product sections (labels adapt to active business mode)
   const sections = [
     {
       title: "Operação",
       items: [
         { name: "Início", path: "/dashboard", icon: LayoutDashboard },
         { name: "Mensagens", path: "/messages", icon: MessageCircle },
-        { name: "Pedidos e catálogo", path: "/orders", icon: ShoppingCart },
-        { name: "Marcações", path: "/appointments", icon: CalendarCheck },
-        { name: "Contactos", path: "/contacts", icon: Users },
+        { name: navLabels?.orders || "Pedidos e catálogo", path: "/orders", icon: ShoppingCart },
+        { name: navLabels?.appointments || "Marcações", path: "/appointments", icon: CalendarCheck },
+        { name: navLabels?.contacts || "Contactos", path: "/contacts", icon: Users },
       ]
     },
     {
@@ -148,7 +150,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       items: [
         { name: "Grupos", path: "/groups", icon: Users2, premiumOnly: true },
         { name: "Publicações e Campanhas", path: "/schedule", icon: Clock, premiumOnly: true },
-        { name: "Cobranças", path: "/subscriptions", icon: Repeat },
+        { name: navLabels?.subscriptions || "Cobranças", path: "/subscriptions", icon: Repeat },
       ]
     },
     {

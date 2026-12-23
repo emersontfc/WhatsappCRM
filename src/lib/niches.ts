@@ -30,12 +30,11 @@ export type CanonicalBusinessType =
   | "retail"
   | "restaurant"
   | "services"
-  | "salon"
   | "pharmacy"
   | "real_estate"
   | "education"
   | "auto";
-export type BusinessNiche = CanonicalBusinessType | "geral" | "clinica" | "vendas" | "servicos" | "imobiliaria" | "escola" | "oficina" | "farmacia" | "barbearia";
+export type BusinessNiche = CanonicalBusinessType | "geral" | "clinica" | "vendas" | "servicos" | "salon" | "imobiliaria" | "escola" | "oficina" | "farmacia" | "barbearia";
 
 export function toCanonicalNiche(raw: string | null | undefined): CanonicalBusinessType {
   if (!raw) return "general";
@@ -44,12 +43,18 @@ export function toCanonicalNiche(raw: string | null | undefined): CanonicalBusin
   if (lower === "pharmacy" || lower === "farmacia" || lower === "drogaria") return "pharmacy";
   if (lower === "retail" || lower === "vendas" || lower === "comercio" || lower === "loja" || lower === "ecommerce") return "retail";
   if (lower === "restaurant" || lower === "restaurante" || lower === "bar" || lower === "lanchonete") return "restaurant";
-  if (lower === "salon" || lower === "salao" || lower === "barbearia" || lower === "estetica") return "salon";
+  if (lower === "salon" || lower === "salao" || lower === "barbearia" || lower === "estetica" || lower === "services" || lower === "servicos") return "services";
   if (lower === "auto" || lower === "oficina" || lower === "mecanica" || lower === "viaturas" || lower === "rentacar") return "auto";
   if (lower === "real_estate" || lower === "imobiliaria" || lower === "imoveis" || lower === "arrendamento") return "real_estate";
   if (lower === "education" || lower === "escola" || lower === "cursos" || lower === "formacao" || lower === "explicacoes") return "education";
-  if (lower === "services" || lower === "servicos") return "services";
   return "general";
+}
+
+export interface NicheNavLabels {
+  orders?: string;
+  appointments?: string;
+  contacts?: string;
+  subscriptions?: string;
 }
 
 export interface NicheConfig {
@@ -60,6 +65,7 @@ export interface NicheConfig {
   tagline: string;
   description: string;
   features: string[];
+  navLabels?: NicheNavLabels;
   kpi1: { label: string; icon: any; color: string; bg: string };
   kpi2: { label: string; icon: any; color: string; bg: string };
   kpi3: { label: string; icon: any; color: string; bg: string };
@@ -95,6 +101,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     id: "clinic",
     label: "Clínica & Saúde",
     badge: "Consultório e clínica",
+    navLabels: { orders: "Pagamentos", appointments: "Consultas", contacts: "Pacientes" },
     icon: Stethoscope,
     tagline: "Agenda de consultas, serviços, profissionais e lembretes por WhatsApp.",
     description: "Ideal para clínicas médicas, dentistas, psicólogos, consultórios e laboratórios que precisam gerenciar horários e pacientes.",
@@ -116,6 +123,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     id: "retail",
     label: "Comércio & Vendas",
     badge: "Modo Comercial & Pipeline",
+    navLabels: { orders: "Pedidos e catálogo", contacts: "Clientes" },
     icon: TrendingUp,
     tagline: "Funil de vendas, catálogo de produtos, pedidos e fechamento comercial.",
     description: "Ideal para lojas físicas e digitais, corretores, agências e distribuidores focados em pedidos e conversão de leads.",
@@ -156,11 +164,12 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
   },
   services: {
     id: "services",
-    label: "Serviços & Estética",
-    badge: "Serviços e estética",
+    label: "Barbearia, Salão & Estética",
+    badge: "Beleza, Corte e Marcações",
+    navLabels: { orders: "Produtos e pagamentos", appointments: "Agenda", contacts: "Clientes" },
     icon: Scissors,
     tagline: "Agenda de serviços, horários por profissional e lembretes por WhatsApp.",
-    description: "Ideal para barbearias, salões de beleza, spas, personal trainers e profissionais liberais que atendem por marcação.",
+    description: "Ideal para barbearias, salões de beleza, manicure, spas, personal trainers e profissionais que atendem por marcação.",
     features: ["Marcação de Sessões", "Cardápio de Serviços", "Avisos por WhatsApp", "Histórico de Clientes"],
     kpi1: { label: "Horários Marcados", icon: CalendarCheck, color: "text-emerald-600", bg: "bg-emerald-50" },
     kpi2: { label: "Clientes Atendidos", icon: UserCheck, color: "text-blue-600", bg: "bg-blue-50" },
@@ -175,31 +184,11 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
       { label: "Assistente 24h (IA)", icon: Bot, path: "/agent" },
     ]
   },
-  salon: {
-    id: "salon",
-    label: "Barbearia & Salão",
-    badge: "Beleza, Corte e Marcações",
-    icon: Scissors,
-    tagline: "Agenda de cortes, tratamentos, equipa e lembretes automáticos por WhatsApp.",
-    description: "Feito para barbearias, salões de beleza, manicure, cabeleireiros e estética que vivem de marcações.",
-    features: ["Agenda por Profissional", "Preçário de Serviços", "Lembretes 24 h e 2 h", "Link de Marcação"],
-    kpi1: { label: "Marcações do Dia", icon: CalendarCheck, color: "text-emerald-600", bg: "bg-emerald-50" },
-    kpi2: { label: "Clientes Atendidos", icon: UserCheck, color: "text-blue-600", bg: "bg-blue-50" },
-    kpi3: { label: "Lembretes Enviados", icon: BellRing, color: "text-purple-600", bg: "bg-purple-50" },
-    leadsTitle: "Próximos Clientes na Agenda",
-    leadsSubtitle: "Cortes e tratamentos marcados pelo WhatsApp",
-    emptyLeadsText: "Nenhuma marcação pendente neste momento.",
-    quickActions: [
-      { label: "Abrir Agenda", icon: CalendarPlus, path: "/appointments", isPrimary: true },
-      { label: "Ver Conversas", icon: MessageSquare, path: "/messages" },
-      { label: "Equipa", icon: Users, path: "/team" },
-      { label: "Rececionista IA", icon: Bot, path: "/agent" },
-    ]
-  },
   pharmacy: {
     id: "pharmacy",
     label: "Farmácia & Saúde",
     badge: "Catálogo, Stock e Receitas",
+    navLabels: { orders: "Medicamentos e pedidos", contacts: "Clientes" },
     icon: Pill,
     tagline: "Stock controlado, pedidos rápidos e encaminhamento humano para receitas.",
     description: "Ideal para farmácias, parafarmácias e lojas de bem-estar com venda direta e atenção farmacêutica.",
@@ -221,6 +210,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     id: "real_estate",
     label: "Imobiliária",
     badge: "Imóveis, Fotos e Leads",
+    navLabels: { orders: "Imóveis e reservas", appointments: "Visitas", contacts: "Interessados" },
     icon: Building2,
     tagline: "Qualificação de interessados, envio de fotos dos imóveis e agendamento de visitas.",
     description: "Pensado para mediadores, arrendamento, venda de casas, apartamentos e terrenos.",
@@ -242,6 +232,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     id: "education",
     label: "Escola & Cursos",
     badge: "Matrículas e Cobranças",
+    navLabels: { orders: "Cursos e taxas", appointments: "Entrevistas", contacts: "Alunos", subscriptions: "Propinas" },
     icon: GraduationCap,
     tagline: "Captação de alunos, informações de turmas, matrículas e lembretes de propinas.",
     description: "Ideal para escolas, centros de formação, cursos online, explicadores e academias.",
@@ -263,6 +254,7 @@ const BASE_NICHE_CONFIGS: Record<CanonicalBusinessType, NicheConfig> = {
     id: "auto",
     label: "Oficina & Auto",
     badge: "Serviços, Peças e Viaturas",
+    navLabels: { orders: "Peças e pedidos", appointments: "Revisões", contacts: "Clientes" },
     icon: Car,
     tagline: "Marcação de revisões, orçamentos de reparação, venda de peças e avisos de entrega.",
     description: "Perfeito para oficinas mecânicas, lava-jatos, rent-a-car e stands de viaturas.",
