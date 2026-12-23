@@ -32,8 +32,16 @@ export function isOperatorSelfChat(jid: string, fromMe: boolean, identity: Linke
 }
 
 export const operatorCommands = [
-  "/agentx mensagens", "/agentx leads", "/agentx agenda",
-  "/agentx pedidos", "/agentx comprovativos",
+  "/agentx resumo (ou: resumo do dia)",
+  "/agentx vendas-hoje (ou: vendas de hoje)",
+  "/agentx vendas-semana (ou: vendas da semana)",
+  "/agentx vendas-mes (ou: vendas do mês)",
+  "/agentx stock-baixo (ou: stock baixo)",
+  "/agentx comprovativos (ou: o que falta aprovar)",
+  "/agentx pedidos · /agentx clientes · /agentx agenda",
+  "/agentx mensagens · /agentx leads",
+  "/agentx ia on | /agentx ia off (ligar/desligar IA)",
+  "/agentx cancelar AGX-...",
   "/agentx pausar 258851234567 | Motivo opcional",
   "/agentx retomar 258851234567",
   "/agentx status Texto da publicação",
@@ -57,6 +65,24 @@ export function parseOperatorCommand(text: string) {
   }
   if (/^vendas de hoje$/.test(folded)) {
     return { command: "vendas-hoje", argument: "" };
+  }
+  if (/^(?:vendas da semana|relatorio semanal)$/.test(folded)) {
+    return { command: "vendas-semana", argument: "" };
+  }
+  if (/^(?:vendas do mes|relatorio mensal)$/.test(folded)) {
+    return { command: "vendas-mes", argument: "" };
+  }
+  if (/^(?:resumo|resumo do dia|relatorio|relatorio de hoje)$/.test(folded)) {
+    return { command: "resumo", argument: "" };
+  }
+  if (/^(?:quantos clientes|total de clientes|clientes)$/.test(folded)) {
+    return { command: "clientes", argument: "" };
+  }
+  if (/^(?:ligar|ativar|retomar) (?:a )?ia$/.test(folded)) {
+    return { command: "ia", argument: "on" };
+  }
+  if (/^(?:desligar|pausar|parar) (?:a )?ia$/.test(folded)) {
+    return { command: "ia", argument: "off" };
   }
   return null;
 }
@@ -263,6 +289,138 @@ async function operatorReply(transport: OperatorTransport, userId: string, jid: 
     ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, 5)
       .map(({ at, name }) => `• ${date.format(new Date(at))} · ${name}`);
     return lines.length ? ["Próximos envios", ...lines].join("\n") : "Sem envios pendentes.";
+  }
+
+  if (command === "resumo" || command === "vendas-semana" || command === "vendas-mes") {
+    const daysBack = command === "vendas-mes" ? 29 : command === "vendas-semana" ? 6 : 0;
+    const since = new Date();
+    since.setUTCHours(0, 0, 0, 0);
+    since.setUTCDate(since.getUTCDate() - daysBack);
+    const sinceIso = since.toISOString();
+
+    const [ordersRes, proofsRes, lowStockRes, leadsRes, contactsRes, apptsRes] = await Promise.all([
+      supabaseAdmin
+        .from("orders")
+        .select("status,total_amount,currency,order_items(product_name,quantity,total_price)")
+        .eq("user_id", userId)
+        .gte("created_at", sinceIso),
+      supabaseAdmin
+        .from("payment_verifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("status", "pending"),
+      supabaseAdmin
+        .from("products")
+        .select("name,stock")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .lte("stock", 5)
+        .order("stock", { ascending: true })
+        .limit(5),
+      supabaseAdmin
+        .from("leads")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("created_at", sinceIso),
+      supabaseAdmin
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId),
+      supabaseAdmin
+        .from("appointments")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .gte("created_at", sinceIso),
+    ]);
+
+    const orders = (ordersRes.data ?? []) as any[];
+    let approved = 0;
+    let pending = 0;
+    let revenue = 0;
+    const topMap = new Map<string, { qty: number; rev: number }>();
+    for (const o of orders) {
+      const st = String(o.status || "");
+      if (["paid", "fulfilled", "completed", "delivered"].includes(st)) {
+        approved++;
+        revenue += Number(o.total_amount) || 0;
+      } else if (["created", "awaiting_payment", "verification_pending"].includes(st)) {
+        pending++;
+      }
+      if (!["cancelled", "rejected", "expired"].includes(st)) {
+        for (const it of o.order_items || []) {
+          const name = String(it.product_name || "Produto");
+          const prev = topMap.get(name) || { qty: 0, rev: 0 };
+          prev.qty += Number(it.quantity) || 0;
+          prev.rev += Number(it.total_price) || 0;
+          topMap.set(name, prev);
+        }
+      }
+    }
+    const periodLabel = command === "vendas-mes" ? "Últimos 30 dias" : command === "vendas-semana" ? "Últimos 7 dias" : "Hoje";
+    const lines = [
+      `📊 *Resumo — ${periodLabel}*`,
+      `• Vendas aprovadas: *${approved}* (${money.format(revenue)} MT)`,
+      `• Pedidos pendentes: *${pending}*`,
+      `• Comprovativos por rever: *${proofsRes.count || 0}*`,
+      `• Novos leads: *${leadsRes.count || 0}* · Contactos totais: *${contactsRes.count || 0}*`,
+    ];
+    if ((apptsRes.count || 0) > 0) lines.push(`• Marcações no período: *${apptsRes.count}*`);
+    const top = Array.from(topMap.entries()).sort((a, b) => b[1].qty - a[1].qty).slice(0, 5);
+    if (top.length) {
+      lines.push("", "*Top produtos:*");
+      top.forEach(([n, v], i) => lines.push(`${i + 1}. ${n} — ${v.qty} un (${money.format(v.rev)} MT)`));
+    }
+    if (lowStockRes.data?.length) {
+      lines.push("", "*⚠️ Stock baixo (≤5):*");
+      lowStockRes.data.forEach((p: any) => lines.push(`• ${p.name}: *${p.stock} un*`));
+    }
+    return lines.join("\n");
+  }
+
+  if (command === "clientes") {
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+    const [contactsRes, leadsTodayRes] = await Promise.all([
+      supabaseAdmin.from("contacts").select("id", { count: "exact", head: true }).eq("user_id", userId),
+      supabaseAdmin.from("leads").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", todayStart.toISOString()),
+    ]);
+    return `👥 *Base de contactos*\n• Total de contactos: *${contactsRes.count || 0}*\n• Novos leads hoje: *${leadsTodayRes.count || 0}*`;
+  }
+
+  if (command === "ia") {
+    const mode = argument.toLowerCase();
+    if (!["on", "off", "ligar", "desligar", "ativar", "pausar"].includes(mode)) {
+      return "Usa /agentx ia on ou /agentx ia off.";
+    }
+    const nextActive = ["on", "ligar", "ativar"].includes(mode);
+    const { error } = await supabaseAdmin
+      .from("ai_agents")
+      .update({ is_active: nextActive, updated_at: new Date().toISOString() })
+      .eq("user_id", userId);
+    if (error) throw error;
+    return nextActive
+      ? "✅ Agente IA *LIGADO*. A IA voltou a responder automaticamente às novas conversas."
+      : "⏸️ Agente IA *DESLIGADO*. As vendas automáticas, catálogo com foto e menu continuam ativos.";
+  }
+
+  if (command === "cancelar") {
+    const ref = argument.trim().toUpperCase();
+    if (!/^AGX-[A-Z0-9-]+$/.test(ref)) {
+      return "Usa /agentx cancelar AGX-XXXXXX.";
+    }
+    const { data: order } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, status")
+      .eq("user_id", userId)
+      .eq("order_number", ref)
+      .maybeSingle();
+    if (!order) return `Pedido ${ref} não encontrado.`;
+    if (!["created", "awaiting_payment", "verification_pending"].includes(String(order.status))) {
+      return `O pedido ${ref} está com estado "${orderStatuses[order.status] || order.status}" e não pode ser cancelado por aqui.`;
+    }
+    const { error } = await supabaseAdmin.rpc("agentx_seller_cancel_order", { p_user: userId, p_order: order.id });
+    if (error) throw error;
+    return `Pedido *${order.order_number}* cancelado e stock devolvido.`;
   }
 
   const [first, second, ...rest] = argument.split("|").map((part) => part.trim());
