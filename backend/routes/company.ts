@@ -6,16 +6,30 @@ import { clearUserMenuStates } from "../automationManager.ts";
 
 const router = Router();
 
-export const CANONICAL_BUSINESS_TYPES = ["general", "clinic", "retail", "restaurant", "services"] as const;
+export const CANONICAL_BUSINESS_TYPES = [
+  "general",
+  "clinic",
+  "retail",
+  "restaurant",
+  "services",
+  "pharmacy",
+  "real_estate",
+  "education",
+  "auto"
+] as const;
 export type CanonicalBusinessType = typeof CANONICAL_BUSINESS_TYPES[number];
 
 export function normalizeBusinessType(raw: string): CanonicalBusinessType {
   if (!raw) return "general";
   const lower = raw.trim().toLowerCase();
-  if (lower === "clinic" || lower === "clinica" || lower === "saude") return "clinic";
-  if (lower === "retail" || lower === "vendas" || lower === "comercio" || lower === "ecommerce") return "retail";
-  if (lower === "restaurant" || lower === "restaurante" || lower === "bar" || lower === "alimentacao") return "restaurant";
-  if (lower === "services" || lower === "servicos" || lower === "estetica") return "services";
+  if (lower === "clinic" || lower === "clinica" || lower === "saude" || lower === "consultorio") return "clinic";
+  if (lower === "pharmacy" || lower === "farmacia" || lower === "drogaria") return "pharmacy";
+  if (lower === "retail" || lower === "vendas" || lower === "comercio" || lower === "loja" || lower === "ecommerce") return "retail";
+  if (lower === "restaurant" || lower === "restaurante" || lower === "bar" || lower === "alimentacao" || lower === "lanchonete") return "restaurant";
+  if (lower === "services" || lower === "servicos" || lower === "estetica" || lower === "salon" || lower === "salao" || lower === "barbearia") return "services";
+  if (lower === "auto" || lower === "oficina" || lower === "mecanica" || lower === "viaturas" || lower === "rentacar") return "auto";
+  if (lower === "real_estate" || lower === "imobiliaria" || lower === "imoveis" || lower === "arrendamento") return "real_estate";
+  if (lower === "education" || lower === "escola" || lower === "cursos" || lower === "formacao" || lower === "explicacoes") return "education";
   return "general";
 }
 
@@ -108,7 +122,6 @@ router.put("/profile", async (req: AuthRequest, res) => {
 
   const { name, type, description, timezone, settings } = req.body;
 
-  const canonicalType = normalizeBusinessType(type);
   if (timezone !== undefined && (typeof timezone !== "string" || !timezone.trim() || timezone.length > 100)) {
     return res.status(400).json({ success: false, error: "Fuso horário inválido." });
   }
@@ -129,13 +142,15 @@ router.put("/profile", async (req: AuthRequest, res) => {
       .maybeSingle();
 
     const tz = suppliedZone ?? existing?.timezone ?? "Africa/Maputo";
+    const resolvedType = type !== undefined ? normalizeBusinessType(type) : (existing?.type ? normalizeBusinessType(existing.type) : "general");
     let result;
+    const canonicalType = resolvedType;
     if (existing) {
       const { data, error } = await supabaseAdmin
         .from("company_profile")
         .update({
           name: name !== undefined ? name : undefined,
-          type: canonicalType,
+          type: resolvedType,
           description: description !== undefined ? description : undefined,
           timezone: tz,
           settings: settings !== undefined ? settings : undefined,

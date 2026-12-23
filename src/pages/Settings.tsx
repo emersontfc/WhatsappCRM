@@ -55,8 +55,74 @@ export default function Settings() {
   const [keys, setKeys] = useState<LicenseKey[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const tabParam = searchParams.get("tab");
-  const initialTab = tabParam === "niche" ? "niche" : "profile";
-  const [activeTab, setActiveTab] = useState<"profile" | "niche" | "keys" | "users" | "plans" | "settings">(initialTab);
+  const initialTab = tabParam === "niche" ? "niche" : tabParam === "company" ? "company" : "profile";
+  const [activeTab, setActiveTab] = useState<"profile" | "company" | "niche" | "keys" | "users" | "plans" | "settings">(initialTab);
+  const [companyForm, setCompanyForm] = useState({
+    name: "",
+    description: "",
+    business_hours: "",
+    address: "",
+    delivery_info: "",
+    faq: "",
+  });
+  const [savingCompany, setSavingCompany] = useState(false);
+  const [testingReport, setTestingReport] = useState(false);
+
+  useEffect(() => {
+    apiFetch("/api/company/profile")
+      .then((res) => {
+        if (!res?.success || !res.data) return;
+        const s = res.data.settings || {};
+        setCompanyForm({
+          name: res.data.name || "",
+          description: res.data.description || "",
+          business_hours: s.business_hours || "",
+          address: s.address || "",
+          delivery_info: s.delivery_info || "",
+          faq: s.faq || "",
+        });
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSaveCompany = async () => {
+    setSavingCompany(true);
+    try {
+      const res = await apiFetch("/api/company/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          name: companyForm.name.trim() || "Minha Empresa",
+          description: companyForm.description.trim(),
+          settings: {
+            business_hours: companyForm.business_hours.trim(),
+            address: companyForm.address.trim(),
+            delivery_info: companyForm.delivery_info.trim(),
+            faq: companyForm.faq.trim(),
+          },
+        }),
+      });
+      if (res?.success) toast.success("Dados da empresa guardados!");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao guardar dados da empresa.");
+    } finally {
+      setSavingCompany(false);
+    }
+  };
+
+  const handleSendTestReport = async () => {
+    setTestingReport(true);
+    try {
+      const res = await apiFetch("/api/analytics/niche/send-report", {
+        method: "POST",
+        body: JSON.stringify({ period: "day", niche: currentNiche }),
+      });
+      if (res?.success) toast.success("Relatório de teste enviado para o teu WhatsApp!");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível enviar o relatório.");
+    } finally {
+      setTestingReport(false);
+    }
+  };
   const [currentNiche, setCurrentNiche] = useState<BusinessNiche>(getStoredNiche);
   const [isSavingNiche, setIsSavingNiche] = useState(false);
   const [timeZone, setTimeZone] = useState("Africa/Maputo");
@@ -457,6 +523,13 @@ export default function Settings() {
               Meu Perfil
             </Button>
             <Button 
+              variant={activeTab === "company" ? "primary" : "ghost"} 
+              onClick={() => { setActiveTab("company"); setSearchParams({ tab: "company" }); }}
+              className="h-8 text-xs flex-1 md:flex-none"
+            >
+              Dados da Empresa
+            </Button>
+            <Button 
               variant={activeTab === "niche" ? "primary" : "ghost"} 
               onClick={() => { setActiveTab("niche"); setSearchParams({ tab: "niche" }); }}
               className="h-8 text-xs flex-1 md:flex-none gap-1.5"
@@ -649,7 +722,39 @@ export default function Settings() {
                 </div>
                   </CardContent>
                 </Card>
-                <div className="lg:col-span-3">
+                <div className="lg:col-span-3 space-y-6">
+                  {/* Atalhos rápidos + Alertas e Relatórios */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                      <h3 className="text-sm font-bold text-slate-900">Atalhos rápidos de configuração</h3>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => navigate("/seller")} className="justify-between text-xs">
+                          <span>Pagamentos</span><ArrowRight size={13} />
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={() => navigate("/connectors")} className="justify-between text-xs">
+                          <span>Webhooks</span><ArrowRight size={13} />
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={() => navigate("/plans")} className="justify-between text-xs">
+                          <span>Planos</span><ArrowRight size={13} />
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-slate-900">Alertas e Relatório Diário</h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Email de queda: <strong>{profile.email}</strong> · Relatório às 20:00 (Africa/Maputo)
+                          </p>
+                        </div>
+                        <Button type="button" variant="outline" size="sm" disabled={testingReport} onClick={() => void handleSendTestReport()} className="text-xs shrink-0">
+                          {testingReport ? "A enviar..." : "Testar relatório"}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+
                   <WhatsAppOperatorCard agendaLink={true} />
                 </div>
               </div>
@@ -661,6 +766,56 @@ export default function Settings() {
                 </Button>
               </div>
             )
+          ) : activeTab === "company" ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 max-w-3xl">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">Dados da Empresa</h2>
+                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                  Estas informações alimentam automaticamente as respostas do teu Agente IA no WhatsApp.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Nome da empresa</label>
+                  <Input value={companyForm.name} onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })} placeholder="Ex: Loja Kazix" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">Horário de atendimento</label>
+                  <Input value={companyForm.business_hours} onChange={(e) => setCompanyForm({ ...companyForm, business_hours: e.target.value })} placeholder="Ex: Seg–Sáb 08:00–18:00" />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-bold text-slate-700">Localização / Morada</label>
+                  <Input value={companyForm.address} onChange={(e) => setCompanyForm({ ...companyForm, address: e.target.value })} placeholder="Ex: Av. Julius Nyerere, Maputo" />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-bold text-slate-700">Política de entregas</label>
+                  <Input value={companyForm.delivery_info} onChange={(e) => setCompanyForm({ ...companyForm, delivery_info: e.target.value })} placeholder="Ex: Entregas em Maputo e Matola em 24h" />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-bold text-slate-700">Sobre o negócio</label>
+                  <textarea
+                    rows={2}
+                    className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    value={companyForm.description}
+                    onChange={(e) => setCompanyForm({ ...companyForm, description: e.target.value })}
+                    placeholder="Resume em 1–2 frases o que a tua empresa vende ou faz..."
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <label className="text-xs font-bold text-slate-700">Perguntas frequentes (FAQ)</label>
+                  <textarea
+                    rows={3}
+                    className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    value={companyForm.faq}
+                    onChange={(e) => setCompanyForm({ ...companyForm, faq: e.target.value })}
+                    placeholder="Ex: Aceitam pagamento na entrega? Têm garantia de 3 meses?"
+                  />
+                </div>
+              </div>
+              <Button onClick={() => void handleSaveCompany()} disabled={savingCompany} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
+                {savingCompany ? "A guardar..." : "Guardar dados da empresa"}
+              </Button>
+            </div>
           ) : activeTab === "niche" ? (
             <div className="space-y-6">
               <div>
