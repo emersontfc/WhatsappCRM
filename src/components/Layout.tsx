@@ -38,7 +38,7 @@ import { Badge } from "./ui/Badge";
 import { apiFetch } from "../lib/api";
 import { Button } from "./ui/Button";
 import { AgentexCopilot } from "./AgentexCopilot";
-import { DEFAULT_NICHE, NICHE_CONFIGS, toCanonicalNiche, type CanonicalBusinessType } from "../lib/niches";
+import { DEFAULT_NICHE, NICHE_CONFIGS, getStoredNiche, toCanonicalNiche, type CanonicalBusinessType } from "../lib/niches";
 import { usePlanAccess, type PlanFeature } from "../lib/usePlanAccess";
 
 import { getModeLabel, isSecondaryModePath } from '../config/businessModes';
@@ -60,7 +60,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const currentSubscription = subscription?.userId === userId ? subscription : undefined;
   const isAdmin = currentSubscription?.isAdmin ?? false;
   const userPlan = currentSubscription?.plan;
-  const activeNiche = niche?.userId === userId ? niche.type : DEFAULT_NICHE;
+  const activeNiche = niche?.userId === userId ? niche.type : (typeof window !== "undefined" ? getStoredNiche() : DEFAULT_NICHE);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -213,9 +213,15 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         const items: typeof section.items = [];
         for (const item of section.items) {
           if (!canSeePlanPath(item.path)) continue;
+          const overrideLabel =
+            item.path === "/orders" ? navLabels?.orders
+              : item.path === "/appointments" ? navLabels?.appointments
+                : item.path === "/contacts" ? navLabels?.contacts
+                  : item.path === "/subscriptions" ? navLabels?.subscriptions
+                    : undefined;
           const labeled = {
             ...item,
-            name: getModeLabel(activeNiche, item.path, item.name),
+            name: overrideLabel || getModeLabel(activeNiche, item.path, item.name),
           };
           if (
             item.path !== '/orders' &&
