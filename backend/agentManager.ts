@@ -1025,18 +1025,14 @@ export async function handleAgentMessage(whatsappManager: any, userId: string, j
 
           if (toolResult) {
             actionResult = toolResult;
-            const isSalesWrite = ["createorder", "submitpaymentproof", "qualifylead", "create_lead"].includes(String(parsed.tool).trim().toLowerCase());
-            const isDeterministicTool = (role === "lead" && isSalesWrite) ||
-              ["getProductsCatalog", "createOrder", "submitPaymentProof", "get_booking_link"].includes(parsed.tool);
-            const formatted = role === "lead" && isSalesWrite
+            const isStrictSystemTool = ["createorder", "submitpaymentproof", "get_booking_link"].includes(tool);
+            const formatted = role === "lead" && ["createorder", "submitpaymentproof", "qualifylead", "create_lead"].includes(tool)
               ? toolResult.message : formatToolOutputForWhatsApp(parsed.tool, toolResult);
-            if (role === "lead" && isCatalogAgent && tool === "getproductscatalog") {
-              finalReply = formatSalesCatalogue(toolResult);
-            } else if (isDeterministicTool) {
+            if (isStrictSystemTool) {
               finalReply = formatted;
             } else {
-              // Feed the real tool result back to the AI so it reads the output before answering
-              const followUpPrompt = `O utilizador perguntou: "${text}".\nVocê executou a ferramenta "${parsed.tool}" e o sistema retornou:\n${JSON.stringify(toolResult)}\n\nResponda ao utilizador de forma clara, natural e direta com base neste resultado real (sem JSON).`;
+              // Feed the real tool result back to the AI so it answers like a real human salesperson (never discarding its voice)
+              const followUpPrompt = `O cliente escreveu: "${text}".\nResultado real da ferramenta "${parsed.tool}":\n${JSON.stringify(toolResult)}\n\nResponde de forma natural, calorosa e direta em pt-MZ ("tu") como um vendedor/atendente humano, respondendo exatamente ao que o cliente perguntou com base nestes dados reais (sem inventar nada, sem JSON, sem colar menus forçados).`;
               const synthesized = await requestAgentReply(agent, followUpPrompt, context, role, catalogContext);
               finalReply = (synthesized && !synthesized.trim().startsWith("{"))
                 ? synthesized.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/i, "").trim()
