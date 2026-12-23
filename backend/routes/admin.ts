@@ -207,25 +207,43 @@ router.get("/users", async (req, res) => {
   }
 });
 
+const normalizePackNiche = (raw: unknown): string | null => {
+  const s = String(raw ?? "").trim().toLowerCase();
+  if (!s || s === "null" || s === "none") return null;
+  return s.slice(0, 40);
+};
+const isMissingNicheCol = (err: unknown) => {
+  const code = String((err as { code?: string })?.code || "");
+  const msg = String((err as { message?: string })?.message || "");
+  return code === "42703" || code === "PGRST204" || /niche/i.test(msg);
+};
+
 // Pack Management Routes
 router.post("/packs", async (req, res) => {
-  const { name, description, is_public } = req.body;
+  const { name, description, is_public, niche } = req.body;
   
   if (!name) {
     return res.status(400).json({ success: false, error: "Nome do pack é obrigatório." });
   }
 
   try {
-    const { data, error } = await supabaseAdmin
+    const baseRow = {
+      name,
+      description: description || "",
+      is_public: is_public !== undefined ? is_public : true,
+      created_at: new Date().toISOString()
+    };
+    const packNiche = normalizePackNiche(niche);
+    let { data, error } = await supabaseAdmin
       .from("model_packs")
-      .insert({
-        name,
-        description: description || "",
-        is_public: is_public !== undefined ? is_public : true,
-        created_at: new Date().toISOString()
-      })
+      .insert(packNiche ? { ...baseRow, niche: packNiche } : baseRow)
       .select()
       .single();
+    if (error && isMissingNicheCol(error)) {
+      const legacy = await supabaseAdmin.from("model_packs").insert(baseRow).select().single();
+      data = legacy.data;
+      error = legacy.error;
+    }
       
     if (error) throw error;
     
@@ -233,6 +251,94 @@ router.post("/packs", async (req, res) => {
   } catch (err: any) {
     console.error("Failed to create pack:", err);
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.patch("/packs/:id", async (req, res) => {
+  const { id } = req.params;
+  const { name, description, is_public, niche } = req.body;
+  const patch: Record<string, unknown> = {};
+  if (name !== undefined) patch.name = String(name).trim();
+  if (description !== undefined) patch.description = String(description);
+  if (typeof is_public === "boolean") patch.is_public = is_public;
+  if (niche !== undefined) patch.niche = normalizePackNiche(niche);
+  try {
+    let { data, error } = await supabaseAdmin
+      .from("model_packs")
+      .update(patch)
+      .eq("id", id)
+      .select()
+      .single();
+    if (error && isMissingNicheCol(error)) {
+      const { niche: _ignore, ...legacyPatch } = patch;
+      if (!Object.keys(legacyPatch).length) {
+        return res.status(503).json({ success: false, error: "Executa a migração 51_model_packs_niche.sql no Supabase para guardar o modo do pack." });
+      }
+      const legacy = await supabaseAdmin.from("model_packs").update(legacyPatch).eq("id", id).select().single();
+      data = legacy.data;
+      error = legacy.error;
+    }
+    if (error) throw error;
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("Failed to update pack:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.get("/packs/:packId/items", async (req, res) => {
+  const { packId } = req.params;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("model_items")
+      .select("id, pack_id, trigger, response_text, match_type, response_type, audio_url")
+      .eq("pack_id", packId)
+      .order("id", { ascending: true });
+    if (error) throw error;
+    return res.json({ success: true, data: data ?? [] });
+  } catch (err: any) {
+    console.error("Failed to fetch pack items:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.put("/packs/:packId/items/:itemId", async (req, res) => {
+  const { packId, itemId } = req.params;
+  const { trigger, response, response_text, match_type } = req.body;
+  const nextResponse = response !== undefined ? response : response_text;
+  const patch: Record<string, unknown> = {};
+  if (trigger !== undefined) patch.trigger = String(trigger).trim();
+  if (nextResponse !== undefined) patch.response_text = String(nextResponse);
+  if (match_type !== undefined) patch.match_type = String(match_type);
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("model_items")
+      .update(patch)
+      .eq("id", itemId)
+      .eq("pack_id", packId)
+      .select("id, pack_id, trigger, response_text, match_type, response_type, audio_url")
+      .single();
+    if (error) throw error;
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("Failed to update pack item:", err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+router.delete("/packs/:packId/items/:itemId", async (req, res) => {
+  const { packId, itemId } = req.params;
+  try {
+    const { error } = await supabaseAdmin
+      .from("model_items")
+      .delete()
+      .eq("id", itemId)
+      .eq("pack_id", packId);
+    if (error) throw error;
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("Failed to delete pack item:", err);
+    return res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -385,7 +491,7 @@ router.patch("/users/:id/subscription", async (req, res) => {
 // ... existing routes ...
 
 router.post("/packs/import", async (req: AuthRequest, res) => {
-  const { name, description, is_public, items } = req.body;
+  const { name, description, is_public, niche, items } = req.body;
 
   if (!name || !items || !Array.isArray(items)) {
     return res.status(400).json({ success: false, error: "Nome e lista de itens são obrigatórios." });
@@ -393,16 +499,23 @@ router.post("/packs/import", async (req: AuthRequest, res) => {
 
   try {
     // 1. Create the pack
-    const { data: pack, error: packError } = await supabaseAdmin
+    const baseRow = {
+      name,
+      description: description || "",
+      is_public: is_public !== undefined ? is_public : true,
+      created_at: new Date().toISOString()
+    };
+    const packNiche = normalizePackNiche(niche);
+    let { data: pack, error: packError } = await supabaseAdmin
       .from("model_packs")
-      .insert({
-        name,
-        description: description || "",
-        is_public: is_public !== undefined ? is_public : true,
-        created_at: new Date().toISOString()
-      })
+      .insert(packNiche ? { ...baseRow, niche: packNiche } : baseRow)
       .select()
       .single();
+    if (packError && isMissingNicheCol(packError)) {
+      const legacy = await supabaseAdmin.from("model_packs").insert(baseRow).select().single();
+      pack = legacy.data;
+      packError = legacy.error;
+    }
 
     if (packError) throw packError;
 

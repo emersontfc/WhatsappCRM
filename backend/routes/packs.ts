@@ -4,13 +4,24 @@ import { AuthRequest } from "../middleware/auth.ts";
 
 const router = express.Router();
 
-// List public packs
-router.get("/list", async (req: AuthRequest, res) => {
+// List public packs (includes optional niche; falls back gracefully before migration 51)
+router.get("/list", async (_req: AuthRequest, res) => {
   try {
-    const { data: packs, error } = await supabaseAdmin
+    let { data: packs, error } = await supabaseAdmin
       .from("model_packs")
-      .select("id, name, description")
-      .eq("is_public", true);
+      .select("id, name, description, niche")
+      .eq("is_public", true)
+      .order("name", { ascending: true });
+
+    if (error && (error.code === "42703" || error.code === "PGRST204" || /niche/i.test(String(error.message || "")))) {
+      const legacy = await supabaseAdmin
+        .from("model_packs")
+        .select("id, name, description")
+        .eq("is_public", true)
+        .order("name", { ascending: true });
+      packs = (legacy.data ?? []).map((p) => ({ ...p, niche: null })) as typeof packs;
+      error = legacy.error;
+    }
 
     if (error) throw error;
     res.json({ success: true, data: packs });
