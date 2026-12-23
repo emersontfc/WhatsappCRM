@@ -153,7 +153,7 @@ export default function App() {
           />
           <Route
             path="/leads"
-            element={user ? <Layout user={user}><Leads key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+            element={user ? <Layout user={user} pageTitle="Leads"><Leads key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/agent"

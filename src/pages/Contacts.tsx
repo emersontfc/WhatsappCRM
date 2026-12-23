@@ -525,7 +525,7 @@ export default function Contacts() {
           </p>
         </div>
 
-        <div className="flex w-full md:w-auto gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex w-full md:w-auto gap-2 flex-wrap justify-start md:justify-end">
           <input
             type="file"
             accept=".csv"
@@ -768,9 +768,9 @@ export default function Contacts() {
                     {/* Mode & Stage Badges */}
                     <div className="flex items-center gap-2 flex-wrap mb-3">
                       {display.isRealName && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/80 text-[10px] font-bold" title="Contacto gravado na agenda do telefone">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/80 text-[10px] font-bold" title="Contacto gravado no telefone">
                           <BookOpen size={11} />
-                          Agenda
+                          Contacto guardado
                         </span>
                       )}
                       {contact.last_message_at && (

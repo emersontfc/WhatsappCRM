@@ -338,17 +338,19 @@ export default function Plans({ accountId }: { accountId: string }) {
                 isCurrent && "border-slate-900 ring-2 ring-slate-900/10",
               )}
             >
-              <div className="flex items-start justify-between gap-2 min-w-0">
-                <h4 className="text-base font-bold text-slate-900 truncate">{plan.name}</h4>
-                {isCurrent ? (
-                  <Badge variant="info" className="text-[10px] uppercase shrink-0 whitespace-nowrap">
-                    Ativo
-                  </Badge>
-                ) : plan.highlighted ? (
-                  <Badge variant="success" className="text-[10px] uppercase inline-flex items-center gap-1 shrink-0 whitespace-nowrap">
-                    <Sparkles size={10} /> Popular
-                  </Badge>
-                ) : null}
+              <div className="space-y-1.5 min-w-0">
+                <div className="min-h-[20px]">
+                  {isCurrent ? (
+                    <Badge variant="info" className="text-[10px] uppercase whitespace-nowrap">
+                      Ativo
+                    </Badge>
+                  ) : plan.highlighted ? (
+                    <Badge variant="success" className="text-[10px] uppercase inline-flex items-center gap-1 whitespace-nowrap">
+                      <Sparkles size={10} /> Popular
+                    </Badge>
+                  ) : null}
+                </div>
+                <h4 className="text-base font-bold text-slate-900 leading-tight">{plan.name}</h4>
               </div>
 
               <p className="mt-1.5 min-h-[36px] text-xs text-slate-500">
@@ -359,7 +361,7 @@ export default function Plans({ accountId }: { accountId: string }) {
                 {displayPrice === null ? (
                   <p className="text-2xl font-bold text-slate-900">Sob consulta</p>
                 ) : (
-                  <div className="flex items-baseline gap-1 flex-wrap">
+                  <div className="inline-flex items-baseline gap-1 whitespace-nowrap">
                     <span className="text-2xl font-bold text-slate-900 whitespace-nowrap">
                       {formatMt(displayPrice)} MT
                     </span>
@@ -382,7 +384,11 @@ export default function Plans({ accountId }: { accountId: string }) {
                 <ul className="space-y-1.5">
                   <li className="flex items-center gap-2">
                     <Check size={14} className="shrink-0 text-emerald-600" />
-                    <span>{plan.maxWhatsappSessions} {plan.maxWhatsappSessions === 1 ? "WhatsApp" : "WhatsApps"}</span>
+                    <span>
+                      {plan.id === "enterprise"
+                        ? `${Math.max(plan.maxWhatsappSessions, data.limits.maxWhatsappSessions || plan.maxWhatsappSessions)} WhatsApps`
+                        : `${plan.maxWhatsappSessions} ${plan.maxWhatsappSessions === 1 ? "WhatsApp" : "WhatsApps"}`}
+                    </span>
                   </li>
                   <li className="flex items-center gap-2">
                     <Check size={14} className="shrink-0 text-emerald-600" />

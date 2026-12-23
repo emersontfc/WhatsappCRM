@@ -713,7 +713,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6 w-full">
+    <div className="space-y-4 sm:space-y-6 w-full pb-24">
       {activationError && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
         <p role="alert">{activationError}</p>
         <Button variant="outline" size="sm" onClick={retryActivation}>Tentar novamente</Button>

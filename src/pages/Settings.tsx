@@ -1114,6 +1114,11 @@ export default function Settings() {
                               <span className="text-xs font-bold text-slate-500">Perpétuo</span>
                             ) : (
                               <>
+                                {user.expires_at && (
+                                  <span className="text-[11px] font-semibold text-slate-700">
+                                    {new Date(user.expires_at).toLocaleDateString("pt-MZ", { day: "2-digit", month: "2-digit", year: "numeric" })}
+                                  </span>
+                                )}
                                 <Input 
                                   type="date" lang="pt-MZ"
                                   className="h-7 text-[10px] w-32 p-1"
