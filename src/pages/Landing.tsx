@@ -1,17 +1,52 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "motion/react";
 import {
-  ArrowRight, BookOpen, CalendarCheck, Check, CheckCircle2, Clock3, ContactRound, FileCheck2, FileText,
-  Menu, MessageCircle, PackageCheck, ShieldCheck, ShoppingBag, Terminal, UsersRound, X
+  ArrowRight, BarChart3, BellRing, BookOpen, Bot, CalendarCheck, Check, CheckCircle2, Clock3, ContactRound, FileCheck2, FileText,
+  Image as ImageIcon, MailWarning, Menu, MessageCircle, PackageCheck, ShieldCheck, ShoppingBag, Sparkles, Terminal, UsersRound, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
+import { LandingNicheShowcase } from "../components/LandingNicheShowcase";
 import { resolveApiUrl } from "../lib/api";
 
 const navItems = [
   { href: "#ai-agent", label: "Vendas" },
-  { href: "#features", label: "Operação" },
-  { href: "#first-test", label: "Primeiro teste" },
+  { href: "#modes", label: "Modos" },
+  { href: "#highlights", label: "Recursos" },
   { href: "#pricing", label: "Planos" }
+];
+
+const heroHighlights = [
+  {
+    icon: Bot,
+    title: "IA humana + motor sem IA",
+    detail: "Conversa naturalmente em pt-MZ (\"tu\") e, mesmo com a IA desligada, catálogo, fotos e pedidos continuam a funcionar.",
+  },
+  {
+    icon: ImageIcon,
+    title: "Catálogo com fotos no WhatsApp",
+    detail: "Sobe a foto uma vez, vê a pré-visualização exata da bolha e o cliente recebe imagem, preço e stock real.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "M-Pesa / e-Mola sob controlo",
+    detail: "Reserva de stock automática e revisão humana de comprovativos antes de confirmar e entregar.",
+  },
+  {
+    icon: BarChart3,
+    title: "Dashboard e relatório diário",
+    detail: "Top produtos, stock baixo e relatório automático todos os dias às 20:00 no WhatsApp do dono.",
+  },
+  {
+    icon: BellRing,
+    title: "Comandos do administrador",
+    detail: "Envia 'resumo', 'vendas da semana', 'stock baixo' ou 'desligar ia' diretamente no teu WhatsApp.",
+  },
+  {
+    icon: MailWarning,
+    title: "Alerta se o WhatsApp cair",
+    detail: "Recebe aviso imediato por email com botão de reconexão para nunca perderes atendimento.",
+  },
 ];
 
 const saleSteps = [
@@ -429,23 +464,71 @@ export default function Landing() {
       </header>
 
       <main>
-        <section aria-labelledby="landing-title" className="relative isolate border-b border-white/10 py-12 sm:py-16 lg:py-24">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.16),transparent_65%)]" />
-          <div className={container + " grid items-center gap-9 lg:grid-cols-[1.03fr_0.97fr] lg:gap-14 xl:gap-20"}>
-            <div className="min-w-0">
-              <h1 id="landing-title" className="max-w-3xl text-[2.25rem] font-black leading-[1.07] tracking-tight sm:text-5xl lg:text-6xl">
-                Vende pelo WhatsApp <span className="text-emerald-300">com o pagamento sob controlo.</span>
+        <section aria-labelledby="landing-title" className="relative isolate overflow-hidden border-b border-white/10 py-14 sm:py-20 lg:py-28">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top_right,rgba(16,185,129,0.22),transparent_60%),radial-gradient(ellipse_at_bottom_left,rgba(20,184,166,0.12),transparent_55%)]" />
+          <div className={container + " grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 xl:gap-20"}>
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.55, ease: "easeOut" }}
+              className="min-w-0"
+            >
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3.5 py-1.5 text-xs font-bold text-emerald-300 mb-5">
+                <Sparkles size={13} /> Feito para Moçambique · M-Pesa · e-Mola · MT
+              </span>
+              <h1 id="landing-title" className="max-w-3xl text-[2.3rem] font-black leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl">
+                Vende pelo WhatsApp <span className="bg-gradient-to-r from-emerald-300 to-teal-300 bg-clip-text text-transparent">como se tivesses uma equipa 24h.</span>
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-                O agente propõe produtos do teu catálogo e reserva o stock antes de passar os dados de pagamento. A tua equipa revê os comprovativos e confirma cada pagamento no painel.
+                Agente IA humano, catálogo com fotos reais, reservas de stock, validação de comprovativos M-Pesa/e-Mola e relatório diário automático — tudo num só painel.
               </p>
-              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <Link to="/login" className={primaryLink}>Começar grátis <ArrowRight size={17} aria-hidden="true" /></Link>
-                <a href="#ai-agent" className={secondaryLink}>Ver como funciona uma venda</a>
+                <a href="#modes" className={secondaryLink}>Ver os 9 modos em ação</a>
               </div>
-              <p className="mt-4 text-sm text-slate-400">Configura M-Pesa, e-Mola e transferência bancária na mesma loja.</p>
+              <p className="mt-4 text-sm text-slate-400">Funciona com IA ligada ou desligada · Alerta automático se o WhatsApp desconectar.</p>
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 24, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ duration: 0.65, delay: 0.1, ease: "easeOut" }}
+              className="min-w-0"
+            >
+              <SalePreview />
+            </motion.div>
+          </div>
+        </section>
+
+        <LandingNicheShowcase />
+
+        <section id="highlights" aria-labelledby="landing-highlights" className="scroll-mt-24 border-b border-white/10 bg-[#030712] py-16 sm:py-24">
+          <div className={container}>
+            <div className="max-w-2xl mb-10">
+              <h2 id="landing-highlights" className="text-3xl font-black tracking-tight sm:text-4xl">
+                Tudo o que precisas para vender sem caos.
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
+                Construído a partir de conversas reais de clientes — rápido, seguro e pensado para telemóvel e computador.
+              </p>
             </div>
-            <SalePreview />
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {heroHighlights.map(({ icon: Icon, title, detail }, idx) => (
+                <motion.article
+                  key={title}
+                  initial={{ opacity: 0, y: 18 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.2 }}
+                  transition={{ duration: 0.4, delay: idx * 0.05 }}
+                  className="group rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-6 transition-all hover:border-emerald-400/40 hover:bg-white/[0.06]"
+                >
+                  <div className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-400/10 text-emerald-300 ring-1 ring-emerald-400/20 transition-transform group-hover:scale-105">
+                    <Icon size={21} aria-hidden="true" />
+                  </div>
+                  <h3 className="mt-4 text-base font-bold text-white">{title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{detail}</p>
+                </motion.article>
+              ))}
+            </div>
           </div>
         </section>
 
