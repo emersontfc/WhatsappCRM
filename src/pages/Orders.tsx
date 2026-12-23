@@ -33,6 +33,109 @@ import { Input } from "../components/ui/Input";
 import { cn } from "../lib/utils";
 import { isSellerMethod, sellerMethods, sellerReservationLabel, type OrderPayment, type RecipientEvidence } from "../../shared/seller";
 import { sellerTeamRoles, type SellerTeamRole } from "../../shared/sellerTeam";
+import { getStoredNiche, fetchBusinessProfile, type CanonicalBusinessType } from "../lib/niches";
+
+const ORDERS_NICHE_COPY: Record<CanonicalBusinessType, {
+  title: string;
+  subtitle: string;
+  catalogTab: string;
+  newItemBtn: string;
+  modalTitle: string;
+  namePlaceholder: string;
+  categoryPlaceholder: string;
+  descPlaceholder: string;
+}> = {
+  retail: {
+    title: "Catálogo e pedidos",
+    subtitle: "Adiciona os produtos que o agente pode apresentar e acompanha as vendas até à entrega.",
+    catalogTab: "Catálogo de Produtos",
+    newItemBtn: "Novo Produto",
+    modalTitle: "Novo Produto / Serviço",
+    namePlaceholder: "Ex: iPhone 11 Pro 256GB",
+    categoryPlaceholder: "Ex: Telemóveis, Roupa",
+    descPlaceholder: "Ex: Estado, garantia, cores e condições de entrega...",
+  },
+  pharmacy: {
+    title: "Medicamentos e pedidos",
+    subtitle: "Gere stock, preços e pedidos. Receitas e dúvidas clínicas passam sempre para a equipa farmacêutica.",
+    catalogTab: "Medicamentos e Stock",
+    newItemBtn: "Novo Medicamento",
+    modalTitle: "Novo Medicamento / Produto de Saúde",
+    namePlaceholder: "Ex: Paracetamol 500mg (caixa 20 comp.)",
+    categoryPlaceholder: "Ex: Analgésicos, Vitaminas",
+    descPlaceholder: "Ex: Indicação geral, validade, se exige receita médica...",
+  },
+  restaurant: {
+    title: "Cardápio e pedidos",
+    subtitle: "Organiza pratos, bebidas, preços e acompanha encomendas para entrega ou levantamento.",
+    catalogTab: "Cardápio",
+    newItemBtn: "Novo Prato / Item",
+    modalTitle: "Novo Prato / Bebida",
+    namePlaceholder: "Ex: Frango à Zambeziana c/ Arroz",
+    categoryPlaceholder: "Ex: Pratos, Bebidas, Sobremesas",
+    descPlaceholder: "Ex: Serve 1–2 pessoas, tempo de preparo 25 min...",
+  },
+  real_estate: {
+    title: "Imóveis e reservas",
+    subtitle: "Publica casas, apartamentos e terrenos com fotos para o agente qualificar interessados e marcar visitas.",
+    catalogTab: "Carteira de Imóveis",
+    newItemBtn: "Novo Imóvel",
+    modalTitle: "Novo Imóvel",
+    namePlaceholder: "Ex: Apartamento T3 — Polana",
+    categoryPlaceholder: "Ex: Arrendamento, Venda, Terreno",
+    descPlaceholder: "Ex: 3 quartos, 2 WC, 120 m², estacionamento, condições...",
+  },
+  education: {
+    title: "Cursos e taxas",
+    subtitle: "Publica cursos, formações e taxas de inscrição para o agente informar alunos e orientar matrículas.",
+    catalogTab: "Cursos e Formações",
+    newItemBtn: "Novo Curso",
+    modalTitle: "Novo Curso / Formação",
+    namePlaceholder: "Ex: Curso de Excel Profissional",
+    categoryPlaceholder: "Ex: Informática, Línguas, Gestão",
+    descPlaceholder: "Ex: Duração 6 semanas, turno noite, certificado incluído...",
+  },
+  auto: {
+    title: "Peças e pedidos",
+    subtitle: "Gere peças, kits de revisão e pedidos de orçamento da oficina.",
+    catalogTab: "Peças e Serviços Auto",
+    newItemBtn: "Nova Peça / Kit",
+    modalTitle: "Nova Peça / Serviço Auto",
+    namePlaceholder: "Ex: Filtro de óleo Toyota Corolla",
+    categoryPlaceholder: "Ex: Travões, Motor, Pneus",
+    descPlaceholder: "Ex: Compatível com 2015–2022, inclui mão de obra?",
+  },
+  clinic: {
+    title: "Pagamentos e taxas",
+    subtitle: "Confere pagamentos de consultas e pacotes da clínica.",
+    catalogTab: "Tabela de Taxas",
+    newItemBtn: "Nova Taxa / Pacote",
+    modalTitle: "Nova Taxa / Pacote Clínico",
+    namePlaceholder: "Ex: Consulta de Clínica Geral",
+    categoryPlaceholder: "Ex: Consultas, Exames",
+    descPlaceholder: "Ex: Duração, preparo necessário e o que está incluído...",
+  },
+  services: {
+    title: "Produtos e pagamentos",
+    subtitle: "Acompanha vendas de produtos do salão/barbearia e pagamentos de marcações.",
+    catalogTab: "Produtos e Pacotes",
+    newItemBtn: "Novo Produto / Pacote",
+    modalTitle: "Novo Produto / Pacote",
+    namePlaceholder: "Ex: Pomada Matte para Cabelo",
+    categoryPlaceholder: "Ex: Cabelo, Barba, Estética",
+    descPlaceholder: "Ex: Descrição comercial, tamanho e modo de uso...",
+  },
+  general: {
+    title: "Catálogo e pedidos",
+    subtitle: "Adiciona os produtos que o agente pode apresentar e acompanha as vendas até à entrega.",
+    catalogTab: "Catálogo de Produtos",
+    newItemBtn: "Novo Produto",
+    modalTitle: "Novo Produto / Serviço",
+    namePlaceholder: "Ex: Produto ou serviço",
+    categoryPlaceholder: "Ex: Geral, Pacotes",
+    descPlaceholder: "Descrição que o agente usará para apresentar ao cliente...",
+  },
+};
 
 interface Product {
   id: string;
@@ -224,6 +327,19 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const pendingProofs = query ? verifications.filter((proof) => proof.orders?.order_number === query) : verifications;
 
   // Product modal
+  const [activeNiche, setActiveNiche] = useState<CanonicalBusinessType>(() => getStoredNiche());
+  useEffect(() => {
+    let active = true;
+    void fetchBusinessProfile().then(({ type }) => { if (active) setActiveNiche(type); });
+    const onChange = (e: Event) => {
+      const next = (e as CustomEvent<CanonicalBusinessType>).detail;
+      if (next) setActiveNiche(next);
+    };
+    window.addEventListener("crm_niche_changed", onChange);
+    return () => { active = false; window.removeEventListener("crm_niche_changed", onChange); };
+  }, []);
+  const nicheCopy = ORDERS_NICHE_COPY[activeNiche] || ORDERS_NICHE_COPY.general;
+
   const [showProductModal, setShowProductModal] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: "",
@@ -742,12 +858,12 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
         <div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
             <ShoppingCart className="text-emerald-600" size={32} />
-            {role === "finance_admin" ? "Pedidos e comprovativos" : "Catálogo e pedidos"}
+            {role === "finance_admin" ? "Pedidos e comprovativos" : nicheCopy.title}
           </h1>
           {scoped && companyName && <p className="mt-2 text-sm font-medium text-emerald-800">{companyName} · {sellerTeamRoles[role]}</p>}
           <p className="text-sm text-slate-500 mt-1">
             {role === "finance_admin" ? "Confere os pagamentos da empresa e acompanha o estado dos pedidos."
-              : "Adiciona os produtos que o agente pode apresentar e acompanha as vendas até à entrega."}
+              : nicheCopy.subtitle}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -758,7 +874,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             <RefreshCw size={16} className={cn(loading && "animate-spin")} /> Atualizar
           </Button>
           {canManageSales && <Button variant="outline" onClick={() => setShowProductModal(true)} className="gap-2 border-slate-200">
-            <Plus size={16} /> Novo Produto
+            <Plus size={16} /> {nicheCopy.newItemBtn}
           </Button>}
           {canManageSales && <Button onClick={() => setShowOrderModal(true)} className="gap-2 bg-emerald-600 hover:bg-emerald-700 font-bold">
             <Plus size={16} /> Novo Pedido
@@ -851,7 +967,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             activeTab === "products" ? "border-emerald-600 text-emerald-600" : "border-transparent text-slate-500 hover:text-slate-800"
           )}
         >
-          <Package size={16} /> Catálogo de Produtos ({products.length})
+          <Package size={16} /> {nicheCopy.catalogTab} ({products.length})
         </button>}
 
         {canManageSales && <button
@@ -1542,7 +1658,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           <div className="w-full max-w-4xl max-h-[92dvh] rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl bg-white flex flex-col overflow-hidden">
             <div className="p-4 sm:px-6 sm:py-4 border-b border-slate-100 flex items-start justify-between gap-3 shrink-0">
               <div className="min-w-0">
-                <h2 className="text-base sm:text-lg font-black text-slate-900">Novo Produto / Serviço</h2>
+                <h2 className="text-base sm:text-lg font-black text-slate-900">{nicheCopy.modalTitle}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Preenche os dados e vê como o cliente recebe no WhatsApp.
                 </p>
@@ -1563,7 +1679,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                   <div>
                     <label className="text-xs font-bold text-slate-700">Nome do Produto</label>
                     <Input
-                      placeholder="Ex: iPhone X 64GB"
+                      placeholder={nicheCopy.namePlaceholder}
                       value={newProduct.name}
                       onChange={e => setNewProduct({ ...newProduct, name: e.target.value })}
                     />
@@ -1591,7 +1707,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     <div className="col-span-2 sm:col-span-1">
                       <label className="text-xs font-bold text-slate-700">Categoria</label>
                       <Input
-                        placeholder="Ex: Telemóveis"
+                        placeholder={nicheCopy.categoryPlaceholder}
                         value={newProduct.category}
                         onChange={e => setNewProduct({ ...newProduct, category: e.target.value })}
                       />
@@ -1621,7 +1737,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     <textarea
                       className="w-full p-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                       rows={2}
-                      placeholder="Ex: 64GB, bateria 90%, garantia de 3 meses..."
+                      placeholder={nicheCopy.descPlaceholder}
                       value={newProduct.description}
                       onChange={e => setNewProduct({ ...newProduct, description: e.target.value })}
                     />
