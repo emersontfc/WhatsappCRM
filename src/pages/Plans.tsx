@@ -471,13 +471,22 @@ export default function Plans({ accountId }: { accountId: string }) {
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-          {(catalogAddons.length > 0 ? catalogAddons : data.addOns).map((addon) => (
+          {(catalogAddons.length > 0 ? catalogAddons : data.addOns).map((addon) => {
+            const isComingSoon = addon.id === "extra_whatsapp";
+            return (
             <div
               key={addon.id}
               className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
             >
               <div className="flex items-baseline justify-between gap-2">
-                <h4 className="text-sm font-bold text-slate-900">{addon.name}</h4>
+                <div className="flex items-center gap-2 min-w-0">
+                  <h4 className="text-sm font-bold text-slate-900 truncate">{addon.name}</h4>
+                  {isComingSoon && (
+                    <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                      Em breve
+                    </span>
+                  )}
+                </div>
                 <span className="shrink-0 text-sm font-bold text-emerald-700">
                   +{formatMt(addon.priceMt)} MT
                 </span>
@@ -490,13 +499,14 @@ export default function Plans({ accountId }: { accountId: string }) {
                 size="sm"
                 variant="outline"
                 className="mt-3 w-full"
-                disabled={!isOwner}
+                disabled={!isOwner || isComingSoon}
                 onClick={() => setUpgradeAddon(addon)}
               >
-                Comprar add-on
+                {isComingSoon ? "Em breve" : "Comprar add-on"}
               </Button>
             </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 

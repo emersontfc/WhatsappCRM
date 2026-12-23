@@ -242,8 +242,8 @@ export const PLAN_ADD_ONS: PlanAddOn[] = [
     id: "extra_whatsapp",
     name: "Sessão WhatsApp extra",
     priceMt: 590,
-    billingLabel: "/mês (ref)",
-    description: "Liga um número adicional na mesma organização (ideal para Pacote Coletivo).",
+    billingLabel: "/mês (em breve)",
+    description: "Em breve: liga vários números simultâneos na mesma organização (atualmente 1 WhatsApp ativo por conta).",
   },
   {
     id: "extra_seat",
