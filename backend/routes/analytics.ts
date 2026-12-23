@@ -279,14 +279,14 @@ router.post("/niche/send-report", async (req: AuthRequest, res) => {
   const period = normalizePeriod(req.body?.period);
   const niche = String(req.body?.niche || "general").toLowerCase();
   try {
-    const { data: profile } = await supabaseAdmin
-      .from("profiles")
+    const { data: userRow } = await supabaseAdmin
+      .from("users")
       .select("admin_phones, phone")
       .eq("id", userId)
       .maybeSingle();
 
-    const rawTargets = String(profile?.admin_phones || profile?.phone || "")
-      .split(/[,;\s]+/)
+    const rawTargets = String(userRow?.admin_phones || userRow?.phone || "")
+      .split(/[\n,;]+/)
       .map((s) => normalizeContactPhone(s))
       .filter((s): s is string => Boolean(s));
 
@@ -327,17 +327,17 @@ export async function runDailyWhatsAppReports(now = new Date()): Promise<void> {
   if (hour !== 20) return;
   const todayKey = formatInTimeZone(now, MAPUTO_TZ, "yyyy-MM-dd");
 
-  const { data: profiles } = await supabaseAdmin
-    .from("profiles")
-    .select("id, admin_phones")
-    .not("admin_phones", "is", null);
+  const { data: users } = await supabaseAdmin
+    .from("users")
+    .select("id, admin_phones, phone")
+    .or("admin_phones.not.is.null,phone.not.is.null");
 
-  for (const profile of profiles || []) {
-    const userId = String(profile.id || "");
+  for (const userRow of users || []) {
+    const userId = String(userRow.id || "");
     if (!userId || lastDailyReportSentDay.get(userId) === todayKey) continue;
     const targets = Array.from(new Set(
-      String(profile.admin_phones || "")
-        .split(/[,;\s]+/)
+      String(userRow.admin_phones || userRow.phone || "")
+        .split(/[\n,;]+/)
         .map((s) => normalizeContactPhone(s))
         .filter((s): s is string => Boolean(s))
     ));
