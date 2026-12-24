@@ -30,6 +30,7 @@ import companyRoutes from "./backend/routes/company.ts";
 import integrationRoutes from "./backend/routes/integrations.ts";
 import analyticsRoutes from "./backend/routes/analytics.ts";
 import webhookRoutes from "./backend/routes/webhooks.ts";
+import { createRadarRouter } from "./backend/routes/radar.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
 import { startScheduler } from "./backend/scheduler.ts";
@@ -110,6 +111,7 @@ async function startServer() {
   app.use("/api/whatsapp/groups", authenticate, requireFeature("groups"));
   app.use("/api/whatsapp", authenticate, whatsappRoutes);
   app.use("/api/contacts", authenticate, contactRoutes);
+  app.use("/api/leads/radar", authenticate, createRadarRouter(supabaseAdmin));
   app.use("/api/leads", authenticate, leadRoutes);
   app.use("/api/auth", authRoutes);
   

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
+import { CANONICAL_LOST_REASONS } from "../../backend/services/riskRadar";
 import { SalesClientsNav } from "../components/SalesClientsNav";
 import { Card, CardContent } from "../components/ui/Card";
 import { Input } from "../components/ui/Input";
@@ -175,10 +176,17 @@ export default function Leads() {
     setSearchParams({});
   };
 
-  // Change lead stage
-  const handleStageChange = async (leadId: string, newStage: LeadStage, e?: React.MouseEvent) => {
-    e?.stopPropagation();
+  // Mandatory loss reason modal state
+  const [pendingLossLead, setPendingLossLead] = useState<{ id: string; fromStage: string } | null>(null);
+  const [selectedLossReasonKey, setSelectedLossReasonKey] = useState<string>("");
+  const [savingLoss, setSavingLoss] = useState(false);
 
+  const commitStageChange = async (
+    leadId: string,
+    newStage: LeadStage,
+    lossPayload?: { lost_reason: string; lost_reason_category: string; lost_from_stage: string }
+  ) => {
+    const nowIso = new Date().toISOString();
     // Optimistic UI update
     setLeads(prev => prev.map(l => l.id === leadId ? { ...l, stage: newStage } : l));
     if (selectedLead && selectedLead.id === leadId) {
@@ -186,14 +194,25 @@ export default function Leads() {
     }
 
     try {
-      const { error } = await supabase
+      const baseUpdate: Record<string, unknown> = {
+        stage: newStage,
+        status: newStage === "venda_fechada" ? "closed" : newStage === "perdido" ? "lost" : "active",
+        updated_at: nowIso,
+      };
+      const extendedUpdate: Record<string, unknown> = {
+        ...baseUpdate,
+        stage_changed_at: nowIso,
+        last_activity_at: nowIso,
+        ...(lossPayload || {}),
+      };
+      let { error } = await supabase
         .from("leads")
-        .update({ 
-          stage: newStage, 
-          status: newStage === "venda_fechada" ? "closed" : newStage === "perdido" ? "lost" : "active",
-          updated_at: new Date().toISOString() 
-        })
+        .update(extendedUpdate)
         .eq("id", leadId);
+      if (error && (error.code === "42703" || /stage_changed_at|last_activity_at|lost_reason/i.test(String(error.message || "")))) {
+        const retry = await supabase.from("leads").update(baseUpdate).eq("id", leadId);
+        error = retry.error;
+      }
 
       if (error) throw error;
       const stageLabel = LEAD_STAGES.find(s => s.id === newStage)?.label;
@@ -202,6 +221,39 @@ export default function Leads() {
       console.error("Error updating lead stage:", err);
       toast.error("Erro ao mover lead.");
       fetchLeadsAndContacts(); // revert
+    }
+  };
+
+  // Change lead stage
+  const handleStageChange = async (leadId: string, newStage: LeadStage, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const current = leads.find(l => l.id === leadId);
+    if (newStage === "perdido" && current?.stage !== "perdido") {
+      setSelectedLossReasonKey("");
+      setPendingLossLead({ id: leadId, fromStage: current?.stage || "novo" });
+      return;
+    }
+    await commitStageChange(leadId, newStage);
+  };
+
+  const handleConfirmLoss = async () => {
+    if (!pendingLossLead) return;
+    const reason = CANONICAL_LOST_REASONS.find(r => r.key === selectedLossReasonKey);
+    if (!reason) {
+      toast.error("Seleciona o motivo da perda.");
+      return;
+    }
+    setSavingLoss(true);
+    try {
+      await commitStageChange(pendingLossLead.id, "perdido", {
+        lost_reason: reason.key,
+        lost_reason_category: reason.category,
+        lost_from_stage: pendingLossLead.fromStage,
+      });
+      setPendingLossLead(null);
+      setSelectedLossReasonKey("");
+    } finally {
+      setSavingLoss(false);
     }
   };
 
@@ -1160,6 +1212,64 @@ export default function Leads() {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Mandatory Loss Reason Modal */}
+      {pendingLossLead && (
+        <div
+          className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Motivo da perda"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-100">
+              <h3 className="text-base font-black text-slate-900">Qual foi o motivo da perda?</h3>
+              <p className="text-xs text-slate-500 mt-1">
+                Escolhe o motivo para registarmos corretamente nos relatórios e no radar.
+              </p>
+            </div>
+            <div className="p-5 space-y-2 max-h-[60vh] overflow-y-auto">
+              {CANONICAL_LOST_REASONS.map((r) => {
+                const selected = selectedLossReasonKey === r.key;
+                return (
+                  <button
+                    key={r.key}
+                    type="button"
+                    onClick={() => setSelectedLossReasonKey(r.key)}
+                    className={`w-full rounded-xl border px-3.5 py-2.5 text-left text-xs flex items-center justify-between gap-2 transition-colors ${
+                      selected
+                        ? "border-emerald-500 bg-emerald-50 text-emerald-900 font-bold"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>{r.label}</span>
+                    <span className="text-[10px] font-semibold uppercase text-slate-400">{r.category}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="p-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => { setPendingLossLead(null); setSelectedLossReasonKey(""); }}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                disabled={!selectedLossReasonKey || savingLoss}
+                onClick={() => void handleConfirmLoss()}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {savingLoss ? "A guardar..." : "Confirmar perda"}
+              </Button>
+            </div>
           </div>
         </div>
       )}

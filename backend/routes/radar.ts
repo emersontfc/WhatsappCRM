@@ -3,10 +3,10 @@ import {
   CANONICAL_LOST_REASONS,
   classifyLeadRisk,
   compareRadarItems,
-} from '../services/riskRadar';
+} from '../services/riskRadar.ts';
 
 const SCAN_CAP = 500;
-const CLOSED_STATUSES = new Set(['won', 'lost', 'ganho', 'perdido', 'fechado', 'concluido', 'cancelled', 'cancelado']);
+const CLOSED_STATUSES = new Set(['won', 'lost', 'ganho', 'perdido', 'fechado', 'closed', 'concluido', 'cancelled', 'cancelado', 'venda_fechada']);
 
 export function createRadarRouter(supabase: any) {
   const router = Router();
@@ -14,29 +14,40 @@ export function createRadarRouter(supabase: any) {
   router.get('/', async (req: Request, res: Response) => {
     try {
       const user = (req as any).user;
-      const orgId = (req as any).organizationId || user?.organization_id || null;
       const niche = String(req.query.niche || 'general');
 
-      let query = supabase
+      if (!user?.id) {
+        return res.status(401).json({ error: 'Não autenticado' });
+      }
+
+      // leads table in AgentX scopes rows by user_id
+      let { data, error } = await supabase
         .from('leads')
         .select('id, name, phone, status, stage, value, last_activity_at, stage_changed_at, next_followup_at, updated_at, created_at, lost_reason')
+        .eq('user_id', user.id)
         .is('lost_reason', null)
         .order('updated_at', { ascending: true })
         .limit(SCAN_CAP);
 
-      if (orgId) {
-        query = query.eq('organization_id', orgId);
-      } else if (user?.id) {
-        query = query.eq('user_id', user.id);
-      } else {
-        return res.status(401).json({ error: 'Não autenticado' });
+      // Graceful fallback if migration 60 columns are not applied yet
+      if (error && (error.code === '42703' || error.code === 'PGRST204' || /last_activity_at|stage_changed_at|next_followup_at|lost_reason/i.test(String(error.message || '')))) {
+        const legacy = await supabase
+          .from('leads')
+          .select('id, name, phone, status, stage, value, updated_at, created_at')
+          .eq('user_id', user.id)
+          .order('updated_at', { ascending: true })
+          .limit(SCAN_CAP);
+        data = legacy.data;
+        error = legacy.error;
       }
 
-      const { data, error } = await query;
       if (error) return res.status(500).json({ error: error.message });
 
       const items = (data || [])
-        .filter((l: any) => !CLOSED_STATUSES.has(String(l.status || '').toLowerCase()))
+        .filter((l: any) =>
+          !CLOSED_STATUSES.has(String(l.status || '').toLowerCase()) &&
+          !CLOSED_STATUSES.has(String(l.stage || '').toLowerCase())
+        )
         .map((l: any) => {
           const lastActivity = l.last_activity_at || l.updated_at || l.created_at;
           const stageStart = l.stage_changed_at || l.created_at;

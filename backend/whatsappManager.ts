@@ -28,6 +28,8 @@ import { WHATSAPP_VOICE_MIME, ownedVoiceFilename } from "../shared/voiceAudio.ts
 import type { IWhatsAppTransport, StoredWhatsAppQuote } from "./lib/whatsappTransport.ts";
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { saveContactIdentity } from "./services/contactIdentity.ts";
+import { detectOptOut, OPT_OUT_REPLY_MZ } from "./services/optOutDetection.ts";
+import { recordPacingLedger, touchLeadActivity } from "./services/pacingIntegration.ts";
 import { claimWhatsAppAction } from "./services/whatsappActionClaims.ts";
 import { captureCatalogCampaignInterest, readCatalogCampaignCode } from "./services/catalogCampaignAttribution.ts";
 import { whatsappDisconnectAction, whatsappWebVersion } from "./services/whatsappConnectionPolicy.ts";
@@ -477,6 +479,57 @@ export class WhatsAppManager implements IWhatsAppTransport {
         const isBroadcast = jid.includes("@broadcast") || jid.includes("@newsletter") || jid.startsWith("120363");
 
         if (isBroadcast || (isMe && !isSelfMessage)) continue;
+
+        // Track last activity on matching leads (non-fatal)
+        if (!isMe && saved.contact_id && !isGroupJid(jid)) {
+          void touchLeadActivity(userId, saved.contact_id);
+        }
+
+        // Opt-out detection (runs right after admin commands and BEFORE automations, appointments, sales, and AI)
+        if (!isMe && !isSelfMessage && !isGroupJid(jid) && saved.contact_id && text) {
+          const optOutLevel = detectOptOut(text);
+          if (optOutLevel === "hard") {
+            const blockedAt = new Date().toISOString();
+            const { error: blockErr } = await supabaseAdmin
+              .from("contacts")
+              .update({
+                is_blocked: true,
+                blocked_reason: "opted_out_of_messages",
+                blocked_at: blockedAt,
+                ai_paused: true,
+              })
+              .eq("id", saved.contact_id)
+              .eq("user_id", userId);
+            if (blockErr && (blockErr.code === "42703" || /is_blocked|blocked_reason|blocked_at/i.test(String(blockErr.message || "")))) {
+              await supabaseAdmin
+                .from("contacts")
+                .update({ ai_paused: true })
+                .eq("id", saved.contact_id)
+                .eq("user_id", userId);
+            }
+            await this.sendMessage(userId, jid, OPT_OUT_REPLY_MZ, undefined, undefined, undefined, undefined, undefined, saved.contact_id);
+            await this.log(userId, "info", `Opt-out (hard) detetado para ${jid}`, {
+              source: "opt_out",
+              contact_id: saved.contact_id,
+              message_id: msgKeyId,
+            });
+            continue;
+          }
+          if (optOutLevel === "soft") {
+            await supabaseAdmin
+              .from("contacts")
+              .update({ ai_paused: true })
+              .eq("id", saved.contact_id)
+              .eq("user_id", userId);
+            await this.log(userId, "info", `Opt-out (soft) detetado para ${jid} — IA pausada para revisão humana`, {
+              source: "opt_out",
+              contact_id: saved.contact_id,
+              message_id: msgKeyId,
+            });
+            continue;
+          }
+        }
+
         const alert = !isMe && saved.contact_id && age < 5 * 60_000;
         const unwrappedContent = extractMessageContent(msg.message);
         const hasMediaWithoutText = !isMe && !text && Boolean(
@@ -1094,6 +1147,8 @@ export class WhatsAppManager implements IWhatsAppTransport {
     // Sync the sent message back to DB if it's not a status
     let savedMsg: any = null;
     if (result?.key?.id && !isStatus) {
+      void recordPacingLedger({ userId, resposta: true, abordagem: false });
+      if (verifiedContactId) void touchLeadActivity(userId, verifiedContactId);
       savedMsg = await this.syncMessage(
         userId, 
         {

@@ -5,6 +5,7 @@ import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { disconnectedSchedule, scheduleAttachment, scheduleDeadline, writableScheduleGroup, type ScheduleTable } from "./schedulePolicy.ts";
 import { loadWhatsAppQuote } from "./whatsappQuote.ts";
 import { prepareCatalogCampaignDispatch } from "./catalogCampaigns.ts";
+import { checkProactivePacing, recordPacingLedger } from "./pacingIntegration.ts";
 
 export function scheduledContactJid(contact: { phone?: string | null; lid?: string | null } | null): string | null {
   const phone = normalizeContactPhone(contact?.phone);
@@ -72,9 +73,18 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
     if (!group) return finish("failed", "A conta ligada deixou de poder publicar no grupo.", { attempts });
     jid = item.group_jid;
   } else if (!statusPost && item.contact_id) {
-    const { data: contact, error: contactError } = await supabaseAdmin.from("contacts").select("phone,lid")
+    let { data: contact, error: contactError } = await supabaseAdmin.from("contacts").select("phone,lid,is_blocked")
       .eq("id", item.contact_id).eq("user_id", userId).abortSignal(AbortSignal.timeout(8_000)).maybeSingle();
+    if (contactError && (contactError.code === "42703" || /is_blocked/i.test(String(contactError.message || "")))) {
+      const legacy = await supabaseAdmin.from("contacts").select("phone,lid")
+        .eq("id", item.contact_id).eq("user_id", userId).abortSignal(AbortSignal.timeout(8_000)).maybeSingle();
+      contact = legacy.data as typeof contact;
+      contactError = legacy.error;
+    }
     if (contactError) return retry("Consulta do contacto indisponível.");
+    if ((contact as any)?.is_blocked === true) {
+      return finish("failed", "Contacto pediu para parar mensagens promocionais (opt-out).", { attempts });
+    }
     jid = scheduledContactJid(contact);
     contactId = item.contact_id;
   } else if (!statusPost && typeof item.phone === "string" && /^\+?[\d\s()-]+$/.test(item.phone)) {
@@ -110,6 +120,24 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
     if (!quote) return finish("failed", "A mensagem citada já não está disponível nesta conversa.", { attempts });
   }
 
+  let pacingOrgId: string | null = null;
+  if (!statusPost) {
+    const pacing = await checkProactivePacing({ userId, message });
+    if (pacing.allowed === false) {
+      const holdLabels: Record<string, string> = {
+        fora_da_janela: "Retido pelo pacing: fora da janela permitida de envio.",
+        domingo_bloqueado: "Retido pelo pacing: envios frios bloqueados ao domingo.",
+        teto_diario: "Retido pelo pacing: teto diário atingido.",
+        aquecimento: "Retido pelo pacing: limite de aquecimento do número atingido.",
+        spinning_duplicado: "Retido pelo anti-repetição: mensagem muito semelhante a envios recentes.",
+      };
+      const holdReason = holdLabels[pacing.reason] || `Retido pelo pacing (${pacing.reason}).`;
+      const retryAt = new Date(Date.now() + pacing.retryAfterMinutes * 60_000).toISOString();
+      return finish("pending", holdReason, { dispatch_started_at: null, retry_at: retryAt });
+    }
+    pacingOrgId = pacing.organizationId;
+  }
+
   let receipt: string;
   try {
     const sendArgs: Parameters<typeof whatsappManager.sendMessage> = [userId, jid, message,
@@ -118,6 +146,9 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
     const result = await scheduleDeadline(whatsappManager.sendMessage(...sendArgs), 45_000);
     if (!result?.key?.id) throw new Error("O WhatsApp não devolveu um identificador.");
     receipt = result.key.id;
+    if (!statusPost) {
+      void recordPacingLedger({ userId, organizationId: pacingOrgId, resposta: false, abordagem: true });
+    }
   } catch (failure) {
     if (disconnectedSchedule(failure)) return retry("WhatsApp desligado.");
     return finish("failed", "Envio por confirmar. Consulta a conversa ou o Status antes de criar outro agendamento.", { attempts });
