@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS public.ai_knowledge_chunks (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Caso a tabela já tenha sido criada antes sem estas colunas:
+-- Caso a tabela já tenha sido criada antes sem estas colunas ou com kb_version_id NOT NULL:
 ALTER TABLE public.ai_knowledge_chunks
   ADD COLUMN IF NOT EXISTS knowledge_source_id uuid REFERENCES public.ai_knowledge_sources(id) ON DELETE CASCADE,
   ADD COLUMN IF NOT EXISTS version_id uuid REFERENCES public.ai_knowledge_versions(id) ON DELETE CASCADE,
@@ -74,6 +74,18 @@ ALTER TABLE public.ai_knowledge_chunks
   ADD COLUMN IF NOT EXISTS embedding_model text,
   ADD COLUMN IF NOT EXISTS embedding_dims integer NOT NULL DEFAULT 768,
   ADD COLUMN IF NOT EXISTS embedding vector(768);
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'ai_knowledge_chunks'
+      AND column_name = 'kb_version_id'
+  ) THEN
+    EXECUTE 'ALTER TABLE public.ai_knowledge_chunks ALTER COLUMN kb_version_id DROP NOT NULL';
+  END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunks_org_model
   ON public.ai_knowledge_chunks (organization_id, version_id, embedding_model);

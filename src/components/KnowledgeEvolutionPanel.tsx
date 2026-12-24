@@ -108,16 +108,14 @@ export function KnowledgeEvolutionPanel() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [srcRes, evoRes] = await Promise.all([
+      const [srcJson, evoJson] = await Promise.all([
         apiFetch("/api/knowledge/sources"),
         apiFetch("/api/ai/evolution"),
       ]);
-      const srcJson = await srcRes.json();
-      const evoJson = await evoRes.json();
       if (srcJson?.success) setSources(srcJson.data ?? []);
       if (evoJson?.success) setEvolution(evoJson.data ?? null);
-    } catch {
-      toast.error("Não foi possível carregar a Base de Conhecimento.");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível carregar a Base de Conhecimento.");
     } finally {
       setLoading(false);
     }
@@ -134,7 +132,7 @@ export function KnowledgeEvolutionPanel() {
     }
     setSaving(true);
     try {
-      const res = await apiFetch("/api/knowledge/sources", {
+      const json = await apiFetch("/api/knowledge/sources", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -144,8 +142,7 @@ export function KnowledgeEvolutionPanel() {
           autoIndex: true,
         }),
       });
-      const json = await res.json();
-      if (!res.ok || !json?.success) throw new Error(json?.error || "Erro ao guardar");
+      if (!json?.success) throw new Error(json?.error || "Erro ao guardar");
       toast.success("Fonte criada e indexada com sucesso!");
       setNewTitle("");
       setNewContent("");
@@ -160,9 +157,8 @@ export function KnowledgeEvolutionPanel() {
   async function handleReindex(id: string) {
     setReindexingId(id);
     try {
-      const res = await apiFetch(`/api/knowledge/sources/${id}/reindex`, { method: "POST" });
-      const json = await res.json();
-      if (!res.ok || !json?.success) throw new Error(json?.error || "Erro ao reindexar");
+      const json = await apiFetch(`/api/knowledge/sources/${id}/reindex`, { method: "POST" });
+      if (!json?.success) throw new Error(json?.error || "Erro ao reindexar");
       toast.success(`Reindexado: v${json.data?.versionNumber} (${json.data?.chunkCount} blocos)`);
       await loadAll();
     } catch (err: any) {
@@ -174,9 +170,8 @@ export function KnowledgeEvolutionPanel() {
 
   async function handleDelete(id: string) {
     try {
-      const res = await apiFetch(`/api/knowledge/sources/${id}`, { method: "DELETE" });
-      const json = await res.json();
-      if (!res.ok || !json?.success) throw new Error(json?.error || "Erro ao apagar");
+      const json = await apiFetch(`/api/knowledge/sources/${id}`, { method: "DELETE" });
+      if (!json?.success) throw new Error(json?.error || "Erro ao apagar");
       toast.success("Fonte removida.");
       setSources((prev) => prev.filter((s) => s.id !== id));
     } catch (err: any) {
@@ -188,13 +183,12 @@ export function KnowledgeEvolutionPanel() {
     if (!searchQuery.trim()) return;
     setSearching(true);
     try {
-      const res = await apiFetch("/api/knowledge/search", {
+      const json = await apiFetch("/api/knowledge/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: searchQuery.trim() }),
       });
-      const json = await res.json();
-      if (!res.ok || !json?.success) throw new Error(json?.error || "Erro na pesquisa");
+      if (!json?.success) throw new Error(json?.error || "Erro na pesquisa");
       setSearchResults(json.data?.results ?? []);
       setSearchTopScore(json.data?.topScore ?? null);
       await loadAll();
@@ -208,13 +202,12 @@ export function KnowledgeEvolutionPanel() {
   async function handleRunFlywheel() {
     setRunningFlywheel(true);
     try {
-      const res = await apiFetch("/api/ai/flywheel/run", {
+      const json = await apiFetch("/api/ai/flywheel/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ limit: 10 }),
       });
-      const json = await res.json();
-      if (!res.ok || !json?.success) throw new Error(json?.error || "Erro ao executar avaliação");
+      if (!json?.success) throw new Error(json?.error || "Erro ao executar avaliação");
       const d = json.data;
       if (d?.skippedNoKey) {
         toast.info("Configura GEMINI_API_KEY para executar a avaliação automática.");
@@ -234,11 +227,10 @@ export function KnowledgeEvolutionPanel() {
   async function handleProposalDecision(id: string, action: "approve" | "reject") {
     setDecidingId(id);
     try {
-      const res = await apiFetch(`/api/ai/flywheel/proposals/${id}/${action}`, {
+      const json = await apiFetch(`/api/ai/flywheel/proposals/${id}/${action}`, {
         method: "POST",
       });
-      const json = await res.json();
-      if (!res.ok || !json?.success) throw new Error(json?.error || "Erro ao atualizar proposta");
+      if (!json?.success) throw new Error(json?.error || "Erro ao atualizar proposta");
       toast.success(action === "approve" ? "Proposta aprovada!" : "Proposta rejeitada.");
       await loadAll();
     } catch (err: any) {
