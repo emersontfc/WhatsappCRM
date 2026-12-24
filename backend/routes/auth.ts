@@ -2,8 +2,13 @@ import express from "express";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authenticate } from "../middleware/auth.ts";
 import { createStandardProfile } from "../services/publicProfile.ts";
+import { sendPasswordResetEmail, sendVerificationEmail } from "../services/emailService.ts";
 
 const router = express.Router();
+
+function resolvePublicAppUrl(): string {
+  return (process.env.APP_URL || "https://agentx.kazix.site").replace(/\/+$/, "");
+}
 
 router.get("/plans", async (req, res) => {
   console.log("[Auth Route] Fetching plans...");
@@ -30,23 +35,24 @@ router.post("/register", async (req, res) => {
   const { email, password, name } = req.body ?? {};
   if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password ||
       typeof name !== "string" || !name.trim()) {
-    return res.status(400).json({ error: "Preenche o e-mail, a senha e o nome." });
+    return res.status(400).json({ error: "Preenche o e-mail, a palavra-passe e o nome." });
   }
   const address = email.trim().toLowerCase();
   const displayName = name.trim();
+  const appUrl = resolvePublicAppUrl();
 
   try {
     const { data, error } = await supabaseAdmin.auth.admin.createUser({
       email: address,
       password,
-      email_confirm: true,
+      email_confirm: false,
       user_metadata: { full_name: displayName }
     });
     if (error?.code === "email_exists" || error?.code === "user_already_exists") {
       return res.status(409).json({ error: "Já existe uma conta com este e-mail. Inicia sessão para continuar." });
     }
     if (error?.code === "weak_password" || error?.code === "email_address_invalid" || error?.code === "validation_failed") {
-      return res.status(400).json({ error: "Verifica o formato do e-mail e escolhe uma senha válida." });
+      return res.status(400).json({ error: "Verifica o formato do e-mail e escolhe uma palavra-passe válida." });
     }
     if (error || !data.user?.id) throw error ?? new Error("Authentication write not confirmed");
 
@@ -54,13 +60,111 @@ router.post("/register", async (req, res) => {
       await createStandardProfile(data.user.id, data.user.email ?? address, displayName);
     } catch (profileError) {
       console.warn("[Auth] Account profile could not be saved", (profileError as { code?: string })?.code);
-      return res.status(503).json({ error: "A conta foi criada, mas o perfil ficou por guardar. Inicia sessão para concluir a configuração." });
     }
-    return res.json({ success: true, user: data.user });
+
+    // Generate confirmation link and send branded AgentX email via Resend
+    const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "signup",
+      email: address,
+      password,
+      options: { redirectTo: `${appUrl}/login?verified=1` },
+    });
+
+    if (linkErr || !linkData?.properties?.action_link) {
+      console.warn("[Auth] Could not generate signup link:", linkErr?.message || "missing action_link");
+      return res.status(503).json({
+        error: "A conta foi criada, mas não conseguimos enviar o email de confirmação agora. Usa 'Reenviar confirmação' dentro de instantes."
+      });
+    }
+
+    const sent = await sendVerificationEmail({
+      to: address,
+      name: displayName,
+      confirmUrl: linkData.properties.action_link,
+    });
+
+    if (!sent) {
+      return res.status(503).json({
+        error: "A conta foi criada, mas o envio do email falhou temporariamente. Tenta reenviar a confirmação."
+      });
+    }
+
+    return res.json({
+      success: true,
+      requiresEmailConfirmation: true,
+      message: "Enviámos um email de confirmação para a tua caixa de entrada.",
+    });
   } catch (error) {
     console.warn("[Auth] Registration unavailable", (error as { code?: string })?.code);
     return res.status(503).json({ error: "Não foi possível concluir o cadastro. Tenta novamente." });
   }
+});
+
+router.post("/resend-verification", async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  if (!email) {
+    return res.status(400).json({ error: "Indica o teu endereço de email." });
+  }
+
+  const appUrl = resolvePublicAppUrl();
+  try {
+    // Only send if password provided (signup link requires password) OR try magiclink/invite fallback
+    if (password) {
+      const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
+        type: "signup",
+        email,
+        password,
+        options: { redirectTo: `${appUrl}/login?verified=1` },
+      });
+      if (linkData?.properties?.action_link) {
+        const displayName = String((linkData.user?.user_metadata as any)?.full_name || "");
+        await sendVerificationEmail({
+          to: email,
+          name: displayName,
+          confirmUrl: linkData.properties.action_link,
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("[Auth] resend-verification failed:", (err as Error)?.message || err);
+  }
+  return res.json({
+    success: true,
+    message: "Se a conta existir e ainda não estiver confirmada, enviámos um novo email.",
+  });
+});
+
+router.post("/forgot-password", async (req, res) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!email || !email.includes("@")) {
+    return res.status(400).json({ error: "Indica um endereço de email válido." });
+  }
+
+  const appUrl = resolvePublicAppUrl();
+  try {
+    const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+      type: "recovery",
+      email,
+      options: { redirectTo: `${appUrl}/reset-password` },
+    });
+    if (!linkErr && linkData?.properties?.action_link) {
+      const displayName = String((linkData.user?.user_metadata as any)?.full_name || "");
+      await sendPasswordResetEmail({
+        to: email,
+        name: displayName,
+        resetUrl: linkData.properties.action_link,
+      });
+    }
+  } catch (err) {
+    console.warn("[Auth] forgot-password failed:", (err as Error)?.message || err);
+  }
+
+  // Always return generic success to prevent email enumeration
+  return res.json({
+    success: true,
+    message: "Se este email estiver registado, enviámos um link para redefinir a palavra-passe.",
+  });
 });
 
 router.post("/activate-license", authenticate, async (req, res) => {

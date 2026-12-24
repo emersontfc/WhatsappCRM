@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
-import { Zap, LogIn, UserPlus, Mail, Lock, User, MessageCircle, Eye, EyeOff, Rocket, ArrowLeft, Sparkles, CheckCircle2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Zap, LogIn, UserPlus, Mail, Lock, User, Eye, EyeOff, ArrowLeft, Sparkles, CheckCircle2, RefreshCw } from "lucide-react";
 import { supabase, supabaseConfigured } from "../supabase";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
@@ -10,13 +10,68 @@ import { toast } from "sonner";
 import AgentXLogo from "../components/AgentXLogo";
 
 export default function Login() {
+  const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isRegistering, setIsRegistering] = useState(false);
+  const [mode, setMode] = useState<"login" | "register" | "forgot" | "verify_sent" | "forgot_sent">("login");
+  const isRegistering = mode === "register";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [verifiedBanner, setVerifiedBanner] = useState(false);
+  const [resending, setResending] = useState(false);
+
+  useEffect(() => {
+    if (searchParams.get("verified") === "1") {
+      setVerifiedBanner(true);
+      toast.success("Email confirmado com sucesso! Já podes iniciar sessão.");
+    }
+  }, [searchParams]);
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading) return;
+    setError(null);
+    if (!email.trim() || !email.includes("@")) {
+      setError("Indica um endereço de email válido.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await apiFetch("/api/auth/forgot-password", {
+        method: "POST",
+        authenticate: false,
+        timeout: 15_000,
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      setMode("forgot_sent");
+    } catch (err: any) {
+      setError(err?.message || "Não foi possível enviar o email de recuperação.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (resending || !email.trim()) return;
+    setResending(true);
+    try {
+      await apiFetch("/api/auth/resend-verification", {
+        method: "POST",
+        authenticate: false,
+        timeout: 15_000,
+        body: JSON.stringify({ email: email.trim(), password }),
+      });
+      toast.success("Reenviámos o email de confirmação. Verifica a caixa de entrada e o spam.");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível reenviar o email agora.");
+    } finally {
+      setResending(false);
+    }
+  };
+
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
@@ -32,7 +87,7 @@ export default function Login() {
       setError("Por favor, preenche todos os campos.");
       return;
     }
-    if (isRegistering && !name) {
+    if (isRegistering && !name.trim()) {
       setError("Por favor, indica o teu nome.");
       return;
     }
@@ -40,19 +95,32 @@ export default function Login() {
       setError("A palavra-passe deve ter pelo menos 6 caracteres.");
       return;
     }
+    if (isRegistering && password !== confirmPassword) {
+      setError("As palavras-passe não coincidem.");
+      return;
+    }
 
     setLoading(true);
     try {
       if (isRegistering) {
-        await apiFetch("/api/auth/register", {
+        const res = await apiFetch("/api/auth/register", {
           method: "POST",
           authenticate: false,
           timeout: 15_000,
-          body: JSON.stringify({ email, password, name }),
+          body: JSON.stringify({ email: email.trim(), password, name: name.trim() }),
         });
+        if (res?.requiresEmailConfirmation) {
+          setMode("verify_sent");
+          toast.success("Conta criada! Confirma o teu email para ativar o acesso.");
+          return;
+        }
       }
 
       const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (signInError?.code === "email_not_confirmed" || /email not confirmed/i.test(signInError?.message || "")) {
+        setError("O teu email ainda não foi confirmado. Abre o link que enviámos para a tua caixa de entrada (ou spam).");
+        return;
+      }
       if (signInError?.code === "invalid_credentials" || signInError?.message === "Invalid login credentials") {
         throw new Error("E-mail ou palavra-passe incorretos.");
       }
@@ -157,16 +225,141 @@ export default function Login() {
           >
             <div className="space-y-2">
               <h1 className="text-3xl sm:text-4xl font-black uppercase italic tracking-tighter text-slate-900">
-                {isRegistering ? "Criar Conta" : "Bem-vindo de volta"}
+                {mode === "register"
+                  ? "Criar Conta"
+                  : mode === "forgot"
+                    ? "Recuperar Acesso"
+                    : mode === "verify_sent"
+                      ? "Verifica o teu email"
+                      : mode === "forgot_sent"
+                        ? "Email enviado"
+                        : "Bem-vindo de volta"}
               </h1>
               <p className="text-sm sm:text-base text-slate-500 font-medium">
-                {isRegistering 
-                  ? "Começa a tua jornada de automação agora. Plano Free incluído!" 
-                  : "Acede à tua conta para gerir o teu negócio."}
+                {mode === "register"
+                  ? "Começa a tua jornada de automação agora. Plano Free incluído!"
+                  : mode === "forgot"
+                    ? "Indica o teu email e enviamos-te um link seguro para criar uma nova palavra-passe."
+                    : mode === "verify_sent"
+                      ? `Enviámos um link de confirmação para ${email}.`
+                      : mode === "forgot_sent"
+                        ? `Se ${email} estiver registado, vais receber um link de recuperação dentro de instantes.`
+                        : "Acede à tua conta para gerir o teu negócio."}
               </p>
             </div>
 
+            {verifiedBanner && mode === "login" && (
+              <div className="p-4 rounded-xl bg-emerald-50 text-emerald-800 text-sm font-semibold border border-emerald-200 flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                Email confirmado! Já podes iniciar sessão abaixo.
+              </div>
+            )}
+
             <AnimatePresence mode="wait">
+              {mode === "verify_sent" ? (
+                <motion.div
+                  key="verify_sent"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 space-y-5 shadow-sm"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <Mail size={24} />
+                  </div>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    Abre o email enviado por <strong>AgentX &lt;alertas@agentx.kazix.site&gt;</strong> e clica em <strong>Confirmar o meu email</strong>. Verifica também a pasta de spam ou promoções.
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={resending}
+                    variant="outline"
+                    className="w-full h-12 rounded-xl font-bold"
+                  >
+                    <RefreshCw className={`w-4 h-4 mr-2 ${resending ? "animate-spin" : ""}`} />
+                    {resending ? "A reenviar..." : "Reenviar email de confirmação"}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setMode("login");
+                    }}
+                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white h-12 rounded-xl font-bold"
+                  >
+                    Ir para iniciar sessão
+                  </Button>
+                </motion.div>
+              ) : mode === "forgot_sent" ? (
+                <motion.div
+                  key="forgot_sent"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 space-y-5 shadow-sm"
+                >
+                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <CheckCircle2 size={24} />
+                  </div>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    Abre a tua caixa de entrada (e o spam) e clica no link seguro do AgentX. O link é válido por <strong>1 hora</strong>.
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setMode("login");
+                    }}
+                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white h-12 rounded-xl font-bold"
+                  >
+                    Voltar ao início de sessão
+                  </Button>
+                </motion.div>
+              ) : mode === "forgot" ? (
+                <motion.form
+                  key="forgot"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  onSubmit={handleForgotPassword}
+                  className="space-y-5"
+                >
+                  {error && (
+                    <motion.div
+                      role="alert"
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="p-4 rounded-xl bg-red-50 text-red-600 text-sm font-bold border border-red-100"
+                    >
+                      {error}
+                    </motion.div>
+                  )}
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-1">E-mail</label>
+                    <div className="relative">
+                      <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                      <input
+                        type="email"
+                        required
+                        className="w-full bg-white border border-slate-200 rounded-2xl px-12 py-4 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                        placeholder="teu@email.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <Button
+                    type="submit"
+                    className="w-full bg-emerald-600 hover:bg-emerald-500 text-white h-14 text-base font-black uppercase tracking-widest rounded-2xl shadow-lg shadow-emerald-500/20"
+                    disabled={loading}
+                  >
+                    {loading ? "A enviar..." : "Enviar link de recuperação"}
+                  </Button>
+                </motion.form>
+              ) : (
               <motion.form 
                 key={isRegistering ? "register" : "login"}
                 initial={{ opacity: 0, x: 20 }}
@@ -179,7 +372,7 @@ export default function Login() {
                     <motion.div
                       role="alert"
                       initial={{ opacity: 0, y: -10 }}
-                      animate={{ y: 0 }}
+                      animate={{ opacity: 1, y: 0 }}
                       className="p-4 rounded-xl bg-red-50 text-red-600 text-sm font-bold border border-red-100"
                     >
                     {error}
@@ -222,7 +415,16 @@ export default function Login() {
                   <div className="flex justify-between items-center ml-1">
                     <label className="text-xs font-black uppercase tracking-widest text-slate-400">Palavra-passe</label>
                     {!isRegistering && (
-                      <Link to="#" className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-500">Esqueceste-te?</Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setMode("forgot");
+                        }}
+                        className="text-[10px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-500"
+                      >
+                        Esqueceste-te?
+                      </button>
                     )}
                   </div>
                   <div className="relative">
@@ -245,6 +447,25 @@ export default function Login() {
                   </div>
                 </div>
 
+                {isRegistering && (
+                  <div className="space-y-2">
+                    <label className="text-xs font-black uppercase tracking-widest text-slate-400 ml-1">
+                      Confirmar Palavra-passe
+                    </label>
+                    <div className="relative">
+                      <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        required
+                        className="w-full bg-white border border-slate-200 rounded-2xl px-12 py-4 text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+                        placeholder="••••••••"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <Button 
                   type="submit"
                   className="w-full bg-emerald-600 hover:bg-emerald-500 text-white h-16 text-lg font-black uppercase tracking-widest rounded-2xl shadow-lg shadow-emerald-500/20 mt-4" 
@@ -262,18 +483,27 @@ export default function Login() {
                   </span>
                 </Button>
               </motion.form>
+              )}
             </AnimatePresence>
 
-            <div className="pt-4 text-center">
-              <button 
-                className="text-sm font-bold text-slate-500 hover:text-emerald-600 transition-colors uppercase tracking-widest"
-                onClick={() => setIsRegistering(!isRegistering)}
-              >
-                {isRegistering 
-                  ? "Já tens uma conta? Entra aqui" 
-                  : "Não tens uma conta? Cria conta agora"}
-              </button>
-            </div>
+            {(mode === "login" || mode === "register" || mode === "forgot") && (
+              <div className="pt-4 text-center">
+                <button 
+                  type="button"
+                  className="text-sm font-bold text-slate-500 hover:text-emerald-600 transition-colors uppercase tracking-widest"
+                  onClick={() => {
+                    setError(null);
+                    setMode(mode === "register" || mode === "forgot" ? "login" : "register");
+                  }}
+                >
+                  {mode === "forgot"
+                    ? "Voltar ao início de sessão"
+                    : mode === "register"
+                      ? "Já tens uma conta? Entra aqui"
+                      : "Não tens uma conta? Cria conta agora"}
+                </button>
+              </div>
+            )}
 
             <div className="pt-8 flex items-center justify-center gap-6">
               <Link to="/" className="text-[10px] font-black uppercase tracking-[0.3em] text-slate-400 hover:text-slate-600 flex items-center gap-2">

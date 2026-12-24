@@ -7,6 +7,7 @@ import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 import Login from "./pages/Login";
 import Layout from "./components/Layout";
 
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Landing = lazy(() => import("./pages/Landing"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Activate = lazy(() => import("./pages/Activate"));
@@ -82,6 +83,7 @@ export default function App() {
           {/* Públicas */}
           <Route path="/" element={user ? <Navigate to="/dashboard" replace /> : <Landing />} />
           <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/book/:userId" element={<PublicBooking />} />
           <Route
             path="/docs"
