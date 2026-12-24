@@ -292,68 +292,48 @@ export class WhatsAppManager implements IWhatsAppTransport {
       });
 
       // Sync Logic - Selective Ingestion (Gravados na Agenda + Conversas Ativas Disponíveis)
-      socket.ev.on("messaging-history.set", async ({ contacts, chats, messages, isLatest }) => {
-        console.log(`[WhatsApp] messaging-history.set for ${userId}: contacts=${contacts?.length}, chats=${chats?.length}, messages=${messages?.length}`);
+      socket.ev.on("messaging-history.set", async ({ contacts, chats, messages }) => {
+        console.log(`[WhatsApp] messaging-history.set for ${userId}: contacts=${contacts?.length}, chats=${chats?.length}, messages=${messages?.length} (auto-sync desativado — apenas cache em memória)`);
         const session = this.sessions.get(userId);
-        
-        const activeChatPhones = new Set<string>();
-        if (chats) {
+
+        // Mantém apenas o cache em memória para o utilizador poder sincronizar manualmente quando quiser.
+        // Não cria contactos nem importa histórico automaticamente na base de dados.
+        if (chats && session) {
           for (const chat of chats) {
             if (chat.id && !chat.id.includes("@g.us") && !chat.id.includes("@broadcast") && !chat.id.startsWith("120363")) {
-              const cp = chat.id.split("@")[0].replace(/\D/g, "");
-              if (cp) activeChatPhones.add(cp);
-              if (session) (session as any).chatsMap?.set(chat.id, chat);
-              // Create contact if not exists for the chat (disponível)
-              await this.getOrCreateContact(userId, chat.id, chat.name || undefined);
+              (session as any).chatsMap?.set(chat.id, chat);
             }
           }
         }
 
-        if (contacts) {
+        if (contacts && session) {
           for (const contact of contacts) {
             if (contact.id && !contact.id.includes("@g.us") && !contact.id.includes("@broadcast") && !contact.id.startsWith("120363")) {
-              if (session) (session as any).contactsMap?.set(contact.id, contact);
-              const cp = contact.id.split("@")[0].replace(/\D/g, "");
-              const isSaved = this.isSavedContact(contact);
-              const hasActiveChat = Boolean(cp && activeChatPhones.has(cp));
-
-              // ONLY sync if saved in phonebook ("gravados") OR has active conversation ("disponível")
-              if (isSaved || hasActiveChat) {
-                await this.syncContact(userId, contact, isSaved);
-              }
+              (session as any).contactsMap?.set(contact.id, contact);
             }
           }
         }
-
-        if (messages) {
-          for (const msg of messages) {
-            await this.syncMessage(userId, msg);
-          }
-        }
+        // Mensagens históricas (messages) também não são importadas automaticamente.
+        void messages;
       });
 
       socket.ev.on("contacts.upsert", async (contacts) => {
-        console.log(`[WhatsApp] contacts.upsert for ${userId}: count=${contacts.length}`);
         const session = this.sessions.get(userId);
+        if (!session) return;
         for (const contact of contacts) {
           if (contact.id && !contact.id.includes("@g.us") && !contact.id.includes("@broadcast") && !contact.id.startsWith("120363")) {
-            if (session) (session as any).contactsMap?.set(contact.id, contact);
-            const isSaved = this.isSavedContact(contact);
-            // Only sync if saved with a real name in the phonebook
-            if (isSaved) {
-              await this.syncContact(userId, contact, true);
-            }
+            (session as any).contactsMap?.set(contact.id, contact);
           }
         }
       });
 
       socket.ev.on("contacts.update", async (updates) => {
+        const session = this.sessions.get(userId);
+        if (!session) return;
         for (const update of updates) {
           if (update.id && !update.id.includes("@g.us") && !update.id.includes("@broadcast") && !update.id.startsWith("120363")) {
-            const isSaved = this.isSavedContact(update as BaileysContact);
-            if (isSaved) {
-              await this.syncContact(userId, update as BaileysContact, true);
-            }
+            const existing = (session as any).contactsMap?.get(update.id) || {};
+            (session as any).contactsMap?.set(update.id, { ...existing, ...update });
           }
         }
       });
