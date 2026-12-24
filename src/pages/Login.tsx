@@ -24,6 +24,23 @@ export default function Login() {
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
+    const tokenHash = searchParams.get("token_hash");
+    const type = searchParams.get("type");
+    if (tokenHash && type === "signup") {
+      setLoading(true);
+      supabase.auth
+        .verifyOtp({ token_hash: tokenHash, type: "signup" })
+        .then(({ error: verifyErr }) => {
+          if (verifyErr) {
+            setError("Este link de confirmação expirou ou já foi utilizado.");
+          } else {
+            setVerifiedBanner(true);
+            toast.success("Email confirmado com sucesso! Já podes usar a tua conta.");
+          }
+        })
+        .finally(() => setLoading(false));
+      return;
+    }
     if (searchParams.get("verified") === "1") {
       setVerifiedBanner(true);
       toast.success("Email confirmado com sucesso! Já podes iniciar sessão.");

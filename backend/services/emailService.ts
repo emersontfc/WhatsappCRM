@@ -127,8 +127,8 @@ export function renderAgentXEmail(opts: EmailLayoutOptions): string {
 
               <!-- Fallback Link -->
               <p style="margin:0;font-size:12px;line-height:1.55;color:#64748b;">
-                Se o botão não funcionar, copia e cola este link no teu navegador:<br />
-                <a href="${escapeHtml(opts.ctaUrl)}" style="color:#059669;text-decoration:underline;word-break:break-all;">${escapeHtml(opts.ctaUrl)}</a>
+                Se o botão não abrir automaticamente, usa este
+                <a href="${escapeHtml(opts.ctaUrl)}" style="color:#059669;font-weight:600;text-decoration:underline;">link direto de acesso</a>.
               </p>
             </td>
           </tr>

@@ -20,6 +20,10 @@ export default function ResetPassword() {
 
   useEffect(() => {
     let active = true;
+    const params = new URLSearchParams(window.location.search);
+    const tokenHash = params.get("token_hash");
+    const type = params.get("type");
+
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === "PASSWORD_RECOVERY" || session) {
@@ -28,13 +32,27 @@ export default function ResetPassword() {
       }
     });
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      if (data.session) {
-        setHasRecoverySession(true);
-      }
-      setCheckingSession(false);
-    });
+    if (tokenHash && type === "recovery") {
+      supabase.auth
+        .verifyOtp({ token_hash: tokenHash, type: "recovery" })
+        .then(({ data, error: verifyErr }) => {
+          if (!active) return;
+          if (!verifyErr && data.session) {
+            setHasRecoverySession(true);
+          } else {
+            setError("Este link de recuperação expirou ou já foi utilizado.");
+          }
+          setCheckingSession(false);
+        });
+    } else {
+      supabase.auth.getSession().then(({ data }) => {
+        if (!active) return;
+        if (data.session) {
+          setHasRecoverySession(true);
+        }
+        setCheckingSession(false);
+      });
+    }
 
     return () => {
       active = false;

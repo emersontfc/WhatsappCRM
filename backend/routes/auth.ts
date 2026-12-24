@@ -77,10 +77,15 @@ router.post("/register", async (req, res) => {
       });
     }
 
+    const hashedToken = linkData.properties.hashed_token;
+    const confirmUrl = hashedToken
+      ? `${appUrl}/login?token_hash=${encodeURIComponent(hashedToken)}&type=signup`
+      : linkData.properties.action_link;
+
     const sent = await sendVerificationEmail({
       to: address,
       name: displayName,
-      confirmUrl: linkData.properties.action_link,
+      confirmUrl,
     });
 
     if (!sent) {
@@ -119,10 +124,14 @@ router.post("/resend-verification", async (req, res) => {
       });
       if (linkData?.properties?.action_link) {
         const displayName = String((linkData.user?.user_metadata as any)?.full_name || "");
+        const hashedToken = linkData.properties.hashed_token;
+        const confirmUrl = hashedToken
+          ? `${appUrl}/login?token_hash=${encodeURIComponent(hashedToken)}&type=signup`
+          : linkData.properties.action_link;
         await sendVerificationEmail({
           to: email,
           name: displayName,
-          confirmUrl: linkData.properties.action_link,
+          confirmUrl,
         });
       }
     }
@@ -150,10 +159,14 @@ router.post("/forgot-password", async (req, res) => {
     });
     if (!linkErr && linkData?.properties?.action_link) {
       const displayName = String((linkData.user?.user_metadata as any)?.full_name || "");
+      const hashedToken = linkData.properties.hashed_token;
+      const resetUrl = hashedToken
+        ? `${appUrl}/reset-password?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`
+        : linkData.properties.action_link;
       await sendPasswordResetEmail({
         to: email,
         name: displayName,
-        resetUrl: linkData.properties.action_link,
+        resetUrl,
       });
     }
   } catch (err) {
