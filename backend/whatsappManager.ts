@@ -29,6 +29,7 @@ import type { IWhatsAppTransport, StoredWhatsAppQuote } from "./lib/whatsappTran
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { saveContactIdentity } from "./services/contactIdentity.ts";
 import { detectOptOut, OPT_OUT_REPLY_MZ } from "./services/optOutDetection.ts";
+import { clearDisconnectAlert, notifyWhatsAppDisconnected } from "./services/disconnectAlertEmail.ts";
 import { messageDebounce } from "./services/messageDebounce.ts";
 import { evaluateHandoffGates, recordHandoffGateEvent } from "./services/handoffGates.ts";
 import { recordPacingLedger, touchLeadActivity } from "./services/pacingIntegration.ts";
@@ -238,6 +239,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
           session.pairingCode = undefined;
           this.reconnectAttempts.delete(userId);
           this.restartRequiredAttempts.delete(userId);
+          clearDisconnectAlert(userId);
           console.log(`[WhatsApp] Session ${userId} is now OPEN`);
           await this.log(userId, "success", "WhatsApp conectado com sucesso!");
           onUpdate?.("connected");
@@ -281,6 +283,10 @@ export class WhatsAppManager implements IWhatsAppTransport {
               : "As tentativas automáticas de ligação terminaram. Verifica a ligação ao WhatsApp.";
             await this.log(userId, "warn", message, { code: statusCode ?? null });
           }
+          void notifyWhatsAppDisconnected(
+            userId,
+            action === "logged_out" ? "logged_out" : action === "replaced" ? "replaced" : "disconnected"
+          ).catch((err) => console.warn("[DisconnectAlert] Failed to send:", err?.message || err));
           onUpdate?.("disconnected");
         }
       });
