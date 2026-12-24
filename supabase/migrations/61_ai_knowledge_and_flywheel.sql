@@ -5,12 +5,22 @@ CREATE TABLE IF NOT EXISTS public.ai_knowledge_sources (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
   title text NOT NULL,
+  kind text NOT NULL DEFAULT 'faq',
   category text NOT NULL DEFAULT 'faq',
   content text NOT NULL DEFAULT '',
   is_active boolean NOT NULL DEFAULT true,
+  created_by uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.ai_knowledge_sources
+  ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'faq',
+  ADD COLUMN IF NOT EXISTS category text NOT NULL DEFAULT 'faq',
+  ADD COLUMN IF NOT EXISTS content text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS created_by uuid,
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
 CREATE INDEX IF NOT EXISTS idx_ai_knowledge_sources_org
   ON public.ai_knowledge_sources (organization_id, updated_at DESC);
@@ -27,6 +37,15 @@ CREATE TABLE IF NOT EXISTS public.ai_knowledge_versions (
   is_active boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.ai_knowledge_versions
+  ADD COLUMN IF NOT EXISTS knowledge_source_id uuid REFERENCES public.ai_knowledge_sources(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS version_number integer NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS content_hash text,
+  ADD COLUMN IF NOT EXISTS embedding_model text,
+  ADD COLUMN IF NOT EXISTS embedding_dims integer NOT NULL DEFAULT 768,
+  ADD COLUMN IF NOT EXISTS chunk_count integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT false;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ai_kbv_uma_ativa_por_fonte
   ON public.ai_knowledge_versions (knowledge_source_id)
@@ -45,6 +64,16 @@ CREATE TABLE IF NOT EXISTS public.ai_knowledge_chunks (
   embedding vector(768),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Caso a tabela já tenha sido criada antes sem estas colunas:
+ALTER TABLE public.ai_knowledge_chunks
+  ADD COLUMN IF NOT EXISTS knowledge_source_id uuid REFERENCES public.ai_knowledge_sources(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS version_id uuid REFERENCES public.ai_knowledge_versions(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS chunk_index integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS content_hash text,
+  ADD COLUMN IF NOT EXISTS embedding_model text,
+  ADD COLUMN IF NOT EXISTS embedding_dims integer NOT NULL DEFAULT 768,
+  ADD COLUMN IF NOT EXISTS embedding vector(768);
 
 CREATE INDEX IF NOT EXISTS idx_ai_knowledge_chunks_org_model
   ON public.ai_knowledge_chunks (organization_id, version_id, embedding_model);
