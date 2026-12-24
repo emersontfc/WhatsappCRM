@@ -293,28 +293,41 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
       // Sync Logic - Selective Ingestion (Gravados na Agenda + Conversas Ativas Disponíveis)
       socket.ev.on("messaging-history.set", async ({ contacts, chats, messages }) => {
-        console.log(`[WhatsApp] messaging-history.set for ${userId}: contacts=${contacts?.length}, chats=${chats?.length}, messages=${messages?.length} (auto-sync desativado — apenas cache em memória)`);
+        console.log(`[WhatsApp] messaging-history.set for ${userId}: contacts=${contacts?.length}, chats=${chats?.length}, messages=${messages?.length} (apenas conversas ativas)`);
         const session = this.sessions.get(userId);
 
-        // Mantém apenas o cache em memória para o utilizador poder sincronizar manualmente quando quiser.
-        // Não cria contactos nem importa histórico automaticamente na base de dados.
-        if (chats && session) {
+        const activeChatPhones = new Set<string>();
+        if (chats) {
           for (const chat of chats) {
             if (chat.id && !chat.id.includes("@g.us") && !chat.id.includes("@broadcast") && !chat.id.startsWith("120363")) {
-              (session as any).chatsMap?.set(chat.id, chat);
+              const cp = chat.id.split("@")[0].replace(/\D/g, "");
+              if (cp) activeChatPhones.add(cp);
+              if (session) (session as any).chatsMap?.set(chat.id, chat);
+              // Cria/sincroniza apenas contactos com conversa ativa naquele WhatsApp
+              await this.getOrCreateContact(userId, chat.id, chat.name || undefined);
             }
           }
         }
 
-        if (contacts && session) {
+        if (contacts) {
           for (const contact of contacts) {
             if (contact.id && !contact.id.includes("@g.us") && !contact.id.includes("@broadcast") && !contact.id.startsWith("120363")) {
-              (session as any).contactsMap?.set(contact.id, contact);
+              if (session) (session as any).contactsMap?.set(contact.id, contact);
+              const cp = contact.id.split("@")[0].replace(/\D/g, "");
+              const hasActiveChat = Boolean(cp && activeChatPhones.has(cp));
+              // Só sincroniza na base de dados se tiver conversa ativa (nunca agenda inteira)
+              if (hasActiveChat) {
+                await this.syncContact(userId, contact, this.isSavedContact(contact));
+              }
             }
           }
         }
-        // Mensagens históricas (messages) também não são importadas automaticamente.
-        void messages;
+
+        if (messages) {
+          for (const msg of messages) {
+            await this.syncMessage(userId, msg);
+          }
+        }
       });
 
       socket.ev.on("contacts.upsert", async (contacts) => {
