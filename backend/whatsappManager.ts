@@ -29,6 +29,7 @@ import type { IWhatsAppTransport, StoredWhatsAppQuote } from "./lib/whatsappTran
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { saveContactIdentity } from "./services/contactIdentity.ts";
 import { detectOptOut, OPT_OUT_REPLY_MZ } from "./services/optOutDetection.ts";
+import { evaluateHandoffGates, recordHandoffGateEvent } from "./services/handoffGates.ts";
 import { recordPacingLedger, touchLeadActivity } from "./services/pacingIntegration.ts";
 import { claimWhatsAppAction } from "./services/whatsappActionClaims.ts";
 import { captureCatalogCampaignInterest, readCatalogCampaignCode } from "./services/catalogCampaignAttribution.ts";
@@ -523,6 +524,37 @@ export class WhatsAppManager implements IWhatsAppTransport {
               .eq("user_id", userId);
             await this.log(userId, "info", `Opt-out (soft) detetado para ${jid} — IA pausada para revisão humana`, {
               source: "opt_out",
+              contact_id: saved.contact_id,
+              message_id: msgKeyId,
+            });
+            continue;
+          }
+
+          // Handoff Gates G1 (pedido humano), G2 (sentimento negativo grave) e G4 (legal/INAE/reclamação formal)
+          const handoff = evaluateHandoffGates({ userText: text });
+          if (handoff.triggered && handoff.gate && handoff.reason) {
+            await recordHandoffGateEvent({
+              userId,
+              contactId: saved.contact_id,
+              gate: handoff.gate,
+              reason: handoff.reason,
+              messageExcerpt: text,
+              confidence: handoff.confidence ?? null,
+            });
+            await this.sendMessage(
+              userId,
+              jid,
+              "Entendido! Já encaminhei a tua conversa para a nossa equipa humana. Alguém vai responder-te assim que possível.",
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              saved.contact_id
+            );
+            await this.log(userId, "info", `Handoff ${handoff.gate} acionado para ${jid}: ${handoff.reason}`, {
+              source: "handoff_gate",
+              gate: handoff.gate,
               contact_id: saved.contact_id,
               message_id: msgKeyId,
             });

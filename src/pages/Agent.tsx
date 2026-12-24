@@ -39,8 +39,9 @@ import {
 } from "../components/ui/Card";
 import { cn } from "../lib/utils";
 import { useActivation } from "../lib/useActivation";
+import { KnowledgeEvolutionPanel } from "../components/KnowledgeEvolutionPanel";
 
-type AgentTab = "resumo" | "conhecimento" | "personalidade" | "api";
+type AgentTab = "resumo" | "conhecimento" | "evolucao" | "personalidade" | "api";
 
 interface AgentConfig {
   id?: string;
@@ -79,6 +80,7 @@ const AGENT_TABS: {
 }[] = [
   { id: "resumo", label: "Resumo e Estado", icon: LayoutDashboard },
   { id: "conhecimento", label: "Conhecimento", icon: BookOpen },
+  { id: "evolucao", label: "Base & Evolução IA", icon: Sparkles },
   { id: "personalidade", label: "Personalidade", icon: SlidersHorizontal },
   { id: "api", label: "Ligação e API", icon: Plug },
 ];
@@ -1451,6 +1453,9 @@ export default function Agent() {
           </Card>
         </div>
       )}
+
+      {/* Separador: Base de Conhecimento & Evolução IA */}
+      {activeTab === "evolucao" && <KnowledgeEvolutionPanel />}
 
       {/* Espaço inferior para o botão flutuante do Copilot */}
       <div className="pb-16" />

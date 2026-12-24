@@ -30,6 +30,7 @@ import companyRoutes from "./backend/routes/company.ts";
 import integrationRoutes from "./backend/routes/integrations.ts";
 import analyticsRoutes from "./backend/routes/analytics.ts";
 import webhookRoutes from "./backend/routes/webhooks.ts";
+import { knowledgeRoutes, aiEvolutionRoutes } from "./backend/routes/knowledge.ts";
 import { createRadarRouter } from "./backend/routes/radar.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
@@ -133,6 +134,8 @@ async function startServer() {
   });
   
   // Protected Routes
+  app.use("/api/knowledge", authenticate, knowledgeRoutes);
+  app.use("/api/ai", authenticate, aiEvolutionRoutes);
   app.use("/api/ai", authenticate, aiRoutes);
   app.get("/api/plans/catalog", handleGetPlanCatalog);
   app.get("/api/plans/addons", handleGetAddonCatalog);
