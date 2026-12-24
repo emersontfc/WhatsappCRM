@@ -40,7 +40,13 @@ async function sendResendEmail(to: string, subject: string, html: string): Promi
 export async function notifyWhatsAppDisconnected(userId: string, statusLabel = "disconnected"): Promise<boolean> {
   const now = Date.now();
   const prev = lastSentAt.get(userId);
-  if (prev && now - prev < COOLDOWN_MS) return false;
+  if (prev && now - prev < COOLDOWN_MS) {
+    console.log(`[DisconnectAlert] Skipped (cooldown ativo) for user ${userId}`);
+    return false;
+  }
+
+  let email: string | null = null;
+  let displayName = "";
 
   const { data: userRow, error } = await supabaseAdmin
     .from("users")
@@ -48,10 +54,34 @@ export async function notifyWhatsAppDisconnected(userId: string, statusLabel = "
     .eq("id", userId)
     .maybeSingle();
 
-  if (error || !userRow?.email) return false;
+  if (error) {
+    console.warn("[DisconnectAlert] Error querying public.users:", error.message);
+  }
+  if (userRow?.email) {
+    email = String(userRow.email).trim();
+    displayName = userRow.name ? String(userRow.name).trim() : "";
+  }
+
+  // Fallback to auth.users in case public.users lacks email
+  if (!email) {
+    try {
+      const { data: authData } = await supabaseAdmin.auth.admin.getUserById(userId);
+      if (authData?.user?.email) {
+        email = String(authData.user.email).trim();
+        displayName = displayName || String((authData.user.user_metadata as any)?.name || "").trim();
+      }
+    } catch (authErr) {
+      console.warn("[DisconnectAlert] auth.admin.getUserById failed:", (authErr as Error)?.message || authErr);
+    }
+  }
+
+  if (!email) {
+    console.warn(`[DisconnectAlert] No email found for user ${userId} — skipping alert.`);
+    return false;
+  }
 
   const appUrl = (process.env.APP_URL || "https://agentx.kazix.site").replace(/\/+$/, "");
-  const name = userRow.name ? ` ${userRow.name}` : "";
+  const name = displayName ? ` ${displayName}` : "";
   const timeStr = new Date(now).toLocaleString("pt-MZ", { timeZone: "Africa/Maputo" });
   const subject = "⚠️ O teu WhatsApp desligou-se no AgentX";
   const html = `
@@ -70,10 +100,10 @@ export async function notifyWhatsAppDisconnected(userId: string, statusLabel = "
   `.trim();
 
   // Set cooldown only after a successful send (or if key is missing, skip silently until configured)
-  const sent = await sendResendEmail(userRow.email, subject, html);
+  const sent = await sendResendEmail(email, subject, html);
   if (sent) {
     lastSentAt.set(userId, now);
-    console.log(`[DisconnectAlert] Email sent to ${userRow.email} for user ${userId}`);
+    console.log(`[DisconnectAlert] Email sent to ${email} for user ${userId}`);
   }
   return sent;
 }
