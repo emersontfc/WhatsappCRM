@@ -29,6 +29,7 @@ import type { IWhatsAppTransport, StoredWhatsAppQuote } from "./lib/whatsappTran
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { saveContactIdentity } from "./services/contactIdentity.ts";
 import { detectOptOut, OPT_OUT_REPLY_MZ } from "./services/optOutDetection.ts";
+import { messageDebounce } from "./services/messageDebounce.ts";
 import { evaluateHandoffGates, recordHandoffGateEvent } from "./services/handoffGates.ts";
 import { recordPacingLedger, touchLeadActivity } from "./services/pacingIntegration.ts";
 import { claimWhatsAppAction } from "./services/whatsappActionClaims.ts";
@@ -200,6 +201,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
         const session = this.sessions.get(userId);
         if (session?.socket === socket && session.status === "connecting") {
           this.sessions.delete(userId);
+          messageDebounce.clearByPrefix(`${userId}:`);
           try { socket.end(undefined); } catch (e) {}
           await this.log(userId, "warn", "O WhatsApp demorou a estabelecer a conexão. Tenta novamente.");
           onUpdate?.("disconnected");
@@ -249,6 +251,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
           const statusCode = boomErr?.output?.statusCode;
           const reason = boomErr?.message || "Unknown reason";
           this.sessions.delete(userId);
+          messageDebounce.clearByPrefix(`${userId}:`);
           try { socket.end(undefined); } catch (e) {}
 
           const action = whatsappDisconnectAction(statusCode, reason);
@@ -490,6 +493,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
         if (!isMe && !isSelfMessage && !isGroupJid(jid) && saved.contact_id && text) {
           const optOutLevel = detectOptOut(text);
           if (optOutLevel === "hard") {
+            messageDebounce.clear(`${userId}:${jid}`);
             const blockedAt = new Date().toISOString();
             const { error: blockErr } = await supabaseAdmin
               .from("contacts")
@@ -517,6 +521,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
             continue;
           }
           if (optOutLevel === "soft") {
+            messageDebounce.clear(`${userId}:${jid}`);
             await supabaseAdmin
               .from("contacts")
               .update({ ai_paused: true })
@@ -533,6 +538,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
           // Handoff Gates G1 (pedido humano), G2 (sentimento negativo grave) e G4 (legal/INAE/reclamação formal)
           const handoff = evaluateHandoffGates({ userText: text });
           if (handoff.triggered && handoff.gate && handoff.reason) {
+            messageDebounce.clear(`${userId}:${jid}`);
             await recordHandoffGateEvent({
               userId,
               contactId: saved.contact_id,
@@ -588,32 +594,40 @@ export class WhatsAppManager implements IWhatsAppTransport {
             .catch((error) => console.warn("[WhatsApp] Could not send contact alert:", error?.code || "delivery_failed"));
         }
         if (runAssistant) {
-          const activeCatalog = !isMe && Boolean(saved?.contact_id) && !isGroupJid(jid)
-            ? await hasActiveGuidedCatalogState(userId, saved.contact_id)
-            : false;
           const isButton = Boolean(msg.message?.buttonsResponseMessage || msg.message?.templateButtonReplyMessage || msg.message?.interactiveResponseMessage);
-          const handledByAutomation = activeCatalog
-            ? false
-            : await handleIncomingMessage(this, userId, jid, text, isButton,
-              isMe ? null : saved?.contact_id, msgKeyId);
-          if (!handledByAutomation) {
-            const content = extractMessageContent(msg.message);
-            const replyTo = content?.extendedTextMessage?.contextInfo?.stanzaId ??
-              content?.imageMessage?.contextInfo?.stanzaId ?? content?.videoMessage?.contextInfo?.stanzaId;
+          const content = extractMessageContent(msg.message);
+          const replyTo = content?.extendedTextMessage?.contextInfo?.stanzaId ??
+            content?.imageMessage?.contextInfo?.stanzaId ?? content?.videoMessage?.contextInfo?.stanzaId;
+          const customerName = msg.pushName?.trim() || undefined;
+          const customerPhone = phoneFromJid(jid) || undefined;
+          const contactId = isMe ? null : (saved?.contact_id ?? null);
+
+          const dispatchAssistant = async (effectiveText: string, burstCount = 1) => {
+            if (burstCount > 1) {
+              console.log(`[MessageDebounce] Flushed ${burstCount} messages for ${userId}:${jid}`);
+            }
+            const activeCatalog = !isMe && Boolean(saved?.contact_id) && !isGroupJid(jid)
+              ? await hasActiveGuidedCatalogState(userId, saved.contact_id)
+              : false;
+            const handledByAutomation = activeCatalog
+              ? false
+              : await handleIncomingMessage(this, userId, jid, effectiveText, isButton, contactId, msgKeyId);
+            if (handledByAutomation) return;
+
             let handledByAppointments = false;
             if (!isMe && saved?.contact_id && !isGroupJid(jid)) {
               const appointmentReply = await processGuidedAppointmentStep({
                 userId,
                 contactId: saved.contact_id,
-                customerName: msg.pushName?.trim() || undefined,
-                customerPhone: phoneFromJid(jid) || undefined,
-                text,
+                customerName,
+                customerPhone,
+                text: effectiveText,
               });
               if (appointmentReply) {
                 await this.sendMessage(userId, jid, appointmentReply);
                 handledByAppointments = true;
               } else {
-                const normalizedText = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+                const normalizedText = effectiveText.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
                 if (normalizedText === "3" || /\b(?:marcacao|marcar|agendar|agendamento|consulta)\b/.test(normalizedText)) {
                   const guidedStart = await startGuidedBooking({ userId, contactId: saved.contact_id });
                   if (guidedStart) {
@@ -633,23 +647,37 @@ export class WhatsAppManager implements IWhatsAppTransport {
             const handledBySales = handledByAppointments
               ? false
               : (!isMe
-                ? await handleSalesMessage(this, userId, jid, text, msgKeyId, saved?.contact_id, replyTo ?? undefined)
+                ? await handleSalesMessage(this, userId, jid, effectiveText, msgKeyId, saved?.contact_id, replyTo ?? undefined)
                 : false);
             if (handledByAppointments) {
               await this.log(userId, "info", `Fluxo de marcações respondeu para ${jid}`, {
                 source: "guided_appointments",
                 message_id: msgKeyId,
-                contact_id: saved?.contact_id ?? null
+                contact_id: saved?.contact_id ?? null,
+                burst_count: burstCount,
               });
-            } else if (handledBySales) { 
+            } else if (handledBySales) {
               await this.log(userId, "info", `Fluxo de vendas respondeu para ${jid}`, {
                 source: "sales_engine",
                 message_id: msgKeyId,
-                contact_id: saved?.contact_id ?? null
-                  });
-              } else {
-              await handleAgentMessage(this, userId, jid, text, isSelfMessage, msgKeyId, saved.contact_id, replyTo ?? undefined);
+                contact_id: saved?.contact_id ?? null,
+                burst_count: burstCount,
+              });
+            } else {
+              await handleAgentMessage(this, userId, jid, effectiveText, isSelfMessage, msgKeyId, saved.contact_id, replyTo ?? undefined);
             }
+          };
+
+          // Burst coalescing (debounce) apenas para mensagens normais de texto de clientes privados.
+          // Não aplica em: fromMe, grupos, botões, comandos admin (/musica, /video) ou opt-out hard.
+          const shouldDebounce = !isMe && !isGroupJid(jid) && !isButton;
+          if (shouldDebounce) {
+            const debounceKey = `${userId}:${jid}`;
+            messageDebounce.enqueue(debounceKey, text, async (combinedText, messagesCount) => {
+              await dispatchAssistant(combinedText, messagesCount);
+            });
+          } else {
+            await dispatchAssistant(text, 1);
           }
         } else if (hasMediaWithoutText && saved.contact_id) {
           const { data: contactState } = await supabaseAdmin
@@ -1287,6 +1315,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
     await this.startingConnections.get(userId);
     this.cancelReconnect(userId);
     this.manualReconnect.add(userId);
+    messageDebounce.clearByPrefix(`${userId}:`);
     const session = this.sessions.get(userId);
     if (session) {
       this.sessions.delete(userId);
@@ -1400,6 +1429,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
     this.manualReconnect.delete(userId);
     this.reconnectAttempts.delete(userId);
     this.restartRequiredAttempts.delete(userId);
+    messageDebounce.clearByPrefix(`${userId}:`);
     const session = this.sessions.get(userId);
     if (session) {
       this.sessions.delete(userId);
@@ -1419,6 +1449,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
   closeAllSessions() {
     console.log(`[WhatsApp] Gracefully closing all active sessions (${this.sessions.size} sessions)...`);
+    messageDebounce.clearAll();
     for (const userId of this.reconnectTimers.keys()) this.cancelReconnect(userId);
     const active = [...this.sessions];
     this.sessions.clear();
