@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, Check, ChevronDown,
+  Activity, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, Check, ChevronDown,
   ChevronRight, Code2, Copy, Info, Lightbulb, ListChecks, Megaphone, MessageCircle,
-  Search, ShieldCheck, ShoppingBag, Trash2, UsersRound, Workflow, X
+  Search, ShieldAlert, ShieldCheck, ShoppingBag, Sparkles, Trash2, UsersRound, Workflow, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
 import { guideGroups, guides, searchGuides } from "../lib/agentxGuides";
@@ -11,6 +11,9 @@ import { guideGroups, guides, searchGuides } from "../lib/agentxGuides";
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2";
 
 const startingPoints = [
+  { id: "knowledge-evolution", label: "Base & Evolução IA", icon: Sparkles },
+  { id: "handoff-safety-gates", label: "Transferência G1–G4", icon: ShieldAlert },
+  { id: "optout-pacing-radar", label: "Anti-ban e Radar", icon: Activity },
   { id: "automations-menus", label: "Menus por nicho", icon: Workflow },
   { id: "seller-catalog", label: "Catálogo e vendas", icon: ShoppingBag },
   { id: "appointments-system", label: "Marcações e Calendar", icon: CalendarCheck },

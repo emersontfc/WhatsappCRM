@@ -1,6 +1,6 @@
 import {
-  Bell, Bot, CalendarCheck, Clock, Download, ListChecks, Megaphone, MessageCircle, Mic,
-  Package, ShieldCheck, Terminal, Trash2, UserRoundPlus, UsersRound, Workflow,
+  Activity, Bell, Bot, CalendarCheck, Clock, Download, ListChecks, Megaphone, MessageCircle, Mic,
+  Package, ShieldAlert, ShieldCheck, Sparkles, Terminal, Trash2, UserRoundPlus, UsersRound, Workflow,
   type LucideIcon
 } from "lucide-react";
 
@@ -400,6 +400,78 @@ export const guides: Guide[] = [
     note: { title: "Autorizações no painel e no WhatsApp", detail: "Para enviar comandos pelo WhatsApp, autoriza o número no perfil. Para rever pagamentos no painel, atribui a função de responsável financeiro em Equipa e tarefas." },
     commands: whatsappCommandExamples,
     keywords: "comando dono operador administrador gerente autorização número separado chat privado status agendar-status"
+  },
+  {
+    id: "knowledge-evolution",
+    group: "Atendimento e vendas",
+    title: "Base de Conhecimento e Evolução IA",
+    summary: "Ensina FAQs, políticas e regras do teu negócio com pesquisa semântica versionada e aprova melhorias sugeridas pela IA.",
+    icon: Sparkles,
+    action: { label: "Abrir Base & Evolução IA", to: "/agent" },
+    steps: [
+      { title: "Adiciona uma FAQ ou documento", detail: "Em Agente IA → separador Base & Evolução IA, escreve um título, escolhe o tipo (FAQ, Política, Documento ou Catálogo) e cola o conteúdo. Clica em Guardar e indexar." },
+      { title: "Testa a pesquisa semântica", detail: "Em Testar pesquisa semântica, faz uma pergunta com outras palavras (ex.: «quanto custa entregar?»). O sistema mostra o bloco encontrado e a percentagem de relevância. Pesquisas de teste ficam registadas como humanas e não poluem as métricas da IA." },
+      { title: "Revisa as métricas", detail: "Acompanha Buscas totais, Sem resposta (0 hits), Quase-acerto (IA) (score entre 0.30 e 0.40 apenas em pesquisas da IA) e Propostas pendentes." },
+      { title: "Executa e aprova o Flywheel", detail: "Clica em Executar avaliação para analisar os últimos turnos de conversa. Quando uma resposta precisa de melhoria, a IA gera uma proposta curta sem PII. Nada é aplicado automaticamente: revê e clica em Aprovar ou Rejeitar." }
+    ],
+    simpleSummary: "Base de dados de respostas versionada e isolada por organização, usando a chave Gemini configurada em Agente IA ou no servidor.",
+    technicalDetails: {
+      summary: "Arquitetura RAG e Flywheel (migração 61)",
+      items: [
+        { label: "Modelo de embeddings", value: "gemini-embedding-001 (768 dimensões, filtragem sempre pelo mesmo modelo)" },
+        { label: "Limiar de relevância", value: "0.40 (near-miss entre 0.30 e 0.40 apenas para author_kind = 'ai')" },
+        { label: "Versionamento", value: "Por fonte (ai_kbv_uma_ativa_por_fonte): desativa a versão antiga antes de ativar a nova" },
+        { label: "Rotas da API", value: "/api/knowledge/sources, /api/knowledge/search, /api/ai/evolution, /api/ai/flywheel/*" },
+        { label: "Isolamento", value: "Validado por organization_id com npx tsx tests/sonda-isolamento.ts" }
+      ]
+    },
+    note: { title: "Reindexar após alterar conteúdo", detail: "Sempre que editares uma FAQ ou adicionares a chave Gemini depois, clica em Reindexar na fonte para gerar os novos vetores." },
+    keywords: "rag faq conhecimento embeddings gemini-embedding-001 pesquisa semântica flywheel propostas evolução versão reindexar"
+  },
+  {
+    id: "handoff-safety-gates",
+    group: "Atendimento e vendas",
+    title: "Transferência automática (G1–G4)",
+    summary: "Quatro portas de segurança que pausam a IA e encaminham a conversa para a equipa humana em situações críticas.",
+    icon: ShieldAlert,
+    action: { label: "Ver transferências em Agente IA", to: "/agent" },
+    steps: [
+      { title: "G1 · Pedido explícito de humano", detail: "Quando o cliente escreve «quero falar com um humano», «atendente», «pessoa real» ou «gerente», a IA pausa imediatamente." },
+      { title: "G2 · Sentimento negativo grave", detail: "Deteta frases de irritação extrema, reclamações severas ou acusações para evitar que o bot agrave a situação." },
+      { title: "G3 · Baixa confiança ou incerteza", detail: "Aciona quando a confiança medida fica abaixo do limiar ou a resposta contém marcadores de incerteza. Valores não medidos (null) nunca são tratados como 0." },
+      { title: "G4 · Termos legais ou INAE", detail: "Palavras como advogado, tribunal, polícia, INAE, reclamação formal ou processo disparam escalada imediata." }
+    ],
+    note: { title: "Sem eventos duplicados", detail: "Uma janela de idempotência de 5 segundos evita duplicar o mesmo registo em ai_handoff_events. Consulta os eventos recentes em Agente IA → Base & Evolução IA." },
+    keywords: "handoff transferência humano g1 g2 g3 g4 inae polícia reclamação pausa segurança"
+  },
+  {
+    id: "message-debounce",
+    group: "Operação diária",
+    title: "Agrupamento de rajadas (debounce)",
+    summary: "Junta várias mensagens rápidas seguidas do mesmo cliente numa única resposta inteligente da IA.",
+    icon: Clock,
+    action: { label: "Abrir Mensagens", to: "/messages" },
+    steps: [
+      { title: "Como funciona", detail: "Se um cliente enviar «oi», «tudo bem?», «tem iPhone 11?» e «quanto?» com menos de 2,8 segundos entre si, o AgentX aguarda o fim da rajada, junta tudo numa única mensagem e envia apenas 1 resposta (1 chamada ao Gemini)." },
+      { title: "Limites de segurança", detail: "O tempo de espera é de 2,8 s após a última mensagem, com teto máximo de 8 s desde a primeira e disparo imediato ao atingir 10 mensagens." },
+      { title: "Exceções imediatas", detail: "O agrupamento não se aplica a comandos de administrador (/musica, /video), mensagens enviadas por ti (fromMe), grupos, cliques em botões nem pedidos de saída (PARAR/STOP)." }
+    ],
+    note: { title: "Cancelamento automático", detail: "Se o cliente enviar PARAR/STOP ou a sessão do WhatsApp for desligada, qualquer rajada pendente é cancelada de imediato." },
+    keywords: "debounce rajada burst coalescing mensagens seguidas gemini economia tokens timer"
+  },
+  {
+    id: "optout-pacing-radar",
+    group: "Operação diária",
+    title: "Opt-out, anti-ban e Radar de Leads",
+    summary: "Protege o teu número de WhatsApp com bloqueio automático de opt-out, ritmo anti-ban e alertas de leads frios.",
+    icon: Activity,
+    action: { label: "Abrir Início (Radar)", to: "/dashboard" },
+    steps: [
+      { title: "Opt-out imediato e suave", detail: "Pedidos diretos como PARAR/STOP marcam o contacto como bloqueado para disparos, pausam a IA, cancelam rajadas pendentes e respondem com confirmação. Pedidos suaves pausam o bot para revisão humana." },
+      { title: "Pacing anti-ban", detail: "Envios proativos e agendados respeitam janela horária, teto diário, aquecimento e deteção de mensagens duplicadas. Quando retidos, são reagendados em vez de marcados como falha." },
+      { title: "Radar de Leads Frios", detail: "No Início, o cartão Radar de Leads Frios destaca oportunidades Críticas, Em Risco, Em Voo e Sem próximo passo. Na vista de Leads, marcar um negócio como perdido pede um motivo obrigatório." }
+    ],
+    keywords: "opt-out parar stop anti-ban pacing aquecimento spinning radar leads frios perdido"
   }
 ];
 
