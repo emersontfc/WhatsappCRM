@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Lock, Eye, EyeOff, CheckCircle2, ArrowLeft, ShieldCheck, AlertCircle } from "lucide-react";
 import { motion } from "motion/react";
@@ -17,6 +17,7 @@ export default function ResetPassword() {
   const [hasRecoverySession, setHasRecoverySession] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const verifiedOnce = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -28,27 +29,46 @@ export default function ResetPassword() {
       if (!active) return;
       if (event === "PASSWORD_RECOVERY" || session) {
         setHasRecoverySession(true);
+        setError(null);
         setCheckingSession(false);
       }
     });
 
     if (tokenHash && type === "recovery") {
+      if (verifiedOnce.current) return;
+      verifiedOnce.current = true;
+
       supabase.auth
         .verifyOtp({ token_hash: tokenHash, type: "recovery" })
         .then(({ data, error: verifyErr }) => {
           if (!active) return;
           if (!verifyErr && data.session) {
             setHasRecoverySession(true);
+            setError(null);
+            // Clean token from URL so refreshes don't re-verify a consumed one-time token
+            window.history.replaceState({}, document.title, window.location.pathname);
+            setCheckingSession(false);
           } else {
-            setError("Este link de recuperação expirou ou já foi utilizado.");
+            // Check if a session was already established (e.g., StrictMode / previous click)
+            supabase.auth.getSession().then(({ data: existing }) => {
+              if (!active) return;
+              if (existing.session) {
+                setHasRecoverySession(true);
+                setError(null);
+                window.history.replaceState({}, document.title, window.location.pathname);
+              } else {
+                setError("Este link de recuperação expirou ou já foi utilizado.");
+              }
+              setCheckingSession(false);
+            });
           }
-          setCheckingSession(false);
         });
     } else {
       supabase.auth.getSession().then(({ data }) => {
         if (!active) return;
         if (data.session) {
           setHasRecoverySession(true);
+          setError(null);
         }
         setCheckingSession(false);
       });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Zap, LogIn, UserPlus, Mail, Lock, User, Eye, EyeOff, ArrowLeft, Sparkles, CheckCircle2, RefreshCw } from "lucide-react";
 import { supabase, supabaseConfigured } from "../supabase";
@@ -22,11 +22,14 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [verifiedBanner, setVerifiedBanner] = useState(false);
   const [resending, setResending] = useState(false);
+  const verifiedOnce = useRef(false);
 
   useEffect(() => {
     const tokenHash = searchParams.get("token_hash");
     const type = searchParams.get("type");
     if (tokenHash && type === "signup") {
+      if (verifiedOnce.current) return;
+      verifiedOnce.current = true;
       setLoading(true);
       supabase.auth
         .verifyOtp({ token_hash: tokenHash, type: "signup" })
@@ -35,6 +38,8 @@ export default function Login() {
             setError("Este link de confirmação expirou ou já foi utilizado.");
           } else {
             setVerifiedBanner(true);
+            setError(null);
+            window.history.replaceState({}, document.title, window.location.pathname + "?verified=1");
             toast.success("Email confirmado com sucesso! Já podes usar a tua conta.");
           }
         })
