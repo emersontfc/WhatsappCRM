@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import { GoogleGenAI } from "@google/genai";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { decrypt } from "../agentManager.ts";
 
-export const DEFAULT_EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL?.trim() || "text-embedding-004";
+export const DEFAULT_EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL?.trim() || "gemini-embedding-001";
 export const DEFAULT_EMBEDDING_DIMS = 768;
 export const DEFAULT_SEARCH_THRESHOLD = 0.4;
 export const NEAR_MISS_LOWER_BOUND = 0.3;
@@ -122,18 +123,65 @@ export function cosineSimilarity(a: number[], b: number[]): number {
   return dot / (Math.sqrt(magA) * Math.sqrt(magB));
 }
 
-function getGenAIClient(): GoogleGenAI | null {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return null;
-  return new GoogleGenAI({ apiKey: key });
+export async function resolveGeminiApiKey(userId?: string | null, organizationId?: string | null): Promise<string | null> {
+  const envKey = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  if (envKey) return envKey;
+
+  if (userId) {
+    const { data } = await supabaseAdmin
+      .from("agents")
+      .select("api_key, provider")
+      .eq("user_id", userId)
+      .eq("provider", "gemini")
+      .not("api_key", "is", null)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (data?.api_key) {
+      try {
+        const plain = decrypt(String(data.api_key)).trim();
+        if (plain) return plain;
+      } catch {}
+    }
+  }
+
+  if (organizationId) {
+    const { data: members } = await supabaseAdmin
+      .from("organization_members")
+      .select("user_id")
+      .eq("organization_id", organizationId)
+      .eq("status", "active")
+      .limit(5);
+    const ids = (members ?? []).map((m: any) => m.user_id).filter(Boolean);
+    if (ids.length) {
+      const { data } = await supabaseAdmin
+        .from("agents")
+        .select("api_key")
+        .in("user_id", ids)
+        .eq("provider", "gemini")
+        .not("api_key", "is", null)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (data?.api_key) {
+        try {
+          const plain = decrypt(String(data.api_key)).trim();
+          if (plain) return plain;
+        } catch {}
+      }
+    }
+  }
+  return null;
 }
 
 export async function generateEmbedding(
   text: string,
-  model = DEFAULT_EMBEDDING_MODEL
+  model = DEFAULT_EMBEDDING_MODEL,
+  apiKey?: string | null
 ): Promise<{ values: number[]; model: string; dims: number } | null> {
-  const ai = getGenAIClient();
-  if (!ai) return null;
+  const resolvedKey = apiKey?.trim() || process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim();
+  if (!resolvedKey) return null;
+  const ai = new GoogleGenAI({ apiKey: resolvedKey });
   try {
     const res = await ai.models.embedContent({
       model,
@@ -180,9 +228,11 @@ export async function reindexKnowledgeSource(params: {
   sourceId: string;
   content: string;
   embeddingModel?: string;
-}): Promise<{ versionId: string; versionNumber: number; chunkCount: number; embeddingModel: string }> {
-  const { organizationId, sourceId, content } = params;
+  userId?: string;
+}): Promise<{ versionId: string; versionNumber: number; chunkCount: number; embeddingModel: string; embeddedCount: number }> {
+  const { organizationId, sourceId, content, userId } = params;
   const embeddingModel = params.embeddingModel || DEFAULT_EMBEDDING_MODEL;
+  const apiKey = await resolveGeminiApiKey(userId, organizationId);
   const chunks = chunkText(content);
   const contentHash = sha256(content.replace(/\r\n?/g, "\n").trim());
 
@@ -213,10 +263,12 @@ export async function reindexKnowledgeSource(params: {
     .single();
   if (vErr || !version) throw vErr || new Error("Não foi possível criar nova versão.");
 
+  let embeddedCount = 0;
   if (chunks.length > 0) {
     const rows = [];
     for (const chunk of chunks) {
-      const emb = await generateEmbedding(chunk.content, embeddingModel);
+      const emb = await generateEmbedding(chunk.content, embeddingModel, apiKey);
+      if (emb) embeddedCount++;
       rows.push({
         organization_id: organizationId,
         knowledge_source_id: sourceId,
@@ -254,6 +306,7 @@ export async function reindexKnowledgeSource(params: {
     versionNumber: nextVersionNumber,
     chunkCount: chunks.length,
     embeddingModel,
+    embeddedCount,
   };
 }
 
@@ -277,16 +330,18 @@ export async function searchKnowledge(params: {
   threshold?: number;
   limit?: number;
   embeddingModel?: string;
+  userId?: string;
 }): Promise<{
   results: Array<{ id: string; sourceId: string; content: string; score: number }>;
   topScore: number | null;
   nearMiss: boolean;
   embeddingModel: string;
 }> {
-  const { organizationId, query, authorKind } = params;
+  const { organizationId, query, authorKind, userId } = params;
   const threshold = params.threshold ?? DEFAULT_SEARCH_THRESHOLD;
   const limit = params.limit ?? 5;
   const embeddingModel = params.embeddingModel || DEFAULT_EMBEDDING_MODEL;
+  const apiKey = await resolveGeminiApiKey(userId, organizationId);
 
   // Fetch only active versions for this org
   const { data: activeVersions } = await supabaseAdmin
@@ -308,7 +363,7 @@ export async function searchKnowledge(params: {
       .in("version_id", versionIds)
       .limit(250);
 
-    const queryEmb = await generateEmbedding(query, embeddingModel);
+    const queryEmb = await generateEmbedding(query, embeddingModel, apiKey);
     if (queryEmb && chunks?.length) {
       for (const c of chunks as any[]) {
         const vec = parseVector(c.embedding);

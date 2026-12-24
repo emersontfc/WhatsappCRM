@@ -94,6 +94,7 @@ knowledgeRoutes.post("/sources", async (req: any, res) => {
         organizationId: orgId,
         sourceId: created.id,
         content,
+        userId: req.user.id,
       });
     }
 
@@ -135,6 +136,7 @@ knowledgeRoutes.put("/sources/:id", async (req: any, res) => {
         organizationId: orgId,
         sourceId: updated.id,
         content: patch.content,
+        userId: req.user.id,
       });
     }
 
@@ -187,6 +189,7 @@ knowledgeRoutes.post("/sources/:id/reindex", async (req: any, res) => {
       organizationId: orgId,
       sourceId: source.id,
       content: String(source.content || ""),
+      userId: req.user.id,
     });
 
     res.json({ success: true, data: result });
@@ -217,6 +220,7 @@ knowledgeRoutes.post("/search", async (req: any, res) => {
       query,
       authorKind: "human",
       threshold,
+      userId: req.user.id,
     });
 
     res.json({ success: true, data: result });

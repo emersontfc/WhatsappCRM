@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { GoogleGenAI } from "@google/genai";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { resolveGeminiApiKey } from "./knowledgeRag.ts";
 
 export type PromptOrder = "yes_first" | "no_first";
 
@@ -14,12 +15,6 @@ function scrubPii(text: string): string {
     .replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, "[email]")
     .replace(/\+?\d[\d\s()-]{6,}\d/g, "[telefone]")
     .trim();
-}
-
-function getGenAI(): GoogleGenAI | null {
-  const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) return null;
-  return new GoogleGenAI({ apiKey: key });
 }
 
 export interface FlywheelRunResult {
@@ -41,10 +36,11 @@ export async function runFlywheelEvaluation(params: {
   organizationId: string;
   limit?: number;
 }): Promise<FlywheelRunResult> {
-  const ai = getGenAI();
-  if (!ai) {
+  const key = await resolveGeminiApiKey(params.userId, params.organizationId);
+  if (!key) {
     return { evaluated: 0, yesCount: 0, noCount: 0, proposalsCreated: 0, skippedNoKey: true };
   }
+  const ai = new GoogleGenAI({ apiKey: key });
 
   const limit = Math.min(20, Math.max(1, params.limit ?? 10));
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
