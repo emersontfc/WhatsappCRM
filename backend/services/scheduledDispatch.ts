@@ -6,6 +6,9 @@ import { disconnectedSchedule, scheduleAttachment, scheduleDeadline, writableSch
 import { loadWhatsAppQuote } from "./whatsappQuote.ts";
 import { prepareCatalogCampaignDispatch } from "./catalogCampaigns.ts";
 import { checkProactivePacing, recordPacingLedger } from "./pacingIntegration.ts";
+import { resolveWorkspaceContext } from "./organizations.ts";
+import { hasFeature, resolvePlanLimits, type OrgPlanInput } from "../config/plans.ts";
+import { applyActiveOrgAddons } from "../routes/plans.ts";
 
 export function scheduledContactJid(contact: { phone?: string | null; lid?: string | null } | null): string | null {
   const phone = normalizeContactPhone(contact?.phone);
@@ -43,6 +46,45 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
       attempts, dispatch_started_at: null, retry_at: new Date(Date.now() + attempts * 120_000).toISOString()
     })
     : finish("failed", message + " O limite de tentativas foi atingido.", { attempts });
+
+  // Pause scheduled posts cleanly when the user's plan expired or no longer includes schedule_posts
+  try {
+    const { data: userRow } = await supabaseAdmin
+      .from("users")
+      .select("role, plan, expires_at")
+      .eq("id", userId)
+      .maybeSingle();
+    const isAdmin = userRow?.role === "admin" || userRow?.role === "superadmin";
+    const isExpired = Boolean(
+      !isAdmin &&
+      userRow?.expires_at &&
+      new Date(String(userRow.expires_at)).getTime() < Date.now()
+    );
+    let planAllowed = isAdmin;
+    if (!isAdmin && !isExpired) {
+      const ctx = await resolveWorkspaceContext(userId);
+      const org = ctx.organization as typeof ctx.organization & OrgPlanInput;
+      planAllowed = hasFeature(org, "schedule_posts");
+      if (!planAllowed && ctx.organization?.id) {
+        const { limits } = await applyActiveOrgAddons(ctx.organization.id, resolvePlanLimits(org));
+        planAllowed = Boolean(limits.features.schedule_posts);
+      }
+    }
+    if (!planAllowed) {
+      return finish(
+        "pending",
+        isExpired
+          ? "Envio em espera: o teu plano expirou. Renova para retomar este agendamento."
+          : "Envio em espera: o teu plano atual não inclui publicações agendadas.",
+        {
+          dispatch_started_at: null,
+          retry_at: new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString(),
+        }
+      );
+    }
+  } catch (planErr) {
+    console.warn("[ScheduledDispatch] Plan check unavailable, continuing:", (planErr as Error)?.message || planErr);
+  }
 
   const statusPost = table === "scheduled_status" || item.target_type === "status";
   const campaignId = item.campaign_id;
