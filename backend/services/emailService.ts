@@ -252,3 +252,64 @@ export async function sendPasswordResetEmail(params: {
   }
   return sent;
 }
+
+export async function sendPlanExpiryEmail(params: {
+  to: string;
+  name?: string;
+  planName: string;
+  daysLeft: number;
+  expiresAtLabel: string;
+}): Promise<boolean> {
+  const appUrl = getAppUrl();
+  const safeName = params.name?.trim() ? ` ${escapeHtml(params.name.trim())}` : "";
+  const safePlan = escapeHtml(params.planName);
+  const isExpired = params.daysLeft < 0;
+  const isUrgent = params.daysLeft <= 1;
+
+  const badge = isExpired
+    ? "Plano Expirado"
+    : isUrgent
+      ? "Aviso Urgente"
+      : "Lembrete de Renovação";
+  const badgeColor = isExpired ? "#be123c" : isUrgent ? "#b45309" : "#047857";
+  const badgeBg = isExpired ? "#ffe4e6" : isUrgent ? "#fef3c7" : "#ecfdf5";
+
+  const title = isExpired
+    ? `O teu plano ${params.planName} expirou`
+    : params.daysLeft === 0
+      ? `O teu plano ${params.planName} expira hoje`
+      : params.daysLeft === 1
+        ? `O teu plano ${params.planName} expira amanhã`
+        : `Faltam ${params.daysLeft} dias para renovar o teu plano`;
+
+  const bodyHtml = isExpired
+    ? `<p style="margin:0 0 12px 0;">A validade do teu plano <strong>${safePlan}</strong> terminou em <strong>${escapeHtml(params.expiresAtLabel)}</strong> e a conta voltou temporariamente ao Plano Free.</p><p style="margin:0;">Renova agora em poucos segundos via <strong>M-Pesa</strong> ou <strong>e-Mola</strong> para reativar todos os teus limites e automações sem perder os teus dados.</p>`
+    : `<p style="margin:0 0 12px 0;">O teu plano <strong>${safePlan}</strong> no <strong>AgentX</strong> está previsto terminar em <strong>${escapeHtml(params.expiresAtLabel)}</strong>.</p><p style="margin:0;">Para evitar qualquer interrupção nas tuas respostas automáticas, pedidos e agenda do WhatsApp, renova antecipadamente via <strong>M-Pesa</strong> ou <strong>e-Mola</strong>.</p>`;
+
+  const html = renderAgentXEmail({
+    preheader: title,
+    badge,
+    badgeColor,
+    badgeBg,
+    title,
+    greeting: `Olá<strong>${safeName}</strong>,`,
+    bodyHtml,
+    ctaLabel: isExpired ? "Reativar o meu plano" : "Renovar agora",
+    ctaUrl: `${appUrl}/plans`,
+    expiryNote: isExpired
+      ? "Os teus contactos, histórico e catálogo continuam guardados em segurança."
+      : `Data de renovação: ${params.expiresAtLabel} (hora de Maputo).`,
+    securityNote: "Recebeste este aviso automático porque tens um plano ativo ou recentemente expirado no AgentX.",
+  });
+
+  const sent = await sendResendEmail({
+    to: params.to,
+    subject: `${isExpired ? "⚠️" : isUrgent ? "⏰" : "📅"} ${title} — AgentX 2.0`,
+    html,
+    text: `Olá${params.name ? ` ${params.name}` : ""}, ${title} (${params.expiresAtLabel}). Renova em: ${appUrl}/plans`,
+  });
+  if (sent) {
+    console.log(`[EmailService] Plan expiry email (${params.daysLeft}d) sent to ${params.to}`);
+  }
+  return sent;
+}

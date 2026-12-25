@@ -38,6 +38,7 @@ import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
 import { startScheduler } from "./backend/scheduler.ts";
 import { startNicheReportScheduler } from "./backend/services/nicheReportScheduler.ts";
+import { startPlanExpiryScheduler } from "./backend/services/planExpiryAlerts.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
@@ -299,6 +300,7 @@ async function startServer() {
 
   let scheduler: ReturnType<typeof startScheduler> | undefined;
   let nicheReportScheduler: ReturnType<typeof startNicheReportScheduler> | undefined;
+  let planExpiryScheduler: ReturnType<typeof startPlanExpiryScheduler> | undefined;
   const server = app.listen(Number(PORT), "0.0.0.0", () => {
     const address = server.address();
     console.log(`[Startup] Server listening on port ${typeof address === "object" ? address?.port : PORT}`);
@@ -315,6 +317,7 @@ async function startServer() {
     if (schedulerEnabled) {
       scheduler = startScheduler();
       nicheReportScheduler = startNicheReportScheduler();
+      planExpiryScheduler = startPlanExpiryScheduler();
     }
     if (deliveryEnabled) {
       delivery = startDigitalDeliveryWorker(lifecycle.signal);
@@ -337,6 +340,7 @@ async function startServer() {
     lifecycle.abort();
     scheduler?.stop();
     nicheReportScheduler?.stop();
+    planExpiryScheduler?.stop();
     console.log(`[Shutdown] Received ${signal}. Starting graceful shutdown...`);
 
     try {
