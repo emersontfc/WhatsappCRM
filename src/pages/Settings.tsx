@@ -7,6 +7,7 @@ import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
+import { NicheReportsCard } from "../components/NicheReportsCard";
 import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
 import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
@@ -56,7 +57,7 @@ export default function Settings() {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const tabParam = searchParams.get("tab");
   const initialTab = tabParam === "niche" ? "niche" : tabParam === "company" ? "company" : "profile";
-  const [activeTab, setActiveTab] = useState<"profile" | "company" | "niche" | "keys" | "users" | "plans" | "settings">(initialTab);
+  const [activeTab, setActiveTab] = useState<"profile" | "company" | "niche" | "reports" | "keys" | "users" | "plans" | "settings">(initialTab);
   const [companyForm, setCompanyForm] = useState({
     name: "",
     description: "",
@@ -537,6 +538,13 @@ export default function Settings() {
               <Building2 size={13} />
               Modo do Negócio
             </Button>
+            <Button 
+              variant={activeTab === "reports" ? "primary" : "ghost"} 
+              onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }}
+              className="h-8 text-xs flex-1 md:flex-none"
+            >
+              Relatórios
+            </Button>
             {isAdmin && (
               <>
                 <Button 
@@ -816,6 +824,8 @@ export default function Settings() {
                 {savingCompany ? "A guardar..." : "Guardar dados da empresa"}
               </Button>
             </div>
+          ) : activeTab === "reports" ? (
+            <NicheReportsCard />
           ) : activeTab === "niche" ? (
             <div className="space-y-6">
               <div>

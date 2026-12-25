@@ -31,11 +31,13 @@ import companyRoutes from "./backend/routes/company.ts";
 import integrationRoutes from "./backend/routes/integrations.ts";
 import analyticsRoutes from "./backend/routes/analytics.ts";
 import webhookRoutes from "./backend/routes/webhooks.ts";
+import reportsRoutes from "./backend/routes/reports.ts";
 import { knowledgeRoutes, aiEvolutionRoutes } from "./backend/routes/knowledge.ts";
 import { createRadarRouter } from "./backend/routes/radar.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
 import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
 import { startScheduler } from "./backend/scheduler.ts";
+import { startNicheReportScheduler } from "./backend/services/nicheReportScheduler.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
@@ -171,6 +173,7 @@ async function startServer() {
   });
   app.use("/api/integrations", integrationRoutes);
   app.use("/api/analytics", authenticate, analyticsRoutes);
+  app.use("/api/reports", authenticate, reportsRoutes);
   app.use("/api/webhooks", authenticate, webhookRoutes);
 
   // Secure uploads access with strict Path Traversal sanitization
@@ -295,6 +298,7 @@ async function startServer() {
   });
 
   let scheduler: ReturnType<typeof startScheduler> | undefined;
+  let nicheReportScheduler: ReturnType<typeof startNicheReportScheduler> | undefined;
   const server = app.listen(Number(PORT), "0.0.0.0", () => {
     const address = server.address();
     console.log(`[Startup] Server listening on port ${typeof address === "object" ? address?.port : PORT}`);
@@ -308,7 +312,10 @@ async function startServer() {
         }
       });
     }
-    if (schedulerEnabled) scheduler = startScheduler();
+    if (schedulerEnabled) {
+      scheduler = startScheduler();
+      nicheReportScheduler = startNicheReportScheduler();
+    }
     if (deliveryEnabled) {
       delivery = startDigitalDeliveryWorker(lifecycle.signal);
       void delivery.completion.catch((error) => console.error("[Digital delivery] Worker stopped:", error));
@@ -329,6 +336,7 @@ async function startServer() {
     isShuttingDown = true;
     lifecycle.abort();
     scheduler?.stop();
+    nicheReportScheduler?.stop();
     console.log(`[Shutdown] Received ${signal}. Starting graceful shutdown...`);
 
     try {
