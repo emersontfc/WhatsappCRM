@@ -2,12 +2,17 @@ import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { groupParticipant, isGroupAdmin, isGroupJid } from "./groupModeration.ts";
 import { scheduleDeadline } from "./schedulePolicy.ts";
+import { canUsePlanFeature } from "../middleware/planGuard.ts";
 
 type Claim = { user_id: string; group_jid: string; claim_token: string; announce: boolean };
 type Outcome = "confirmed" | "retry" | "no_permission" | "failed";
 
 async function applyGroupAccess({ user_id: user, group_jid: jid, announce }: Claim): Promise<Outcome> {
   if (!isGroupJid(jid)) return "failed";
+  try {
+    const access = await canUsePlanFeature(user, "groups");
+    if (!access.allowed) return "retry";
+  } catch {}
   try {
     const group = await scheduleDeadline(whatsappManager.getGroupMetadata(user, jid), 8_000);
     if (group.id !== jid) return "failed";

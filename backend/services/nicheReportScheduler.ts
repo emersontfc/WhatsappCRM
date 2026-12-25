@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
+import { isUserPlanActive } from "../middleware/planGuard.ts";
 import {
   generateNicheReport,
   getLocalParts,
@@ -113,6 +114,11 @@ async function tickNicheReports() {
       if (local.hour !== Number(s.send_hour) || local.minute !== Number(s.send_minute)) {
         continue;
       }
+
+      // Skip automated report sending while the user's paid plan is expired
+      try {
+        if (!(await isUserPlanActive(s.user_id))) continue;
+      } catch {}
 
       if (s.daily_enabled && !alreadySentInCurrentPeriod(s.last_daily_sent_at, "daily", local, s.timezone)) {
         await dispatchNicheReport({ settings: s, reportType: "daily" });

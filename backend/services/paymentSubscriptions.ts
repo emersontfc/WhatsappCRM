@@ -3,6 +3,7 @@ import { whatsappManager } from "../whatsappManager.ts";
 import { sellerSettings } from "./sellerWorkspace.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { sellerMethodKeys, type SellerSettings } from "../../shared/seller.ts";
+import { canUsePlanFeature } from "../middleware/planGuard.ts";
 
 export type SubscriptionFrequency = "weekly" | "biweekly" | "monthly" | "custom";
 export type SubscriptionStatus = "active" | "paused" | "completed" | "cancelled";
@@ -413,6 +414,10 @@ export async function processPaymentSubscriptions(
       }
 
       if (transport.getSessionStatus(sub.user_id) !== "connected") continue;
+      try {
+        const access = await canUsePlanFeature(sub.user_id, "billing_subscriptions");
+        if (!access.allowed) continue;
+      } catch {}
 
       if (now.getTime() > dueMs) {
         if (sub.overdue_alert_enabled && !sentKinds.has("overdue")) {
