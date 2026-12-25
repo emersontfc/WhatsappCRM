@@ -37,7 +37,7 @@ export default function Privacy() {
               Política de Privacidade — AgentX
             </h1>
             <p className="mt-3 text-sm text-slate-400">
-              Data de entrada em vigor: <strong className="text-slate-200">19 de dezembro de 2026</strong> · Operador:{" "}
+              Data de entrada em vigor: <strong className="text-slate-200">25 de dezembro de 2026</strong> · Operador:{" "}
               <strong className="text-slate-200">AgentX 2.0 by Kazix</strong> ({" "}
               <a href="https://agentx.kazix.site" className="text-emerald-300 underline decoration-emerald-400/40 underline-offset-4 hover:text-white">
                 https://agentx.kazix.site
@@ -123,7 +123,7 @@ export default function Privacy() {
                 </li>
                 <li>
                   <strong className="text-slate-100">Nunca utilizamos</strong> dados de utilizadores Google para publicidade, direcionamento
-                  de anúncios ou treino de modelos de inteligência artificial.
+                  de anúncios ou para desenvolver, melhorar ou treinar modelos generalizados de inteligência artificial ou machine learning. A sincronização com o Google Calendar é estritamente determinística e isolada: <strong className="text-slate-100">nenhum dado das APIs Google Workspace é enviado para o Gemini nem para qualquer outro modelo de IA/ML</strong>.
                 </li>
                 <li>
                   Podes revogar o acesso da integração Google a qualquer momento na página{" "}
@@ -146,12 +146,12 @@ export default function Privacy() {
 
             <section>
               <h2 className="text-xl font-semibold text-white">5. Armazenamento e segurança</h2>
-              <p className="mt-3">
-                Os dados da aplicação são armazenados em infraestrutura de nuvem segura com isolamento estrito por conta,
-                garantindo que cada organização acede apenas aos seus próprios registos. As credenciais e tokens de integração
-                (incluindo os do Google Calendar) são mantidos exclusivamente em ambiente protegido no servidor e nunca expostos
-                no navegador.
-              </p>
+              <p className="mt-3">Protegemos os dados sensíveis e as credenciais Google OAuth através dos seguintes mecanismos técnicos:</p>
+              <ul className="mt-3 list-disc space-y-2 pl-5">
+                <li><strong className="text-slate-100">Encriptação em trânsito:</strong> toda a comunicação entre cliente, servidor, base de dados e APIs da Google utiliza HTTPS/TLS.</li>
+                <li><strong className="text-slate-100">Encriptação em repouso:</strong> os tokens OAuth do Google Calendar (<code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-emerald-200">access_token</code> e <code className="rounded bg-white/10 px-1.5 py-0.5 text-xs text-emerald-200">refresh_token</code>) são armazenados com encriptação <strong className="text-slate-100">AES-256-CBC</strong> a nível de aplicação, exclusivamente no servidor e nunca expostos no navegador.</li>
+                <li><strong className="text-slate-100">Isolamento multi-tenant:</strong> os dados são armazenados em Supabase PostgreSQL com políticas de <strong className="text-slate-100">Row Level Security (RLS)</strong>, garantindo que cada organização acede apenas aos seus próprios registos.</li>
+              </ul>
             </section>
 
             <section>
