@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Allow: /privacy
+Allow: /terms
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /settings
+Disallow: /orders
+Disallow: /leads
+Disallow: /contacts
+Disallow: /appointments
+Disallow: /api/
+
+Sitemap: https://agentx.kazix.site/sitemap.xml
