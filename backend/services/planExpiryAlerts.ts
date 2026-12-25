@@ -68,6 +68,30 @@ function parseAdminPhones(raw: unknown, fallbackPhone?: unknown): string[] {
   return [...set];
 }
 
+async function hasLoggedToday(category: string, key: string): Promise<boolean> {
+  const { data } = await supabaseAdmin
+    .from("logs")
+    .select("id")
+    .eq("category", category)
+    .eq("message", key)
+    .limit(1)
+    .maybeSingle();
+  return Boolean(data?.id);
+}
+
+async function markLoggedToday(userId: string, category: string, key: string, details: Record<string, any> = {}): Promise<void> {
+  try {
+    await supabaseAdmin.from("logs").insert({
+      user_id: userId,
+      level: "info",
+      source: "backend",
+      category,
+      message: key,
+      details,
+    });
+  } catch {}
+}
+
 export async function processPlanExpiryAlerts(options: { force?: boolean } = {}): Promise<{
   emailsSent: number;
   adminNotified: boolean;
@@ -93,9 +117,9 @@ export async function processPlanExpiryAlerts(options: { force?: boolean } = {})
   }
 
   const admins = (users as any[]).filter((u) => u.role === "admin" || u.role === "superadmin");
-  const digestLines: string[] = [];
+  const matched: Array<{ name: string; planName: string; daysLeft: number; expiresLabel: string }> = [];
+  const counts = { expired: 0, today: 0, tomorrow: 0, d3: 0, d7: 0 };
   let emailsSent = 0;
-  let matchedUsers = 0;
 
   for (const u of users as any[]) {
     if (u.role === "admin" || u.role === "superadmin") continue;
@@ -105,24 +129,23 @@ export async function processPlanExpiryAlerts(options: { force?: boolean } = {})
     const daysLeft = diffDaysInMaputo(String(u.expires_at), now);
     if (daysLeft === null || !TARGET_STAGES.has(daysLeft)) continue;
 
-    matchedUsers++;
     const planName = labelPlan(u.plan);
     const expiresLabel = formatExpiryLabel(String(u.expires_at));
     const displayName = String(u.name || "").trim() || "Cliente";
 
-    const stageLabel =
-      daysLeft < 0
-        ? "expirou ontem"
-        : daysLeft === 0
-          ? "expira HOJE"
-          : daysLeft === 1
-            ? "expira amanhã"
-            : `expira em ${daysLeft} dias`;
+    matched.push({ name: displayName, planName, daysLeft, expiresLabel });
+    if (daysLeft < 0) counts.expired++;
+    else if (daysLeft === 0) counts.today++;
+    else if (daysLeft === 1) counts.tomorrow++;
+    else if (daysLeft === 3) counts.d3++;
+    else if (daysLeft === 7) counts.d7++;
 
-    digestLines.push(`• ${displayName} (${planName}) — *${stageLabel}* (${expiresLabel})`);
-
-    const dedupKey = `${u.id}:${daysLeft}:${local.dateKey}`;
-    if (!options.force && sentNotices.has(dedupKey)) continue;
+    // Persistent DB dedup (survives Docker rebuilds & restarts!)
+    const dedupKey = `plan_expiry:${u.id}:${daysLeft}:${local.dateKey}`;
+    if (!options.force && (sentNotices.has(dedupKey) || await hasLoggedToday("plan_expiry_email", dedupKey))) {
+      sentNotices.add(dedupKey);
+      continue;
+    }
 
     let email = typeof u.email === "string" && u.email.trim() ? u.email.trim() : null;
     if (!email) {
@@ -143,19 +166,45 @@ export async function processPlanExpiryAlerts(options: { force?: boolean } = {})
       if (ok) {
         emailsSent++;
         sentNotices.add(dedupKey);
+        await markLoggedToday(String(u.id), "plan_expiry_email", dedupKey, { daysLeft, plan: planName });
       }
     }
   }
 
   let adminNotified = false;
-  if (digestLines.length > 0 && (options.force || lastAdminSummaryDate !== local.dateKey)) {
+  const adminKey = `plan_expiry_admin:${local.dateKey}`;
+  const alreadyNotifiedAdmin =
+    !options.force &&
+    (lastAdminSummaryDate === local.dateKey || await hasLoggedToday("plan_expiry_admin_summary", adminKey));
+
+  if (matched.length > 0 && !alreadyNotifiedAdmin) {
+    // Compact, scalable format even with 1,000+ clients
+    matched.sort((a, b) => a.daysLeft - b.daysLeft);
+    const statParts: string[] = [];
+    if (counts.today) statParts.push(`Hoje: *${counts.today}*`);
+    if (counts.tomorrow) statParts.push(`Amanhã: *${counts.tomorrow}*`);
+    if (counts.d3) statParts.push(`3 dias: *${counts.d3}*`);
+    if (counts.d7) statParts.push(`7 dias: *${counts.d7}*`);
+    if (counts.expired) statParts.push(`Expirados ontem: *${counts.expired}*`);
+
+    const topLines = matched.slice(0, 5).map((m) => {
+      const lbl =
+        m.daysLeft < 0 ? "expirou ontem" : m.daysLeft === 0 ? "expira hoje" : m.daysLeft === 1 ? "amanhã" : `em ${m.daysLeft}d`;
+      return `• ${m.name} (${m.planName}) — ${lbl}`;
+    });
+    if (matched.length > 5) {
+      topLines.push(`• _… e mais ${matched.length - 5} conta(s)_`);
+    }
+
+    const appUrl = (process.env.APP_URL || "https://agentx.kazix.site").replace(/\/+$/, "");
     const summaryText = [
-      `📅 *Alertas de Expiração de Planos (${local.dateKey})*`,
+      `📅 *Resumo de Expirações — ${local.dateKey}*`,
+      statParts.join(" · "),
       "",
-      ...digestLines,
+      ...topLines,
       "",
-      `Emails de aviso enviados: ${emailsSent}`,
-      "— _AgentX 2.0_",
+      `Emails enviados hoje: ${emailsSent}`,
+      `Painel: ${appUrl}/admin/plans`,
     ].join("\n");
 
     for (const admin of admins) {
@@ -170,15 +219,16 @@ export async function processPlanExpiryAlerts(options: { force?: boolean } = {})
           console.warn("[PlanExpiry] Admin WhatsApp alert failed:", (err as Error)?.message || err);
         }
       }
-    }
-
-    if (adminNotified) {
-      lastAdminSummaryDate = local.dateKey;
-      console.log(`[PlanExpiry] Admin WhatsApp summary sent (${digestLines.length} contas).`);
+      if (adminNotified) {
+        lastAdminSummaryDate = local.dateKey;
+        await markLoggedToday(adminId, "plan_expiry_admin_summary", adminKey, { matched: matched.length, emailsSent });
+        console.log(`[PlanExpiry] Admin WhatsApp summary sent (${matched.length} contas).`);
+        break;
+      }
     }
   }
 
-  return { emailsSent, adminNotified, matchedUsers };
+  return { emailsSent, adminNotified, matchedUsers: matched.length };
 }
 
 export function startPlanExpiryScheduler() {

@@ -332,9 +332,38 @@ export async function runDailyWhatsAppReports(now = new Date()): Promise<void> {
     .select("id, admin_phones, phone")
     .or("admin_phones.not.is.null,phone.not.is.null");
 
+  const { generateNicheReport } = await import("../services/nicheReports.ts");
+  const { isUserPlanActive } = await import("../middleware/planGuard.ts");
+
   for (const userRow of users || []) {
     const userId = String(userRow.id || "");
     if (!userId || lastDailyReportSentDay.get(userId) === todayKey) continue;
+
+    // Skip legacy report if user configured the new Niche Reports scheduler
+    const { data: nicheCfg } = await supabaseAdmin
+      .from("niche_report_settings")
+      .select("enabled")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (nicheCfg?.enabled === true) {
+      lastDailyReportSentDay.set(userId, todayKey);
+      continue;
+    }
+
+    // Persistent DB dedup (survives Docker rebuilds & restarts!)
+    const dedupKey = `daily_report:${userId}:${todayKey}`;
+    const { data: alreadyLogged } = await supabaseAdmin
+      .from("logs")
+      .select("id")
+      .eq("category", "daily_report_sent")
+      .eq("message", dedupKey)
+      .limit(1)
+      .maybeSingle();
+    if (alreadyLogged?.id) {
+      lastDailyReportSentDay.set(userId, todayKey);
+      continue;
+    }
+
     const targets = Array.from(new Set(
       String(userRow.admin_phones || userRow.phone || "")
         .split(/[\n,;]+/)
@@ -345,17 +374,37 @@ export async function runDailyWhatsAppReports(now = new Date()): Promise<void> {
     if (whatsappManager.getSession(userId)?.status !== "connected") continue;
 
     try {
+      if (!(await isUserPlanActive(userId))) continue;
       const { data: company } = await supabaseAdmin
         .from("company_profile")
-        .select("niche")
+        .select("type")
         .eq("user_id", userId)
         .maybeSingle();
-      const stats = await computeNicheAnalytics(userId, "day");
-      const message = formatReportMessage(stats, String(company?.niche || "general").toLowerCase());
+      const rawType = String(company?.type || "general").toLowerCase();
+      const niche = (["retail", "restaurant", "clinic", "services", "general"].includes(rawType)
+        ? rawType
+        : "general") as "retail" | "restaurant" | "clinic" | "services" | "general";
+
+      const report = await generateNicheReport({
+        userId,
+        reportType: "daily",
+        niche,
+        timezone: MAPUTO_TZ,
+        includeStockAlerts: true,
+        includeChannelSplit: true,
+      });
       for (const phone of targets) {
-        await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, message);
+        await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, report.message);
       }
       lastDailyReportSentDay.set(userId, todayKey);
+      await supabaseAdmin.from("logs").insert({
+        user_id: userId,
+        level: "info",
+        source: "backend",
+        category: "daily_report_sent",
+        message: dedupKey,
+        details: { dateKey: todayKey, niche },
+      });
     } catch (err) {
       console.warn("[Analytics] Daily report failed for user:", userId, err);
     }
