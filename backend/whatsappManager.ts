@@ -85,6 +85,7 @@ export function extractIncomingMessageText(rawMessage: any): string {
 
 export class WhatsAppManager implements IWhatsAppTransport {
   private sessions: Map<string, { socket: any; status: string; qr?: string; pairingCode?: string; createdAt?: number }> = new Map();
+  private ephemeralExpirations = new Map<string, number>();
   private reconnectAttempts: Map<string, number> = new Map();
   private restartRequiredAttempts: Map<string, number> = new Map();
   private reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -434,6 +435,25 @@ export class WhatsAppManager implements IWhatsAppTransport {
               return selection.status !== "ordinary";
             } : undefined });
         if (type !== "notify" || saved?.agentx_live_ingress !== true || !msgKeyId) continue;
+
+        // Guarda o tempo de mensagens temporárias (ephemeralExpiration) da conversa
+        // para que as respostas do bot não mostrem o aviso "versão antiga" no WhatsApp.
+        if (!isMe && !isGroupJid(jid) && msg.message) {
+          const inner = extractMessageContent(msg.message) ?? msg.message;
+          const ctxInfo =
+            inner?.extendedTextMessage?.contextInfo ||
+            inner?.imageMessage?.contextInfo ||
+            inner?.videoMessage?.contextInfo ||
+            inner?.audioMessage?.contextInfo ||
+            inner?.documentMessage?.contextInfo;
+          const exp = Number(ctxInfo?.expiration ?? 0);
+          const expKey = `${userId}:${jid}`;
+          if (Number.isFinite(exp) && exp > 0) {
+            this.ephemeralExpirations.set(expKey, exp);
+          } else if (ctxInfo && ctxInfo.expiration === 0) {
+            this.ephemeralExpirations.delete(expKey);
+          }
+        }
 
         if (candidate && !selection) continue;
         if (candidate && selection && selection.status !== "ordinary") {
@@ -1140,6 +1160,10 @@ export class WhatsAppManager implements IWhatsAppTransport {
     let result;
     const options: any = {};
     if (quote) options.quoted = quote.message;
+    if (!isStatus) {
+      const exp = this.ephemeralExpirations.get(`${userId}:${jid}`);
+      if (exp && exp > 0) options.ephemeralExpiration = exp;
+    }
 
     if (isStatus) {
       options.backgroundColor = options.backgroundColor || "#075E54";
