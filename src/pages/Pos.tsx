@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
+import { usePlanAccess } from "../lib/usePlanAccess";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/Card";
@@ -103,6 +104,8 @@ function formatTimeMZ(iso: string) {
 }
 
 export default function Pos() {
+  const { hasFeature, loading: planLoading } = usePlanAccess();
+  const hasPosAccess = hasFeature("pos");
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [recentSales, setRecentSales] = useState<PosSaleHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -132,8 +135,9 @@ export default function Pos() {
   }
 
   useEffect(() => {
+    if (!hasPosAccess) return;
     void loadData();
-  }, []);
+  }, [hasPosAccess]);
 
   const filteredProducts = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -221,6 +225,49 @@ export default function Pos() {
   const totalPreview = selectedProduct
     ? Number(selectedProduct.price || 0) * quantity
     : 0;
+
+  if (!planLoading && !hasPosAccess) {
+    return (
+      <div className="max-w-xl mx-auto py-12 px-4">
+        <Card className="border-emerald-200 bg-white shadow-sm">
+          <CardContent className="p-8 text-center space-y-5">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+              <ShoppingBag size={28} />
+            </div>
+            <div className="space-y-2">
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Add-on · 390 MT/mês
+              </span>
+              <h1 className="text-2xl font-black text-slate-900">
+                PDV / Balcão &amp; Stock Inteligente
+              </h1>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Regista vendas presenciais no balcão (Dinheiro, M-Pesa, e-Mola, Cartão e Transferência) com baixa automática de stock, alertas de rutura e relatórios diários unificados com o WhatsApp.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <Link
+                to="/plans"
+                className="inline-flex items-center justify-center gap-2 w-full sm:w-auto h-11 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm"
+              >
+                Ativar Add-on em Planos
+                <ArrowRight size={16} />
+              </Link>
+              <Link
+                to="/orders?tab=products"
+                className="inline-flex items-center justify-center w-full sm:w-auto h-11 px-5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Ver catálogo
+              </Link>
+            </div>
+            <p className="text-xs text-slate-400">
+              Incluído gratuitamente no plano <strong>Enterprise</strong>.
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-24">

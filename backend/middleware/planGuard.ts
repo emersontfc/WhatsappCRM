@@ -5,9 +5,12 @@ import {
   PLAN_DEFINITIONS,
   getRequiredTierForFeature,
   hasFeature,
+  resolvePlanLimits,
   type OrgPlanInput,
   type PlanFeature,
 } from "../config/plans.ts";
+import { applyActiveOrgAddons } from "../routes/plans.ts";
+import { supabaseAdmin } from "../supabaseAdmin.ts";
 
 export function requireFeature(feature: PlanFeature) {
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -19,10 +22,29 @@ export function requireFeature(feature: PlanFeature) {
         });
       }
 
+      // Admins always bypass feature locks
+      if (supabaseAdmin) {
+        const { data: userRow } = await supabaseAdmin
+          .from("users")
+          .select("role")
+          .eq("id", req.user.id)
+          .maybeSingle();
+        if (userRow?.role === "admin" || userRow?.role === "superadmin") {
+          return next();
+        }
+      }
+
       const ctx = await resolveWorkspaceContext(req.user.id, req.user.email);
       const org = ctx.organization as typeof ctx.organization & OrgPlanInput;
 
-      if (!hasFeature(org, feature)) {
+      let allowed = hasFeature(org, feature);
+      if (!allowed && ctx.organization?.id) {
+        const baseLimits = resolvePlanLimits(org);
+        const { limits } = await applyActiveOrgAddons(ctx.organization.id, baseLimits);
+        allowed = Boolean(limits.features[feature]);
+      }
+
+      if (!allowed) {
         const requiredTier = getRequiredTierForFeature(feature);
         const requiredPlanName = PLAN_DEFINITIONS[requiredTier].name;
 
@@ -31,7 +53,10 @@ export function requireFeature(feature: PlanFeature) {
           code: "PLAN_FEATURE_LOCKED",
           feature,
           requiredTier,
-          error: `Este recurso está disponível a partir do plano ${requiredPlanName}.`,
+          error:
+            feature === "pos"
+              ? "O PDV / Balcão requer o Add-on PDV (390 MT/mês) ou o plano Enterprise."
+              : `Este recurso está disponível a partir do plano ${requiredPlanName}.`,
         });
       }
 

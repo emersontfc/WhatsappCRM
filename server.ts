@@ -154,7 +154,7 @@ async function startServer() {
   app.use("/api/appointments", appointmentRoutes);
   app.use("/api/schedule", authenticate, requireFeature("schedule_posts"), scheduleRoutes);
   app.use("/api/commerce", authenticate, commerceRoutes);
-  app.use("/api/pos", authenticate, posRoutes);
+  app.use("/api/pos", authenticate, requireFeature("pos"), posRoutes);
   app.use("/api/stock", authenticate, posRoutes);
   app.use("/api/subscriptions", authenticate, requireFeature("billing_subscriptions"), subscriptionRoutes);
   app.use("/api/seller-team", authenticate, sellerTeamRoutes);
