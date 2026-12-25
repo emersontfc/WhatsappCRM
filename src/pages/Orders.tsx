@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
 import { ApiError, apiFetch } from "../lib/api";
 import { SalesClientsNav } from "../components/SalesClientsNav";
+import { SmartStockPanel } from "../components/SmartStockPanel";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
@@ -351,6 +352,10 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     price: "",
     category: "Pacotes",
     stock: "999",
+    min_stock: "0",
+    unit_cost: "",
+    sku: "",
+    track_stock: true,
     type: "physical",
     digital_content: ""
   });
@@ -634,7 +639,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     setSavingProduct(true);
     try {
       const body = new FormData();
-      for (const [key, value] of Object.entries(newProduct)) body.append(key, value);
+      for (const [key, value] of Object.entries(newProduct)) body.append(key, String(value));
       const hasMeta = Object.values(productMetadata).some((v) => String(v || "").trim());
       if (hasMeta) body.append("metadata", JSON.stringify(productMetadata));
       if (newProduct.type === "digital" && productFile) body.append("file", productFile);
@@ -658,6 +663,10 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           price: "",
           category: "Pacotes",
           stock: "999",
+          min_stock: "0",
+          unit_cost: "",
+          sku: "",
+          track_stock: true,
           type: "physical",
           digital_content: ""
         });
@@ -1253,6 +1262,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       {/* Tab 3: Products Catalog */}
       {activeTab === "products" && (
         <div className="space-y-4">
+          {!loading && !productsUnavailable && (
+            <SmartStockPanel products={products} onStockChanged={() => void fetchData()} />
+          )}
           {!loading && productsUnavailable && (
             <div className="rounded-2xl border border-red-200 bg-red-50 p-5 flex items-center justify-between gap-4">
               <p className="text-sm text-red-700">Não foi possível carregar o catálogo de produtos.</p>
@@ -1725,6 +1737,48 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                       />
                     </div>
                   </div>
+
+                  {/* Smart Stock fields */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="text-xs font-bold text-slate-700">Stock mínimo</label>
+                      <Input
+                        type="number"
+                        min="0"
+                        placeholder="Ex: 5"
+                        value={newProduct.min_stock}
+                        onChange={e => setNewProduct({ ...newProduct, min_stock: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-bold text-slate-700">Custo unit. (MT)</label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="Opcional"
+                        value={newProduct.unit_cost}
+                        onChange={e => setNewProduct({ ...newProduct, unit_cost: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="text-xs font-bold text-slate-700">SKU / Código</label>
+                      <Input
+                        placeholder="Opcional"
+                        value={newProduct.sku}
+                        onChange={e => setNewProduct({ ...newProduct, sku: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newProduct.track_stock}
+                      onChange={e => setNewProduct({ ...newProduct, track_stock: e.target.checked })}
+                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    Controlar stock deste produto
+                  </label>
 
                   <div>
                     <label className="text-xs font-bold text-slate-700">Tipo de Produto</label>

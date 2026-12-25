@@ -23,12 +23,12 @@ const platform = makePlatformChecks(supabaseAdminConfigured);
 const ownerOnly = requireCommerceRole("owner");
 const salesTeam = requireCommerceRole("owner", "operator");
 const financeTeam = requireCommerceRole("owner", "finance_admin");
-const productFields = "id,name,description,price,currency,category,stock,type,deliverable_name,image_url,metadata";
+const productFields = "id,name,description,price,currency,category,stock,min_stock,unit_cost,sku,track_stock,type,deliverable_name,image_url,metadata";
 const productFieldsLegacy = "id,name,description,price,currency,category,stock,type,deliverable_name";
 const isMissingImageColumn = (err: unknown) => {
   const code = String((err as { code?: string })?.code || "");
   const msg = String((err as { message?: string })?.message || "");
-  return code === "42703" || code === "PGRST204" || /image_url|metadata/i.test(msg);
+  return code === "42703" || code === "PGRST204" || /image_url|metadata|min_stock|unit_cost|sku|track_stock/i.test(msg);
 };
 const productUploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(productUploadsDir)) fs.mkdirSync(productUploadsDir, { recursive: true });
@@ -153,7 +153,7 @@ router.get("/products", salesTeam, async (req: CommerceRequest, res) => {
 router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, res) => {
   const { accountId: userId, role } = req.commerce!;
 
-  const { name, description, price, currency, category, stock, type, digital_content, image_url, metadata } = req.body;
+  const { name, description, price, currency, category, stock, min_stock, unit_cost, sku, track_stock, type, digital_content, image_url, metadata } = req.body;
   let parsedMetadata: Record<string, string> = {};
   if (typeof metadata === "string" && metadata.trim()) {
     try { parsedMetadata = cleanMetadataRecord(JSON.parse(metadata)); } catch { parsedMetadata = {}; }
@@ -188,10 +188,17 @@ router.post("/products", salesTeam, productUpload, async (req: CommerceRequest, 
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
+    const parsedMinStock = min_stock === undefined || min_stock === null || String(min_stock).trim() === "" ? 0 : Number(min_stock);
+    const parsedUnitCost = unit_cost === undefined || unit_cost === null || String(unit_cost).trim() === "" ? null : Number(unit_cost);
+    const parsedTrackStock = track_stock === undefined ? true : (track_stock === true || track_stock === "true");
     const withImage = {
       ...baseInsert,
       ...(typeof image_url === "string" && image_url.trim() ? { image_url: image_url.trim() } : {}),
       ...(Object.keys(parsedMetadata).length ? { metadata: parsedMetadata } : {}),
+      min_stock: Number.isInteger(parsedMinStock) && parsedMinStock >= 0 ? parsedMinStock : 0,
+      unit_cost: parsedUnitCost !== null && Number.isFinite(parsedUnitCost) && parsedUnitCost >= 0 ? parsedUnitCost : null,
+      sku: typeof sku === "string" && sku.trim() ? sku.trim().slice(0, 80) : null,
+      track_stock: parsedTrackStock,
     };
 
     let { data: product, error } = await supabaseAdmin
@@ -290,6 +297,53 @@ router.put("/products/:id/image", salesTeam, (req, res, next) => {
     return res.json({ success: true, data: updated });
   } catch {
     return res.status(503).json({ error: "Não foi possível guardar a imagem do produto." });
+  }
+});
+
+router.put("/products/:id", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId: userId, role } = req.commerce!;
+  const body = req.body ?? {};
+  const patch: Record<string, any> = { updated_at: new Date().toISOString() };
+
+  if (typeof body.name === "string" && body.name.trim()) patch.name = body.name.trim();
+  if (typeof body.description === "string") patch.description = body.description;
+  if (typeof body.category === "string" && body.category.trim()) patch.category = body.category.trim();
+  if (body.price !== undefined && body.price !== "" && Number.isFinite(Number(body.price)) && Number(body.price) >= 0) {
+    patch.price = Number(body.price);
+  }
+  if (body.stock !== undefined && body.stock !== "" && Number.isInteger(Number(body.stock)) && Number(body.stock) >= 0) {
+    patch.stock = Number(body.stock);
+  }
+  if (body.min_stock !== undefined && body.min_stock !== "" && Number.isInteger(Number(body.min_stock)) && Number(body.min_stock) >= 0) {
+    patch.min_stock = Number(body.min_stock);
+  }
+  if (body.unit_cost !== undefined) {
+    if (body.unit_cost === null || String(body.unit_cost).trim() === "") {
+      patch.unit_cost = null;
+    } else if (Number.isFinite(Number(body.unit_cost)) && Number(body.unit_cost) >= 0) {
+      patch.unit_cost = Number(body.unit_cost);
+    }
+  }
+  if (body.sku !== undefined) {
+    patch.sku = typeof body.sku === "string" && body.sku.trim() ? body.sku.trim().slice(0, 80) : null;
+  }
+  if (body.track_stock !== undefined) {
+    patch.track_stock = body.track_stock === true || body.track_stock === "true";
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("products")
+      .update(patch)
+      .eq("id", req.params.id)
+      .eq("user_id", userId)
+      .select(role === "owner" ? "*" : productFields)
+      .single();
+    if (error) throw error;
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("[Commerce] PUT /products/:id error:", err?.message || err);
+    return res.status(503).json({ error: "Não foi possível atualizar o produto." });
   }
 });
 

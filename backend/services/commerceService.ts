@@ -107,6 +107,45 @@ export class CommerceService {
     });
     if (error) throw error;
     if (!order?.id || !order?.order_number) throw new Error("Order write returned no identifier");
+
+    // Ensure channel='whatsapp' and record stock movement (non-blocking for order creation)
+    void (async () => {
+      try {
+        await supabaseAdmin
+          .from("orders")
+          .update({ channel: "whatsapp" })
+          .eq("id", order.id)
+          .eq("user_id", params.userId);
+
+        const { data: prod } = await supabaseAdmin
+          .from("products")
+          .select("stock, unit_cost, price, track_stock")
+          .eq("id", params.productId)
+          .eq("user_id", params.userId)
+          .maybeSingle();
+
+        if (prod && prod.track_stock !== false) {
+          const newStock = Number(prod.stock ?? 0);
+          const previousStock = newStock + params.quantity;
+          await supabaseAdmin.from("stock_movements").insert({
+            user_id: params.userId,
+            product_id: params.productId,
+            movement_type: "whatsapp_sale",
+            quantity_delta: -params.quantity,
+            previous_stock: previousStock,
+            new_stock: newStock,
+            unit_cost: prod.unit_cost ?? null,
+            unit_price: Number(params.expectedUnitPrice ?? prod.price ?? 0) || null,
+            order_id: order.id,
+            note: `Venda WhatsApp ${order.order_number}`,
+            created_by: params.userId,
+          });
+        }
+      } catch (movErr) {
+        console.warn("[Commerce] Could not record whatsapp_sale movement:", (movErr as Error)?.message || movErr);
+      }
+    })();
+
     emitWebhookEvent(params.userId, "order.created", {
       order_id: order.id,
       order_number: order.order_number,

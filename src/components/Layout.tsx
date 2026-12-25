@@ -28,6 +28,7 @@ import {
   CalendarCheck,
   BookOpen,
   ShoppingCart,
+  ShoppingBag,
   Repeat,
   Plug
 } from "lucide-react";
@@ -131,6 +132,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "Início", path: "/dashboard", icon: LayoutDashboard },
         { name: "Mensagens", path: "/messages", icon: MessageCircle },
         { name: navLabels?.orders || "Pedidos e catálogo", path: "/orders", icon: ShoppingCart },
+        { name: "PDV / Balcão", path: "/pos", icon: ShoppingBag },
         { name: navLabels?.appointments || "Marcações", path: "/appointments", icon: CalendarCheck },
         { name: navLabels?.contacts || "Contactos", path: "/contacts", icon: Users },
       ]

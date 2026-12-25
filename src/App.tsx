@@ -29,6 +29,7 @@ const Leads = lazy(() => import("./pages/Leads"));
 const ActivityLog = lazy(() => import("./pages/ActivityLog"));
 const Appointments = lazy(() => import("./pages/Appointments"));
 const Orders = lazy(() => import("./pages/Orders"));
+const Pos = lazy(() => import("./pages/Pos"));
 const Seller = lazy(() => import("./pages/Seller"));
 const SellerTeam = lazy(() => import("./pages/SellerTeam"));
 const Team = lazy(() => import("./pages/Team"));
@@ -128,6 +129,10 @@ export default function App() {
           <Route
             path="/orders"
             element={user ? <Layout user={user}><Orders key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/pos"
+            element={user ? <Layout user={user} pageTitle="PDV / Balcão"><Pos key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/subscriptions"

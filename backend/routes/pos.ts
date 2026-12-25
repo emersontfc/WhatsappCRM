@@ -1,0 +1,573 @@
+import express from "express";
+import { randomBytes } from "node:crypto";
+import { loadCommerceScope, requireCommerceRole, type CommerceRequest } from "../middleware/commerceScope.ts";
+import { supabaseAdmin } from "../supabaseAdmin.ts";
+
+const router = express.Router();
+router.use(loadCommerceScope);
+
+const salesTeam = requireCommerceRole("owner", "operator");
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+const VALID_PAYMENT_METHODS = new Set(["cash", "mpesa", "emola", "card", "transfer", "other"]);
+const VALID_MANUAL_MOVEMENTS = new Set(["restock", "shrinkage", "adjustment", "return"]);
+const ALL_MOVEMENT_TYPES = new Set([
+  "whatsapp_sale",
+  "pos_sale",
+  "restock",
+  "shrinkage",
+  "adjustment",
+  "return",
+]);
+
+interface PosItemInput {
+  product_id: string;
+  quantity: number;
+}
+
+interface PosSaleResult {
+  order_id: string;
+  order_number: string;
+  product_id: string;
+  product_name?: string;
+  quantity: number;
+  unit_price: number;
+  total_amount: number;
+  previous_stock: number;
+  new_stock: number;
+  movement_id: string | null;
+  channel: string;
+  payment_method: string;
+  payment_status: string;
+}
+
+async function executePosSaleItem(params: {
+  accountId: string;
+  actorId: string;
+  productId: string;
+  quantity: number;
+  paymentMethod: string;
+  posNote: string | null;
+  allowNegative: boolean;
+}): Promise<PosSaleResult> {
+  const { accountId, actorId, productId, quantity, paymentMethod, posNote, allowNegative } = params;
+
+  // Try atomic RPC first
+  const { data: rpcData, error: rpcError } = await supabaseAdmin.rpc("record_pos_sale", {
+    p_user_id: accountId,
+    p_product_id: productId,
+    p_quantity: quantity,
+    p_payment_method: paymentMethod,
+    p_pos_note: posNote,
+    p_allow_negative: allowNegative,
+    p_recorded_by: actorId,
+  });
+
+  if (!rpcError && rpcData && typeof rpcData === "object") {
+    const r = rpcData as Record<string, any>;
+    return {
+      order_id: String(r.order_id ?? ""),
+      order_number: String(r.order_number ?? ""),
+      product_id: String(r.product_id ?? productId),
+      product_name: r.product_name ? String(r.product_name) : undefined,
+      quantity: Number(r.quantity ?? quantity),
+      unit_price: Number(r.unit_price ?? 0),
+      total_amount: Number(r.total_amount ?? 0),
+      previous_stock: Number(r.previous_stock ?? 0),
+      new_stock: Number(r.new_stock ?? 0),
+      movement_id: r.movement_id ? String(r.movement_id) : null,
+      channel: String(r.channel ?? "pos"),
+      payment_method: String(r.payment_method ?? paymentMethod),
+      payment_status: String(r.payment_status ?? "paid"),
+    };
+  }
+
+  // Propagate business validation errors directly (e.g., insufficient stock, product not found)
+  const rpcCode = String((rpcError as any)?.code || "");
+  const rpcMsg = String((rpcError as any)?.message || "");
+  const isSignatureMismatch =
+    rpcCode === "PGRST202" ||
+    /could not find the function|function public\.record_pos_sale/i.test(rpcMsg);
+
+  if (!isSignatureMismatch && rpcError) {
+    const err = new Error(rpcMsg || "Não foi possível registar a venda.");
+    (err as any).status = /stock|estoque|insuficiente|insufficient/i.test(rpcMsg)
+      ? 409
+      : /not found|não encontrado/i.test(rpcMsg)
+        ? 404
+        : 400;
+    throw err;
+  }
+
+  console.warn("[POS] record_pos_sale RPC signature mismatch — using fallback:", rpcMsg);
+
+  // Fallback path (preserves all migration 62 columns safely)
+  const { data: product, error: prodErr } = await supabaseAdmin
+    .from("products")
+    .select("id, name, price, currency, stock, unit_cost, track_stock")
+    .eq("id", productId)
+    .eq("user_id", accountId)
+    .maybeSingle();
+
+  if (prodErr || !product) {
+    const err = new Error("Produto não encontrado.");
+    (err as any).status = 404;
+    throw err;
+  }
+
+  const trackStock = product.track_stock !== false;
+  const previousStock = Number(product.stock ?? 0);
+  const newStock = trackStock ? previousStock - quantity : previousStock;
+
+  if (trackStock && !allowNegative && newStock < 0) {
+    const err = new Error(
+      `Stock insuficiente para "${product.name}". Disponível: ${previousStock} un.`
+    );
+    (err as any).status = 409;
+    throw err;
+  }
+
+  const unitPrice = Number(product.price ?? 0);
+  const totalAmount = Number((unitPrice * quantity).toFixed(2));
+  const orderNumber = `PDV-${randomBytes(4).toString("hex").toUpperCase()}`;
+
+  if (trackStock) {
+    const { error: updErr } = await supabaseAdmin
+      .from("products")
+      .update({ stock: newStock, updated_at: new Date().toISOString() })
+      .eq("id", productId)
+      .eq("user_id", accountId);
+    if (updErr) throw updErr;
+  }
+
+  const { data: order, error: ordErr } = await supabaseAdmin
+    .from("orders")
+    .insert({
+      user_id: accountId,
+      order_number: orderNumber,
+      customer_name: "Cliente de balcão",
+      customer_phone: "",
+      total_amount: totalAmount,
+      currency: product.currency || "MT",
+      status: "paid",
+      channel: "pos",
+      payment_method: paymentMethod,
+      payment_status: "paid",
+      pos_note: posNote,
+      recorded_by: actorId,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .select("id, order_number")
+    .single();
+  if (ordErr || !order) throw ordErr || new Error("Falha ao criar pedido PDV.");
+
+  await supabaseAdmin.from("order_items").insert({
+    order_id: order.id,
+    product_id: productId,
+    product_name: product.name,
+    quantity,
+    unit_price: unitPrice,
+    total_price: totalAmount,
+  });
+
+  let movementId: string | null = null;
+  if (trackStock) {
+    const { data: mov } = await supabaseAdmin
+      .from("stock_movements")
+      .insert({
+        user_id: accountId,
+        product_id: productId,
+        movement_type: "pos_sale",
+        quantity_delta: -quantity,
+        previous_stock: previousStock,
+        new_stock: newStock,
+        unit_cost: product.unit_cost ?? null,
+        unit_price: unitPrice,
+        order_id: order.id,
+        note: posNote || `Venda de balcão ${order.order_number}`,
+        created_by: actorId,
+      })
+      .select("id")
+      .maybeSingle();
+    movementId = mov?.id ? String(mov.id) : null;
+  }
+
+  return {
+    order_id: String(order.id),
+    order_number: String(order.order_number),
+    product_id: productId,
+    product_name: product.name,
+    quantity,
+    unit_price: unitPrice,
+    total_amount: totalAmount,
+    previous_stock: previousStock,
+    new_stock: newStock,
+    movement_id: movementId,
+    channel: "pos",
+    payment_method: paymentMethod,
+    payment_status: "paid",
+  };
+}
+
+// POST /api/pos/sales — Regista venda de balcão paga (1 item ou lista de itens)
+router.post(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId, actorId } = req.commerce!;
+  const body = req.body ?? {};
+
+  const paymentMethodRaw = String(body.payment_method || "cash").toLowerCase().trim();
+  const paymentMethod = VALID_PAYMENT_METHODS.has(paymentMethodRaw) ? paymentMethodRaw : "cash";
+  const posNote = typeof body.pos_note === "string" && body.pos_note.trim() ? body.pos_note.trim().slice(0, 500) : null;
+  const allowNegative = body.allow_negative === true;
+
+  let items: PosItemInput[] = [];
+  if (Array.isArray(body.items) && body.items.length > 0) {
+    items = body.items.map((it: any) => ({
+      product_id: String(it?.product_id || "").trim(),
+      quantity: Number(it?.quantity ?? 0),
+    }));
+  } else if (body.product_id) {
+    items = [
+      {
+        product_id: String(body.product_id).trim(),
+        quantity: Number(body.quantity ?? 1),
+      },
+    ];
+  }
+
+  if (!items.length) {
+    return res.status(400).json({ success: false, error: "Seleciona pelo menos um produto." });
+  }
+  for (const item of items) {
+    if (!UUID_RE.test(item.product_id)) {
+      return res.status(400).json({ success: false, error: "ID de produto inválido." });
+    }
+    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 9999) {
+      return res.status(400).json({ success: false, error: "A quantidade deve ser um número inteiro positivo." });
+    }
+  }
+
+  try {
+    const results: PosSaleResult[] = [];
+    for (const item of items) {
+      const r = await executePosSaleItem({
+        accountId,
+        actorId,
+        productId: item.product_id,
+        quantity: item.quantity,
+        paymentMethod,
+        posNote,
+        allowNegative,
+      });
+      results.push(r);
+    }
+
+    const totalAmount = Number(results.reduce((acc, r) => acc + r.total_amount, 0).toFixed(2));
+    return res.status(201).json({
+      success: true,
+      data: results.length === 1 ? results[0] : results,
+      summary: {
+        count: results.length,
+        total_amount: totalAmount,
+        payment_method: paymentMethod,
+        payment_status: "paid",
+        channel: "pos",
+      },
+    });
+  } catch (err: any) {
+    const status = Number(err?.status) || 500;
+    console.error("[POS] POST /pos/sales error:", err?.message || err);
+    return res.status(status).json({
+      success: false,
+      error: err?.message || "Erro ao registar venda de balcão.",
+    });
+  }
+});
+
+// GET /api/pos/sales — Histórico recente de vendas de balcão
+router.get(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, total_amount, currency, status, channel, payment_method, payment_status, pos_note, created_at, order_items(id, product_id, product_name, quantity, unit_price, total_price)")
+      .eq("user_id", accountId)
+      .eq("channel", "pos")
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    if (error) throw error;
+    return res.json({ success: true, data: data ?? [] });
+  } catch (err: any) {
+    console.error("[POS] GET /pos/sales error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível carregar as vendas de balcão." });
+  }
+});
+
+// GET /api/stock/summary — Stock baixo, valor imobilizado e previsão de rutura (30 dias)
+router.get(["/stock/summary", "/summary"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const sinceIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+
+  try {
+    const [{ data: products, error: pErr }, { data: movements, error: mErr }] = await Promise.all([
+      supabaseAdmin
+        .from("products")
+        .select("id, name, sku, category, stock, min_stock, unit_cost, price, currency, track_stock, is_active")
+        .eq("user_id", accountId)
+        .eq("is_active", true)
+        .order("stock", { ascending: true }),
+      supabaseAdmin
+        .from("stock_movements")
+        .select("product_id, movement_type, quantity_delta")
+        .eq("user_id", accountId)
+        .in("movement_type", ["whatsapp_sale", "pos_sale"])
+        .gte("created_at", sinceIso),
+    ]);
+
+    if (pErr) throw pErr;
+    if (mErr) console.warn("[Stock] summary movements query warning:", mErr.message);
+
+    // Aggregate 30-day outgoing units per product
+    const sold30d = new Map<string, number>();
+    for (const m of movements ?? []) {
+      const pid = String((m as any).product_id || "");
+      const qty = Math.abs(Number((m as any).quantity_delta || 0));
+      if (pid && qty > 0) sold30d.set(pid, (sold30d.get(pid) ?? 0) + qty);
+    }
+
+    let totalStockValue = 0;
+    let totalUnits = 0;
+    const lowStock: Array<any> = [];
+    const forecast: Array<any> = [];
+
+    for (const p of products ?? []) {
+      const row = p as any;
+      const trackStock = row.track_stock !== false;
+      const stock = Number(row.stock ?? 0);
+      const minStock = Number(row.min_stock ?? 0);
+      const unitCost = row.unit_cost !== null && row.unit_cost !== undefined ? Number(row.unit_cost) : 0;
+      const soldLast30d = sold30d.get(String(row.id)) ?? 0;
+      const dailyVelocity = soldLast30d / 30;
+      const daysUntilStockout =
+        trackStock && dailyVelocity > 0
+          ? stock <= 0
+            ? 0
+            : Math.round(stock / dailyVelocity)
+          : null;
+
+      if (trackStock) {
+        totalUnits += Math.max(stock, 0);
+        totalStockValue += Math.max(stock, 0) * unitCost;
+      }
+
+      const item = {
+        id: row.id,
+        name: row.name,
+        sku: row.sku ?? null,
+        category: row.category ?? null,
+        stock,
+        min_stock: minStock,
+        unit_cost: row.unit_cost !== null && row.unit_cost !== undefined ? Number(row.unit_cost) : null,
+        price: Number(row.price ?? 0),
+        currency: row.currency || "MT",
+        track_stock: trackStock,
+        sold_last_30d: soldLast30d,
+        daily_velocity: Number(dailyVelocity.toFixed(2)),
+        days_until_stockout: daysUntilStockout,
+      };
+
+      if (trackStock && stock <= minStock) {
+        lowStock.push(item);
+      }
+      if (trackStock && daysUntilStockout !== null) {
+        forecast.push(item);
+      }
+    }
+
+    forecast.sort((a, b) => (a.days_until_stockout ?? 99999) - (b.days_until_stockout ?? 99999));
+
+    return res.json({
+      success: true,
+      data: {
+        total_products: (products ?? []).length,
+        total_units: totalUnits,
+        total_stock_value: Number(totalStockValue.toFixed(2)),
+        low_stock_count: lowStock.length,
+        low_stock_products: lowStock,
+        stockout_forecast: forecast.slice(0, 20),
+      },
+    });
+  } catch (err: any) {
+    console.error("[Stock] GET /stock/summary error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao calcular o resumo de stock." });
+  }
+});
+
+// GET /api/stock/movements — Histórico paginado de movimentos com filtros
+router.get(["/stock/movements", "/movements"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25));
+  const fromIdx = (page - 1) * limit;
+  const toIdx = fromIdx + limit - 1;
+
+  const productId = typeof req.query.product_id === "string" ? req.query.product_id.trim() : "";
+  const movementType = typeof req.query.movement_type === "string" ? req.query.movement_type.trim() : "";
+  const dateFrom = typeof req.query.date_from === "string" ? req.query.date_from.trim() : "";
+  const dateTo = typeof req.query.date_to === "string" ? req.query.date_to.trim() : "";
+
+  try {
+    let query = supabaseAdmin
+      .from("stock_movements")
+      .select(
+        "id, product_id, movement_type, quantity_delta, previous_stock, new_stock, unit_cost, unit_price, order_id, note, created_by, created_at, products(name, sku)",
+        { count: "exact" }
+      )
+      .eq("user_id", accountId)
+      .order("created_at", { ascending: false })
+      .range(fromIdx, toIdx);
+
+    if (productId && UUID_RE.test(productId)) {
+      query = query.eq("product_id", productId);
+    }
+    if (movementType && ALL_MOVEMENT_TYPES.has(movementType)) {
+      query = query.eq("movement_type", movementType);
+    }
+    if (dateFrom) {
+      query = query.gte("created_at", dateFrom);
+    }
+    if (dateTo) {
+      query = query.lte("created_at", dateTo);
+    }
+
+    const { data, error, count } = await query;
+    if (error) throw error;
+
+    return res.json({
+      success: true,
+      data: data ?? [],
+      pagination: {
+        page,
+        limit,
+        total: count ?? 0,
+        total_pages: count ? Math.ceil(count / limit) : 0,
+      },
+    });
+  } catch (err: any) {
+    console.error("[Stock] GET /stock/movements error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao consultar histórico de movimentos." });
+  }
+});
+
+// POST /api/stock/movements — Entrada/ajuste manual de stock
+router.post(["/stock/movements", "/movements"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId, actorId } = req.commerce!;
+  const body = req.body ?? {};
+
+  const productId = String(body.product_id || "").trim();
+  const movementType = String(body.movement_type || "").trim();
+  const rawQty = Number(body.quantity ?? body.quantity_delta ?? 0);
+  const note = typeof body.note === "string" && body.note.trim() ? body.note.trim().slice(0, 500) : null;
+  const unitCostInput =
+    body.unit_cost !== undefined && body.unit_cost !== null && String(body.unit_cost).trim() !== ""
+      ? Number(body.unit_cost)
+      : undefined;
+
+  if (!UUID_RE.test(productId)) {
+    return res.status(400).json({ success: false, error: "Produto inválido." });
+  }
+  if (!VALID_MANUAL_MOVEMENTS.has(movementType)) {
+    return res.status(400).json({
+      success: false,
+      error: "Tipo de movimento inválido. Usa: restock, shrinkage, adjustment ou return.",
+    });
+  }
+  if (!Number.isInteger(rawQty) || rawQty === 0) {
+    return res.status(400).json({
+      success: false,
+      error: "Indica uma quantidade inteira diferente de zero.",
+    });
+  }
+  if (unitCostInput !== undefined && (!Number.isFinite(unitCostInput) || unitCostInput < 0)) {
+    return res.status(400).json({ success: false, error: "Custo unitário inválido." });
+  }
+
+  // Normalize sign according to movement type
+  let quantityDelta = rawQty;
+  if (movementType === "restock" || movementType === "return") {
+    quantityDelta = Math.abs(rawQty);
+  } else if (movementType === "shrinkage") {
+    quantityDelta = -Math.abs(rawQty);
+  }
+
+  try {
+    const { data: product, error: prodErr } = await supabaseAdmin
+      .from("products")
+      .select("id, name, stock, unit_cost, price")
+      .eq("id", productId)
+      .eq("user_id", accountId)
+      .maybeSingle();
+
+    if (prodErr || !product) {
+      return res.status(404).json({ success: false, error: "Produto não encontrado." });
+    }
+
+    const previousStock = Number(product.stock ?? 0);
+    const newStock = Math.max(0, previousStock + quantityDelta);
+    const appliedDelta = newStock - previousStock;
+
+    const updatePatch: Record<string, any> = {
+      stock: newStock,
+      updated_at: new Date().toISOString(),
+    };
+    if (unitCostInput !== undefined) {
+      updatePatch.unit_cost = unitCostInput;
+    }
+
+    const { error: updErr } = await supabaseAdmin
+      .from("products")
+      .update(updatePatch)
+      .eq("id", productId)
+      .eq("user_id", accountId);
+    if (updErr) throw updErr;
+
+    const { data: movement, error: movErr } = await supabaseAdmin
+      .from("stock_movements")
+      .insert({
+        user_id: accountId,
+        product_id: productId,
+        movement_type: movementType,
+        quantity_delta: appliedDelta,
+        previous_stock: previousStock,
+        new_stock: newStock,
+        unit_cost: unitCostInput !== undefined ? unitCostInput : (product.unit_cost ?? null),
+        unit_price: product.price ?? null,
+        note,
+        created_by: actorId,
+      })
+      .select("*")
+      .single();
+
+    if (movErr) throw movErr;
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        movement,
+        product: {
+          id: productId,
+          name: product.name,
+          previous_stock: previousStock,
+          new_stock: newStock,
+        },
+      },
+    });
+  } catch (err: any) {
+    console.error("[Stock] POST /stock/movements error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível registar o movimento de stock." });
+  }
+});
+
+export default router;
