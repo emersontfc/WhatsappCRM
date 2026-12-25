@@ -1,5 +1,19 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { encrypt, decrypt } from "../agentManager.ts";
+
+function decryptIfEncrypted(value: string | null | undefined): string | null {
+  if (!value) return null;
+  if (/^[0-9a-fA-F]{32}:[0-9a-fA-F]+$/.test(value)) {
+    try { return decrypt(value); } catch { return value; }
+  }
+  return value;
+}
+
+function encryptToken(value: string | null | undefined): string | null {
+  if (!value) return null;
+  return /^[0-9a-fA-F]{32}:[0-9a-fA-F]+$/.test(value) ? value : encrypt(value);
+}
 
 const DEFAULT_REDIRECT_URI = "https://agentx.kazix.site/api/integrations/google-calendar/callback";
 const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -213,8 +227,8 @@ export async function handleGoogleCalendarCallback(
         user_id: userId,
         google_email: googleEmail,
         calendar_id: "primary",
-        access_token: tokens.access_token,
-        refresh_token: refreshToken,
+        access_token: encryptToken(tokens.access_token),
+        refresh_token: encryptToken(refreshToken),
         token_expires_at: expiresAt,
         connected_at: nowIso,
         updated_at: nowIso,
@@ -279,7 +293,7 @@ export async function disconnectGoogleCalendar(userId: string): Promise<void> {
     .eq("user_id", userId)
     .maybeSingle();
 
-  const tokenToRevoke = data?.refresh_token || data?.access_token;
+  const tokenToRevoke = decryptIfEncrypted(data?.refresh_token) || decryptIfEncrypted(data?.access_token);
   if (tokenToRevoke) {
     try {
       await fetch(GOOGLE_REVOKE_URL, {
@@ -317,12 +331,14 @@ async function getConnectionWithValidToken(
   const calendarId = conn.calendar_id || "primary";
 
   const expiresMs = conn.token_expires_at ? Date.parse(conn.token_expires_at) : 0;
-  const stillValid = Boolean(conn.access_token) && expiresMs > Date.now() + 60_000;
-  if (stillValid && conn.access_token) {
-    return { accessToken: conn.access_token, calendarId };
+  const accessToken = decryptIfEncrypted(conn.access_token);
+  const refreshToken = decryptIfEncrypted(conn.refresh_token);
+  const stillValid = Boolean(accessToken) && expiresMs > Date.now() + 60_000;
+  if (stillValid && accessToken) {
+    return { accessToken, calendarId };
   }
 
-  if (!conn.refresh_token) {
+  if (!refreshToken) {
     await recordConnectionError(userId, "Token expirado sem refresh_token. Volta a ligar a conta Google.");
     return null;
   }
@@ -333,7 +349,7 @@ async function getConnectionWithValidToken(
       new URLSearchParams({
         client_id: clientId,
         client_secret: clientSecret,
-        refresh_token: conn.refresh_token,
+        refresh_token: refreshToken,
         grant_type: "refresh_token",
       })
     );
@@ -344,7 +360,7 @@ async function getConnectionWithValidToken(
     await supabaseAdmin
       .from("google_calendar_connections")
       .update({
-        access_token: refreshed.access_token,
+        access_token: encryptToken(refreshed.access_token),
         token_expires_at: newExpiresAt,
         updated_at: new Date().toISOString(),
       })
