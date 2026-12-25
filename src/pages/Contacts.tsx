@@ -136,6 +136,53 @@ export default function Contacts() {
   const [isAdding, setIsAdding] = useState(false);
   const [newContact, setNewContact] = useState({ name: "", phone: "", tags: "", countryCode: "258" });
   const [syncingWhatsApp, setSyncingWhatsApp] = useState(false);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [cleaning, setCleaning] = useState(false);
+  const [keepWithLeads, setKeepWithLeads] = useState(true);
+  const [cleanupPreview, setCleanupPreview] = useState<{ removableCount: number; keptCount: number; totalContacts: number } | null>(null);
+
+  const loadCleanupPreview = async (keepLeads: boolean) => {
+    setCleanupLoading(true);
+    try {
+      const data = await apiFetch(`/api/contacts/without-chat-count?keepWithLeads=${keepLeads ? "true" : "false"}`);
+      if (data?.success && data?.data) {
+        setCleanupPreview(data.data);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível contar os contactos sem conversa.");
+    } finally {
+      setCleanupLoading(false);
+    }
+  };
+
+  const openCleanupModal = () => {
+    setCleanupOpen(true);
+    void loadCleanupPreview(keepWithLeads);
+  };
+
+  const handleCleanupContacts = async () => {
+    if (cleaning) return;
+    setCleaning(true);
+    try {
+      const data = await apiFetch("/api/contacts/cleanup-no-chat", {
+        method: "POST",
+        body: JSON.stringify({ keepWithLeads }),
+      });
+      const deleted = Number(data?.deleted || 0);
+      toast.success(
+        deleted > 0
+          ? `${deleted} contacto(s) sem conversa eliminado(s).`
+          : "Não havia contactos sem conversa para eliminar."
+      );
+      setCleanupOpen(false);
+      await fetchContactsAndLeads();
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao limpar contactos.");
+    } finally {
+      setCleaning(false);
+    }
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleSyncCurrentWhatsApp = async () => {
@@ -542,6 +589,15 @@ export default function Contacts() {
           >
             <RefreshCw size={16} className={syncingWhatsApp ? "animate-spin text-emerald-600" : "text-emerald-600"} />
             {syncingWhatsApp ? "A sincronizar..." : "Sincronizar WhatsApp"}
+          </Button>
+          <Button
+            variant="outline"
+            className="flex-1 md:flex-none gap-2 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50"
+            onClick={openCleanupModal}
+            title="Elimina contactos sem nenhuma conversa trocada no WhatsApp"
+          >
+            <Trash2 size={16} />
+            Limpar sem conversa
           </Button>
           <Button
             variant="outline"
@@ -1092,6 +1148,97 @@ export default function Contacts() {
                   Excluir este contacto
                 </Button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Limpar contactos sem conversa */}
+      {cleanupOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          onClick={() => !cleaning && setCleanupOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600 shrink-0">
+                  <Trash2 size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Limpar contactos sem conversa</h3>
+                  <p className="text-xs text-slate-500">
+                    Mantém apenas contactos com mensagens trocadas no WhatsApp.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => !cleaning && setCleanupOpen(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
+              {cleanupLoading ? (
+                <p className="text-slate-500 text-xs">A calcular contactos...</p>
+              ) : cleanupPreview ? (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-slate-600">Total de contactos</span>
+                    <span className="font-bold text-slate-900">{cleanupPreview.totalContacts}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-emerald-700 font-medium">A manter (com conversa)</span>
+                    <span className="font-bold text-emerald-700">{cleanupPreview.keptCount}</span>
+                  </div>
+                  <div className="flex justify-between pt-2 border-t border-slate-200">
+                    <span className="text-rose-700 font-semibold">A eliminar (sem conversa)</span>
+                    <span className="font-black text-rose-600">{cleanupPreview.removableCount}</span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-slate-500 text-xs">Sem dados para mostrar.</p>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={keepWithLeads}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setKeepWithLeads(next);
+                  void loadCleanupPreview(next);
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+              />
+              Manter contactos que têm lead no funil comercial
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCleanupOpen(false)}
+                disabled={cleaning}
+                className="rounded-xl"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                onClick={handleCleanupContacts}
+                disabled={cleaning || cleanupLoading || !cleanupPreview?.removableCount}
+                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold"
+              >
+                {cleaning ? "A eliminar..." : `Eliminar ${cleanupPreview?.removableCount ?? 0} contacto(s)`}
+              </Button>
             </div>
           </div>
         </div>

@@ -84,4 +84,65 @@ router.post("/import", async (req: AuthRequest, res) => {
   }
 });
 
+async function findContactsWithoutChat(userId: string, keepWithLeads: boolean): Promise<{ ids: string[]; totalContacts: number }> {
+  const [{ data: allContacts, error: cErr }, { data: msgContacts }, { data: leadContacts }] = await Promise.all([
+    supabaseAdmin.from("contacts").select("id").eq("user_id", userId).limit(10000),
+    supabaseAdmin.from("messages").select("contact_id").eq("user_id", userId).not("contact_id", "is", null).limit(50000),
+    keepWithLeads
+      ? supabaseAdmin.from("leads").select("contact_id").eq("user_id", userId).not("contact_id", "is", null).limit(10000)
+      : Promise.resolve({ data: [] as Array<{ contact_id: string }> }),
+  ]);
+
+  if (cErr) throw cErr;
+  const keepSet = new Set<string>();
+  for (const m of msgContacts ?? []) if ((m as any).contact_id) keepSet.add(String((m as any).contact_id));
+  for (const l of leadContacts ?? []) if ((l as any).contact_id) keepSet.add(String((l as any).contact_id));
+
+  const all = allContacts ?? [];
+  const removable = all
+    .map((c: any) => String(c.id))
+    .filter((id) => !keepSet.has(id));
+
+  return { ids: removable, totalContacts: all.length };
+}
+
+router.get("/without-chat-count", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const keepWithLeads = req.query.keepWithLeads !== "false";
+  try {
+    const { ids, totalContacts } = await findContactsWithoutChat(userId, keepWithLeads);
+    return res.json({
+      success: true,
+      data: { removableCount: ids.length, totalContacts, keptCount: totalContacts - ids.length },
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
+router.post("/cleanup-no-chat", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const keepWithLeads = req.body?.keepWithLeads !== false;
+  try {
+    const { ids } = await findContactsWithoutChat(userId, keepWithLeads);
+    let deleted = 0;
+    const chunkSize = 100;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      const { error } = await supabaseAdmin
+        .from("contacts")
+        .delete()
+        .eq("user_id", userId)
+        .in("id", chunk);
+      if (error) throw error;
+      deleted += chunk.length;
+    }
+    return res.json({ success: true, deleted });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
+
 export default router;
