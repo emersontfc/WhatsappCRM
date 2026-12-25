@@ -88,46 +88,64 @@ router.get("/:orderId/pdf", salesTeam, async (req: CommerceRequest, res) => {
   }
 });
 
+export async function sendOrderReceiptViaWhatsApp(
+  accountId: string,
+  orderId: string,
+  phoneOverride?: string | null,
+  format: ReceiptFormat = "a4"
+): Promise<{ sent: boolean; filename?: string; sentTo?: string; reason?: string }> {
+  const data = await loadReceiptDataForOrder(accountId, orderId);
+  if (!data) return { sent: false, reason: "order_not_found" };
+
+  const rawPhone = phoneOverride && phoneOverride.trim() ? phoneOverride.trim() : data.customerPhone || "";
+  const phone = normalizeContactPhone(rawPhone);
+  if (!phone) return { sent: false, reason: "missing_phone" };
+
+  if (whatsappManager.getSession(accountId)?.status !== "connected") {
+    return { sent: false, reason: "whatsapp_disconnected" };
+  }
+
+  const buffer = await generateReceiptPdfBuffer(data, format);
+  const filename = `recibo-${data.orderNumber.replace(/[^A-Za-z0-9_-]/g, "")}.pdf`;
+  const jid = `${phone}@s.whatsapp.net`;
+  const caption = `📄 Recibo *${data.receiptNumber}* — ${data.company.name}\nTotal: *${data.totalAmount.toLocaleString("pt-MZ")} ${data.currency}* (${data.paymentStatus === "paid" ? "PAGO" : "PENDENTE"}). Obrigado pela preferência!`;
+
+  await whatsappManager.sendMessage(
+    accountId,
+    jid,
+    caption,
+    buffer,
+    "document",
+    undefined,
+    "application/pdf",
+    filename
+  );
+  return { sent: true, filename, sentTo: phone };
+}
+
 // POST /api/receipts/:orderId/send — Envia o recibo PDF pelo WhatsApp
 router.post("/:orderId/send", salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   const format: ReceiptFormat = req.body?.format === "thermal" ? "thermal" : "a4";
 
   try {
-    const data = await loadReceiptDataForOrder(accountId, String(req.params.orderId));
-    if (!data) {
-      return res.status(404).json({ success: false, error: "Pedido não encontrado." });
-    }
-
-    const rawPhone = typeof req.body?.phone === "string" && req.body.phone.trim()
-      ? req.body.phone.trim()
-      : data.customerPhone || "";
-    const phone = normalizeContactPhone(rawPhone);
-    if (!phone) {
-      return res.status(400).json({ success: false, error: "Indica o número de WhatsApp do cliente." });
-    }
-
-    if (whatsappManager.getSession(accountId)?.status !== "connected") {
-      return res.status(409).json({ success: false, error: "WhatsApp desconectado. Liga a tua sessão primeiro." });
-    }
-
-    const buffer = await generateReceiptPdfBuffer(data, format);
-    const filename = `recibo-${data.orderNumber.replace(/[^A-Za-z0-9_-]/g, "")}.pdf`;
-    const jid = `${phone}@s.whatsapp.net`;
-    const caption = `📄 Recibo *${data.receiptNumber}* — ${data.company.name}\nTotal: *${data.totalAmount.toLocaleString("pt-MZ")} ${data.currency}* (${data.paymentStatus === "paid" ? "PAGO" : "PENDENTE"}). Obrigado pela preferência!`;
-
-    await whatsappManager.sendMessage(
+    const result = await sendOrderReceiptViaWhatsApp(
       accountId,
-      jid,
-      caption,
-      buffer,
-      "document",
-      undefined,
-      "application/pdf",
-      filename
+      String(req.params.orderId),
+      typeof req.body?.phone === "string" ? req.body.phone : null,
+      format
     );
-
-    return res.json({ success: true, filename, sentTo: phone });
+    if (!result.sent) {
+      const status = result.reason === "order_not_found" ? 404 : result.reason === "whatsapp_disconnected" ? 409 : 400;
+      const error =
+        result.reason === "order_not_found"
+          ? "Pedido não encontrado."
+          : result.reason === "whatsapp_disconnected"
+            ? "WhatsApp desconectado. Liga a tua sessão primeiro."
+            : "Indica o número de WhatsApp do cliente.";
+      return res.status(status).json({ success: false, error });
+    }
+    return res.json({ success: true, filename: result.filename, sentTo: result.sentTo });
   } catch (err: any) {
     console.error("[Receipts] Send WhatsApp error:", err?.message || err);
     return res.status(500).json({ success: false, error: err?.message || "Erro ao enviar recibo pelo WhatsApp." });

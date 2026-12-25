@@ -6,6 +6,7 @@ import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { reviewProofRecipient, type ExtractedPaymentData } from "./paymentProofSms.ts";
 import { readSellerAvailableStock } from "./sellerStock.ts";
+import { sendOrderReceiptViaWhatsApp } from "../routes/receipts.ts";
 
 export interface CreateOrderParams {
   userId: string;
@@ -198,6 +199,12 @@ export class CommerceService {
     if (error) throw error;
     if (!order?.id) throw new Error("Payment confirmation returned no order");
     void this.syncLeadStage(adminUserId, order.contact_id ?? null, order.customer_phone ?? "", "venda_fechada", orderId);
+    // Envia automaticamente o recibo PDF pelo WhatsApp (não bloqueante)
+    void sendOrderReceiptViaWhatsApp(adminUserId, orderId, order.customer_phone ?? null, "a4")
+      .then((r) => {
+        if (r.sent) console.log(`[Receipts] Auto-sent PDF receipt ${r.filename} to ${r.sentTo}`);
+      })
+      .catch((err) => console.warn("[Receipts] Auto-send receipt skipped:", (err as Error)?.message || err));
     try {
       const fulfillment = await this.fulfillOrder(orderId, adminUserId, team);
       emitWebhookEvent(adminUserId, "order.paid", {
