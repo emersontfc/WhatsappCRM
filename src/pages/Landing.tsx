@@ -18,34 +18,49 @@ const navItems = [
 
 const heroHighlights = [
   {
+    icon: ShoppingBag,
+    title: "PDV / Balcão e Stock Inteligente",
+    detail: "Regista vendas presenciais (Dinheiro, M-Pesa, e-Mola, Cartão) com baixa automática de stock, alertas de rutura e previsão de dias.",
+  },
+  {
+    icon: FileText,
+    title: "Recibos Digitais PDF (A4 e 80mm)",
+    detail: "Emite recibos profissionais com a tua logo, NUIT opcional e endereço — prontos para impressora térmica ou envio automático no WhatsApp.",
+  },
+  {
+    icon: BarChart3,
+    title: "Relatórios automáticos por nicho",
+    detail: "Recebe todos os dias, semanas ou meses no teu WhatsApp: faturação, WhatsApp vs. balcão, Top 5, stock crítico e horários de pico.",
+  },
+  {
     icon: Bot,
-    title: "IA humana + motor sem IA",
-    detail: "Conversa naturalmente em pt-MZ (\"tu\") e, mesmo com a IA desligada, catálogo, fotos e pedidos continuam a funcionar.",
+    title: "IA humana + Base de Conhecimento",
+    detail: "Pesquisa semântica em FAQs e políticas da tua empresa, agrupamento de rajadas (debounce) e transferência automática para humanos (G1–G4).",
   },
   {
     icon: ImageIcon,
     title: "Catálogo com fotos no WhatsApp",
-    detail: "Sobe a foto uma vez, vê a pré-visualização exata da bolha e o cliente recebe imagem, preço e stock real.",
+    detail: "Sobe a foto uma vez, vê a pré-visualização exata da bolha e o cliente recebe imagem, preço e stock real mesmo sem IA ativa.",
   },
   {
     icon: ShieldCheck,
     title: "M-Pesa / e-Mola sob controlo",
-    detail: "Reserva de stock automática e revisão humana de comprovativos antes de confirmar e entregar.",
-  },
-  {
-    icon: BarChart3,
-    title: "Dashboard e relatório diário",
-    detail: "Top produtos, stock baixo e relatório automático todos os dias às 20:00 no WhatsApp do dono.",
+    detail: "Reserva de stock automática, revisão humana de comprovativos e envio imediato do recibo PDF após aprovação.",
   },
   {
     icon: BellRing,
-    title: "Comandos do administrador",
-    detail: "Envia 'resumo', 'vendas da semana', 'stock baixo' ou 'desligar ia' diretamente no teu WhatsApp.",
+    title: "Anti-ban, opt-out e Radar de Leads",
+    detail: "Bloqueio imediato em PARAR/STOP, ritmo inteligente de envios e painel de leads frios para não perderes vendas.",
   },
   {
     icon: MailWarning,
-    title: "Alerta se o WhatsApp cair",
-    detail: "Recebe aviso imediato por email com botão de reconexão para nunca perderes atendimento.",
+    title: "Alertas por email e WhatsApp",
+    detail: "Aviso imediato se o WhatsApp cair, lembretes de expiração de plano e emails profissionais com a logo oficial do AgentX.",
+  },
+  {
+    icon: Terminal,
+    title: "Comandos do administrador",
+    detail: "Envia 'resumo', 'vendas da semana', 'stock baixo' ou 'desligar ia' diretamente do teu WhatsApp autorizado.",
   },
 ];
 
