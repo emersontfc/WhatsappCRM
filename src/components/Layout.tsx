@@ -162,7 +162,6 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "Conectores", path: "/connectors", icon: Plug },
         { name: "Planos", path: "/plans", icon: CreditCard },
         { name: "Configurações", path: "/settings", icon: Settings },
-        { name: "Documentação", path: "/docs", icon: BookOpen },
       ]
     }
   ];
@@ -270,6 +269,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "Planos Admin", path: "/admin/plans", icon: ShieldCheck },
         { name: "Gerir Packs", path: "/admin/packs", icon: Package },
         { name: "Atividade", path: "/activity", icon: Activity },
+        { name: "Documentação", path: "/docs", icon: BookOpen },
       ]
     });
   }
