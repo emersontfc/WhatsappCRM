@@ -1,4 +1,8 @@
 import { Router } from "express";
+import multer from "multer";
+import path from "node:path";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import { AuthRequest } from "../middleware/auth.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { provisionStarterFlowForNiche } from "../services/nicheFlows.ts";
@@ -222,6 +226,75 @@ router.put("/profile", async (req: AuthRequest, res) => {
   } catch (err: any) {
     console.error("[Company Profile] Error updating profile:", err);
     res.status(500).json({ success: false, error: err.message || "Erro ao atualizar perfil da empresa." });
+  }
+});
+
+const logoUploadsDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(logoUploadsDir)) fs.mkdirSync(logoUploadsDir, { recursive: true });
+const logoUpload = multer({
+  limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const ok = ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype);
+    cb(null, ok);
+  },
+}).single("logo");
+
+/**
+ * POST /api/company/logo
+ * Uploads company logo (PNG/JPEG/WebP up to 3 MB) and saves settings.logo_url.
+ */
+router.post("/logo", (req, res, next) => {
+  logoUpload(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, error: "Imagem inválida. Usa PNG, JPEG ou WebP até 3 MB." });
+    }
+    next();
+  });
+}, async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
+  if (!req.file) return res.status(400).json({ success: false, error: "Escolhe uma imagem para a logo." });
+
+  try {
+    const ext = req.file.mimetype === "image/png" ? ".png" : req.file.mimetype === "image/webp" ? ".webp" : ".jpg";
+    const filename = `company-logo-${userId}-${randomUUID()}${ext}`;
+    await fs.promises.writeFile(path.join(logoUploadsDir, filename), req.file.buffer);
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+    const host = req.headers["x-forwarded-host"] || req.get("host");
+    const logoUrl = `${protocol}://${host}/uploads/${filename}`;
+
+    const { data: existing } = await supabaseAdmin
+      .from("company_profile")
+      .select("id, settings")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    const mergedSettings = {
+      ...((existing?.settings && typeof existing.settings === "object" ? existing.settings : {}) as Record<string, any>),
+      logo_url: logoUrl,
+    };
+
+    if (existing?.id) {
+      await supabaseAdmin
+        .from("company_profile")
+        .update({ settings: mergedSettings, updated_at: new Date().toISOString() })
+        .eq("user_id", userId);
+    } else {
+      await supabaseAdmin
+        .from("company_profile")
+        .insert({
+          user_id: userId,
+          name: "Minha Empresa",
+          type: "general",
+          timezone: "Africa/Maputo",
+          settings: mergedSettings,
+        });
+    }
+
+    return res.json({ success: true, logo_url: logoUrl });
+  } catch (err: any) {
+    console.error("[Company Logo] Upload failed:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível guardar a logo da empresa." });
   }
 });
 

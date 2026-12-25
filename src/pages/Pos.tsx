@@ -15,6 +15,9 @@ import {
   Receipt,
   ArrowRight,
   Package,
+  FileDown,
+  Printer,
+  Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
@@ -55,6 +58,7 @@ interface PosSaleHistoryRow {
 }
 
 interface SaleConfirmation {
+  order_id: string;
   order_number: string;
   product_name: string;
   quantity: number;
@@ -117,6 +121,39 @@ export default function Pos() {
   const [posNote, setPosNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<SaleConfirmation | null>(null);
+  const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
+
+  const openReceiptPdf = async (orderId: string, format: "a4" | "thermal" = "a4") => {
+    try {
+      const blob = await apiFetch(`/api/receipts/${encodeURIComponent(orderId)}/pdf?format=${format}`, {
+        responseType: "blob",
+      });
+      if (!(blob instanceof Blob)) throw new Error("PDF inválido");
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível abrir o recibo PDF.");
+    }
+  };
+
+  const sendReceiptWhatsApp = async (orderId: string, format: "a4" | "thermal" = "a4") => {
+    const phone = window.prompt("Indica o número de WhatsApp do cliente (ex.: 258841234567):");
+    if (!phone || !phone.trim()) return;
+    setSendingReceiptId(orderId);
+    try {
+      const res = await apiFetch(`/api/receipts/${encodeURIComponent(orderId)}/send`, {
+        method: "POST",
+        body: JSON.stringify({ phone: phone.trim(), format }),
+      });
+      if (!res?.success) throw new Error(res?.error || "Erro ao enviar recibo.");
+      toast.success(`Recibo enviado no WhatsApp para ${res.sentTo}!`);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível enviar o recibo pelo WhatsApp.");
+    } finally {
+      setSendingReceiptId(null);
+    }
+  };
 
   async function loadData() {
     setLoading(true);
@@ -197,6 +234,7 @@ export default function Pos() {
       );
 
       setConfirmation({
+        order_id: String(d.order_id || ""),
         order_number: d.order_number,
         product_name: selectedProduct.name,
         quantity: Number(d.quantity ?? quantity),
@@ -314,14 +352,47 @@ export default function Pos() {
               </p>
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setConfirmation(null)}
-            className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100 shrink-0"
-          >
-            Fechar
-          </Button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {confirmation.order_id && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={() => void openReceiptPdf(confirmation.order_id, "a4")}
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  <FileDown size={14} className="mr-1.5" />
+                  Recibo PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void openReceiptPdf(confirmation.order_id, "thermal")}
+                  className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Printer size={14} className="mr-1.5" />
+                  Talão 80mm
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void sendReceiptWhatsApp(confirmation.order_id, "a4")}
+                  disabled={sendingReceiptId === confirmation.order_id}
+                  className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Send size={14} className="mr-1.5" />
+                  WhatsApp
+                </Button>
+              </>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmation(null)}
+              className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+            >
+              Fechar
+            </Button>
+          </div>
         </div>
       )}
 
@@ -597,6 +668,23 @@ export default function Pos() {
                     <span className="text-sm font-black text-emerald-700">
                       {formatMT(s.total_amount, s.currency || "MT")}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => void openReceiptPdf(s.id, "a4")}
+                      title="Recibo PDF (A4)"
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300"
+                    >
+                      <FileDown size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void sendReceiptWhatsApp(s.id, "a4")}
+                      disabled={sendingReceiptId === s.id}
+                      title="Enviar recibo por WhatsApp"
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300"
+                    >
+                      <Send size={14} />
+                    </button>
                   </div>
                 </div>
               ))}

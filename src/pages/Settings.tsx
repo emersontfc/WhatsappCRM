@@ -8,6 +8,7 @@ import { Input } from "../components/ui/Input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
 import { NicheReportsCard } from "../components/NicheReportsCard";
+import { ReceiptSettingsCard } from "../components/ReceiptSettingsCard";
 import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
 import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
@@ -823,6 +824,7 @@ export default function Settings() {
               <Button onClick={() => void handleSaveCompany()} disabled={savingCompany} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
                 {savingCompany ? "A guardar..." : "Guardar dados da empresa"}
               </Button>
+              <ReceiptSettingsCard />
             </div>
           ) : activeTab === "reports" ? (
             <NicheReportsCard />

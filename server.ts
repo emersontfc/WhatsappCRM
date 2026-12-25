@@ -22,6 +22,7 @@ import scheduleRoutes from "./backend/routes/schedule.ts";
 import groupProofRoutes from "./backend/routes/groupProofs.ts";
 import commerceRoutes from "./backend/routes/commerce.ts";
 import posRoutes from "./backend/routes/pos.ts";
+import receiptsRoutes from "./backend/routes/receipts.ts";
 import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import teamRoutes from "./backend/routes/team.ts";
 import plansRoutes, { handleGetPlanCatalog, handleGetAddonCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler } from "./backend/routes/plans.ts";
@@ -157,6 +158,7 @@ async function startServer() {
   app.use("/api/commerce", authenticate, commerceRoutes);
   app.use("/api/pos", authenticate, requireFeature("pos"), posRoutes);
   app.use("/api/stock", authenticate, posRoutes);
+  app.use("/api/receipts", authenticate, receiptsRoutes);
   app.use("/api/subscriptions", authenticate, requireFeature("billing_subscriptions"), subscriptionRoutes);
   app.use("/api/seller-team", authenticate, sellerTeamRoutes);
   app.use("/api/team", authenticate, teamRoutes);
