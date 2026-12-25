@@ -1,6 +1,6 @@
 import {
-  Activity, Bell, Bot, CalendarCheck, Clock, Download, ListChecks, Megaphone, MessageCircle, Mic,
-  Package, ShieldAlert, ShieldCheck, Sparkles, Terminal, Trash2, UserRoundPlus, UsersRound, Workflow,
+  Activity, BarChart3, Bell, Bot, CalendarCheck, Clock, Download, FileText, ListChecks, Megaphone, MessageCircle, Mic,
+  Package, ShieldAlert, ShieldCheck, ShoppingBag, Sparkles, Terminal, Trash2, UserRoundPlus, UsersRound, Workflow,
   type LucideIcon
 } from "lucide-react";
 
@@ -472,6 +472,105 @@ export const guides: Guide[] = [
       { title: "Radar de Leads Frios", detail: "No Início, o cartão Radar de Leads Frios destaca oportunidades Críticas, Em Risco, Em Voo e Sem próximo passo. Na vista de Leads, marcar um negócio como perdido pede um motivo obrigatório." }
     ],
     keywords: "opt-out parar stop anti-ban pacing aquecimento spinning radar leads frios perdido"
+  },
+  {
+    id: "pos-smart-stock",
+    group: "Atendimento e vendas",
+    title: "PDV / Balcão e Stock Inteligente",
+    summary: "Regista vendas presenciais no balcão com baixa automática de stock, alertas de rutura e histórico completo de movimentos.",
+    icon: ShoppingBag,
+    action: { label: "Abrir PDV / Balcão", to: "/pos" },
+    steps: [
+      { title: "Ativa o Add-on PDV (ou plano Enterprise)", detail: "O PDV / Balcão está disponível como add-on comercial (pos_module, 390 MT/mês) em Planos ou já incluído no plano Enterprise. Contas de administrador têm acesso imediato.", link: { label: "Ver planos e add-ons", to: "/plans" } },
+      { title: "Configura as regras de stock no catálogo", detail: "Em Pedidos e catálogo → Catálogo de Produtos, abre o painel Stock Inteligente para definir SKU / Código, Stock mínimo (para alertas), Custo unitário (MT) e a opção Controlar stock deste produto. Quando desativada, o produto pode ser vendido sem limite de unidades." },
+      { title: "Regista uma venda no balcão", detail: "Abre PDV / Balcão (/pos), pesquisa o produto por nome, SKU ou categoria, toca no cartão, escolhe a quantidade e o método de pagamento (Dinheiro, M-Pesa, e-Mola, Cartão ou Transferência). Opcionalmente escreve uma nota e clica em Registar Venda (Pago)." },
+      { title: "Confirmação e atualização de stock", detail: "Logo após registar, aparece o número do pedido (ex.: PDV-XXXX), o total pago e o stock atualizado (antes → depois). A grelha e o histórico recente atualizam na hora." },
+      { title: "Reposições, quebras e histórico", detail: "No painel Stock Inteligente em /orders?tab=products, clica em Repor / Ajustar Stock para registar entradas (+), devoluções (+), quebras/perdas (-) ou ajustes (+/-). Usa Histórico para filtrar os movimentos por produto." }
+    ],
+    simpleSummary: "Vendas de balcão e WhatsApp abatem do mesmo stock automaticamente, evitando vender produtos esgotados.",
+    technicalDetails: {
+      summary: "Arquitetura técnica (migrações 62 e 64)",
+      items: [
+        { label: "Endpoints PDV", value: "POST /api/pos/sales e GET /api/pos/sales (protegidos por requireFeature('pos'))" },
+        { label: "Endpoints Stock", value: "GET /api/stock/summary, GET/POST /api/stock/movements e PUT /api/commerce/products/:id" },
+        { label: "Previsão de rutura", value: "Calcula 'dura ~X dias' com base nas saídas (whatsapp_sale + pos_sale) dos últimos 30 dias" },
+        { label: "Valor imobilizado", value: "Soma de max(stock, 0) × unit_cost de todos os produtos ativos monitorizados" },
+        { label: "Add-on no catálogo", value: "public.addon_catalog (id = 'pos_module', feature_key = 'pos', 390 MT/mês)" }
+      ]
+    },
+    note: { title: "Segurança de stock", detail: "Quando 'Controlar stock' está ativo e a quantidade chega a 0, o PDV bloqueia a venda automaticamente para evitar stock negativo." },
+    keywords: "pdv pos balcão loja física stock inteligente rutura mínimo sku custo reposição quebra ajuste movimento"
+  },
+  {
+    id: "digital-receipts",
+    group: "Atendimento e vendas",
+    title: "Recibos Digitais em PDF (A4 e 80mm)",
+    summary: "Emite recibos profissionais com a logo da tua empresa, NUIT opcional, localização e envio direto no WhatsApp.",
+    icon: FileText,
+    action: { label: "Configurar logo e NUIT", to: "/settings?tab=company" },
+    steps: [
+      { title: "Configura os dados da empresa", detail: "Em Configurações → Dados da Empresa, encontra o cartão Recibos Digitais PDF. Carrega a logo da empresa (PNG, JPEG ou WebP até 3 MB), preenche o Telefone, Localização / Endereço e, se aplicável, o NUIT, Email institucional e Rodapé personalizado. Guarda as alterações." },
+      { title: "Modo institucional vs. simples", detail: "Se preencheres o NUIT e a localização, o recibo sai em formato institucional completo. Se deixares o NUIT em branco, o recibo é emitido em formato simples e limpo automaticamente." },
+      { title: "Imprime ou descarrega no PDV", detail: "Depois de registar uma venda em /pos, clica em Recibo PDF (formato A4 executivo para empresas/clínicas) ou Talão 80mm (ideal para impressoras térmicas de balcão). Também podes abrir o recibo a partir do histórico de vendas recentes." },
+      { title: "Envia pelo WhatsApp", detail: "Clica no botão WhatsApp para enviar o ficheiro PDF (recibo-AGX-XXXX.pdf) diretamente para o número do cliente. Nas vendas pelo WhatsApp, o recibo PDF é enviado automaticamente assim que o pagamento é aprovado." }
+    ],
+    simpleSummary: "Recibos gerados instantaneamente no servidor (sem dependências pesadas), com logo própria, selo PAGO/PENDENTE e formato A4 ou térmico 80mm.",
+    technicalDetails: {
+      summary: "Endpoints e dicas de impressão térmica",
+      items: [
+        { label: "Gerar / baixar PDF", value: "GET /api/receipts/:orderId/pdf?format=a4|thermal" },
+        { label: "Enviar por WhatsApp", value: "POST /api/receipts/:orderId/send (body: { phone?, format? })" },
+        { label: "Upload de logo", value: "POST /api/company/logo (guardado em company_profile.settings.logo_url)" },
+        { label: "Impressoras térmicas 80mm", value: "Ao imprimir o PDF, seleciona tamanho 80mm, escala 100% e sem margens" },
+        { label: "Impressoras Bluetooth/58mm", value: "Em Android sem suporte nativo a PDF, usa um app ponte como RawBT" }
+      ]
+    },
+    note: { title: "Envio automático não bloqueante", detail: "Se o WhatsApp estiver temporariamente offline no momento em que aprovas um pagamento, a aprovação do pedido continua normalmente e podes reenviar o recibo depois." },
+    keywords: "recibo pdf fatura talão 80mm impressora térmica logo nuit localização whatsapp comprovativo a4"
+  },
+  {
+    id: "scheduled-niche-reports",
+    group: "Operação diária",
+    title: "Relatórios automáticos por nicho",
+    summary: "Recebe resumos diários, semanais e mensais diretamente no teu WhatsApp, adaptados ao teu tipo de negócio.",
+    icon: BarChart3,
+    action: { label: "Configurar relatórios", to: "/settings?tab=reports" },
+    steps: [
+      { title: "Abre a aba Relatórios", detail: "Em Configurações → Relatórios, ativa o envio automático e escolhe o formato do teu negócio: Loja & Comércio, Restaurante & Takeaway, Clínica & Saúde, Serviços ou Geral." },
+      { title: "Define destinatário e horário", detail: "Indica o número de WhatsApp destinatário (com indicativo do país, ex.: 258841234567) e escolhe a hora e minuto exatos de envio no fuso horário Africa/Maputo (ex.: 20:00)." },
+      { title: "Escolhe as frequências e blocos", detail: "Ativa Relatório Diário, Semanal (escolhendo o dia da semana) e/ou Mensal (dia 1 a 28). Marca se queres incluir alertas de stock inteligente/rutura e a divisão WhatsApp vs. Balcão / PDV." },
+      { title: "Pré-visualiza e testa", detail: "Clica em Pré-visualizar para ver o texto exato no estilo balão do WhatsApp antes de enviar. Usa Enviar Agora para testar o recebimento real e acompanha o resultado na lista Últimos envios." }
+    ],
+    simpleSummary: "Cada nicho destaca os números que realmente importam: faturação, ticket médio, comparação % vs. período anterior, Top 5, métodos de pagamento, horários de pico ou marcações.",
+    technicalDetails: {
+      summary: "Endpoints e agendador (migração 63)",
+      items: [
+        { label: "Configuração", value: "GET /api/reports/settings e PUT /api/reports/settings" },
+        { label: "Pré-visualização", value: "GET /api/reports/preview?type=daily|weekly|monthly" },
+        { label: "Envio manual e logs", value: "POST /api/reports/send-now e GET /api/reports/logs" },
+        { label: "Agendador", value: "Verifica a cada 60 s com Intl.DateTimeFormat no fuso configurado (independente de UTC)" },
+        { label: "Proteção de plano", value: "Pausa automaticamente se o plano pago expirar; retoma após renovação" }
+      ]
+    },
+    note: { title: "Sem duplicações", detail: "O agendador regista last_daily_sent_at, last_weekly_sent_at e last_monthly_sent_at para garantir que cada relatório só sai uma vez por período." },
+    keywords: "relatório automático diário semanal mensal whatsapp nicho faturação stock pico métricas maputo"
+  },
+  {
+    id: "security-plans-expiry",
+    group: "Operação diária",
+    title: "Expiração de planos, emails e privacidade",
+    summary: "Como funcionam os avisos de expiração, proteção automática de recursos pagos, confirmação de email e limpeza de contactos.",
+    icon: ShieldCheck,
+    action: { label: "Abrir Planos", to: "/plans" },
+    steps: [
+      { title: "Avisos automáticos de expiração", detail: "Diariamente às 09:00 (hora de Maputo), o AgentX envia um email profissional (com a logo oficial) aos clientes pagos cujo plano expira em 7 dias, 3 dias, 1 dia, hoje ou expirou ontem. O administrador também recebe um resumo diário no WhatsApp." },
+      { title: "Proteção sem perda de dados", detail: "Quando um plano expira, as rotas protegidas devolvem erro de plano expirado e os agendadores (posts, grupos, cobranças recorrentes e relatórios) pausam automaticamente sem apagar nenhum dado. Ao renovar, tudo volta a funcionar." },
+      { title: "Confirmação de email e recuperação", detail: "Novas contas recebem email de confirmação pelo domínio próprio agentx.kazix.site antes de iniciar sessão. No /login, o botão Esqueceste-te? envia um link seguro de redefinição para /reset-password." },
+      { title: "Mensagens temporárias sem aviso 'i'", detail: "O AgentX guarda automaticamente o tempo de mensagens temporárias (ephemeralExpiration) da conversa e reenvia-o nas respostas do bot para evitar o aviso de 'versão antiga' no WhatsApp." },
+      { title: "Contactos apenas de conversas ativas", detail: "Ao ligar um WhatsApp, o sistema sincroniza mensagens e apenas contactos que já têm conversa ativa (nunca a agenda inteira). Em /contacts, usa o botão Limpar sem conversa para remover excessos antigos, mantendo os contactos com lead." }
+    ],
+    note: { title: "Alertas de desconexão do WhatsApp", detail: "Em caso de queda inesperada (logout no telemóvel, sessão substituída ou fim das tentativas de reconexão), o AgentX envia um alerta imediato por email (com cooldown de 6 h por incidente). Reset manual pelo painel não dispara alarme falso." },
+    keywords: "expiração plano aviso email resend senha recuperação reset-password privacidade contactos limpar temporárias ephemeral"
   }
 ];
 

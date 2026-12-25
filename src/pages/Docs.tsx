@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  Activity, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarCheck, Check, ChevronDown,
-  ChevronRight, Code2, Copy, Info, Lightbulb, ListChecks, Megaphone, MessageCircle,
+  Activity, ArrowLeft, ArrowRight, ArrowUpRight, BarChart3, BookOpen, CalendarCheck, Check, ChevronDown,
+  ChevronRight, Code2, Copy, FileText, Info, Lightbulb, ListChecks, Megaphone, MessageCircle,
   Search, ShieldAlert, ShieldCheck, ShoppingBag, Sparkles, Trash2, UsersRound, Workflow, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
@@ -11,8 +11,12 @@ import { guideGroups, guides, searchGuides } from "../lib/agentxGuides";
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2";
 
 const startingPoints = [
+  { id: "pos-smart-stock", label: "PDV e Stock Inteligente", icon: ShoppingBag },
+  { id: "digital-receipts", label: "Recibos PDF (A4/80mm)", icon: FileText },
+  { id: "scheduled-niche-reports", label: "Relatórios automáticos", icon: BarChart3 },
   { id: "knowledge-evolution", label: "Base & Evolução IA", icon: Sparkles },
   { id: "handoff-safety-gates", label: "Transferência G1–G4", icon: ShieldAlert },
+  { id: "security-plans-expiry", label: "Planos e segurança", icon: ShieldCheck },
   { id: "optout-pacing-radar", label: "Anti-ban e Radar", icon: Activity },
   { id: "automations-menus", label: "Menus por nicho", icon: Workflow },
   { id: "seller-catalog", label: "Catálogo e vendas", icon: ShoppingBag },
