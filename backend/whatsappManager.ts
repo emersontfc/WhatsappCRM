@@ -767,11 +767,11 @@ export class WhatsAppManager implements IWhatsAppTransport {
             .eq("id", saved.contact_id)
             .maybeSingle();
           if (!contactState?.ai_paused) {
-            await this.sendMessage(
-              userId,
-              jid,
-              'Recebi a tua mídia, mas neste momento só consigo processar pedidos por texto. Escreve o que procuras ou envia «catálogo».'
-            );
+            const fallbackMsg =
+              saved.media_type === "audio"
+                ? "Recebi o teu áudio, mas não consegui percebê-lo bem agora. Podes escrever o que precisas ou enviar outro áudio mais perto do microfone? Se quiseres ver os produtos, escreve *catálogo*."
+                : "Recebi o teu ficheiro! Para te ajudar mais rápido, escreve numa frase curta o que procuras ou envia *catálogo*.";
+            await this.sendMessage(userId, jid, fallbackMsg);
           }
         }
       } catch (err) {
