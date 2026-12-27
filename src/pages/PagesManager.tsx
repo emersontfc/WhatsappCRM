@@ -2,23 +2,30 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Check,
+  Clock,
   Copy,
+  Download,
   Eye,
   ExternalLink,
   Globe,
   ImagePlus,
+  Instagram,
   LayoutGrid,
   Lock,
   MapPin,
   MessageCircle,
   Monitor,
+  Navigation,
+  QrCode,
   Save,
+  ShoppingBag,
   Smartphone,
   Sparkles,
   Store,
   UtensilsCrossed,
   X,
 } from "lucide-react";
+import { QRCodeCanvas } from "qrcode.react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { usePlanAccess } from "../lib/usePlanAccess";
@@ -42,6 +49,13 @@ interface StoreSettingsForm {
   accepts_mpesa: boolean;
   accepts_emola: boolean;
   accepts_cash: boolean;
+  cover_image_url: string;
+  opening_hours_text: string;
+  open_hour: string;
+  close_hour: string;
+  instagram_url: string;
+  tiktok_url: string;
+  maps_url: string;
 }
 
 interface MergedProductRow {
@@ -109,7 +123,20 @@ export default function PagesManager() {
     accepts_mpesa: true,
     accepts_emola: true,
     accepts_cash: true,
+    cover_image_url: "",
+    opening_hours_text: "",
+    open_hour: "",
+    close_hour: "",
+    instagram_url: "",
+    tiktok_url: "",
+    maps_url: "",
   });
+  const [metrics, setMetrics] = useState<{ views: number; whatsappClicks: number; ordersCreated: number }>({
+    views: 0,
+    whatsappClicks: 0,
+    ordersCreated: 0,
+  });
+  const [qrOpen, setQrOpen] = useState(false);
 
   const [products, setProducts] = useState<MergedProductRow[]>([]);
   const [editing, setEditing] = useState<MergedProductRow | null>(null);
@@ -125,10 +152,18 @@ export default function PagesManager() {
   const loadAll = async () => {
     setLoading(true);
     try {
-      const [sRes, pRes] = await Promise.all([
+      const [sRes, pRes, mRes] = await Promise.all([
         apiFetch("/api/pages/settings"),
         apiFetch("/api/pages/products").catch(() => ({ success: false, data: [] })),
+        apiFetch("/api/pages/metrics").catch(() => ({ success: false, data: null })),
       ]);
+      if (mRes?.success && mRes.data) {
+        setMetrics({
+          views: Number(mRes.data.views || 0),
+          whatsappClicks: Number(mRes.data.whatsappClicks || 0),
+          ordersCreated: Number(mRes.data.ordersCreated || 0),
+        });
+      }
       if (sRes?.success) {
         setHasAccess(Boolean(sRes.hasAccess || hasFeature("pages")));
         setMigrationPending(Boolean(sRes.migrationPending));
@@ -150,6 +185,13 @@ export default function PagesManager() {
           accepts_mpesa: d?.accepts_mpesa !== false,
           accepts_emola: d?.accepts_emola !== false,
           accepts_cash: d?.accepts_cash !== false,
+          cover_image_url: d?.cover_image_url || "",
+          opening_hours_text: d?.opening_hours_text || "",
+          open_hour: d?.open_hour !== null && d?.open_hour !== undefined ? String(d.open_hour) : "",
+          close_hour: d?.close_hour !== null && d?.close_hour !== undefined ? String(d.close_hour) : "",
+          instagram_url: d?.instagram_url || "",
+          tiktok_url: d?.tiktok_url || "",
+          maps_url: d?.maps_url || "",
         });
       }
       if (pRes?.success) {
@@ -322,6 +364,10 @@ export default function PagesManager() {
               {copied ? <Check size={14} className="mr-1.5 text-emerald-600" /> : <Copy size={14} className="mr-1.5" />}
               Copiar link
             </Button>
+            <Button variant="outline" size="sm" onClick={() => setQrOpen(true)} className="rounded-xl">
+              <QrCode size={14} className="mr-1.5 text-slate-700" />
+              QR Code
+            </Button>
             <a
               href="/pages/preview"
               target="_blank"
@@ -369,6 +415,37 @@ export default function PagesManager() {
           Aplica a migração <code className="font-mono font-bold">65_agentx_pages.sql</code> no Supabase para guardar e publicar a tua loja.
         </div>
       )}
+
+      {/* Simple 30-day Metrics Bar */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+            <Eye size={18} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xl font-black text-slate-900 leading-none">{metrics.views.toLocaleString("pt-MZ")}</p>
+            <p className="text-[11px] text-slate-500 mt-1 truncate">Visualizações (30d)</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+            <MessageCircle size={18} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xl font-black text-slate-900 leading-none">{metrics.whatsappClicks.toLocaleString("pt-MZ")}</p>
+            <p className="text-[11px] text-slate-500 mt-1 truncate">Cliques WhatsApp</p>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+            <ShoppingBag size={18} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xl font-black text-slate-900 leading-none">{metrics.ordersCreated.toLocaleString("pt-MZ")}</p>
+            <p className="text-[11px] text-slate-500 mt-1 truncate">Pedidos pelo link</p>
+          </div>
+        </div>
+      </div>
 
       {/* Store Settings */}
       <Card className="border-slate-200 bg-white">
@@ -559,6 +636,86 @@ export default function PagesManager() {
                   className="rounded-xl font-mono w-28"
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+            <div className="space-y-1 sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600 block">Imagem de capa / Banner (URL opcional)</label>
+              <Input
+                value={form.cover_image_url}
+                onChange={(e) => setForm((p) => ({ ...p, cover_image_url: e.target.value }))}
+                placeholder="https://... (deixa vazio para usar o gradiente automático)"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                <Clock size={12} /> Horário de funcionamento (texto)
+              </label>
+              <Input
+                value={form.opening_hours_text}
+                onChange={(e) => setForm((p) => ({ ...p, opening_hours_text: e.target.value }))}
+                placeholder="Ex.: Seg–Sáb · 08:00–18:00"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600 block">Abre (hora 0–23)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.open_hour}
+                  onChange={(e) => setForm((p) => ({ ...p, open_hour: e.target.value }))}
+                  placeholder="8"
+                  className="rounded-xl"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600 block">Fecha (hora 0–23)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.close_hour}
+                  onChange={(e) => setForm((p) => ({ ...p, close_hour: e.target.value }))}
+                  placeholder="18"
+                  className="rounded-xl"
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                <Instagram size={12} /> Instagram (opcional)
+              </label>
+              <Input
+                value={form.instagram_url}
+                onChange={(e) => setForm((p) => ({ ...p, instagram_url: e.target.value }))}
+                placeholder="https://instagram.com/tualoja"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">TikTok (opcional)</label>
+              <Input
+                value={form.tiktok_url}
+                onChange={(e) => setForm((p) => ({ ...p, tiktok_url: e.target.value }))}
+                placeholder="https://tiktok.com/@tualoja"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
+                <Navigation size={12} /> Google Maps (opcional)
+              </label>
+              <Input
+                value={form.maps_url}
+                onChange={(e) => setForm((p) => ({ ...p, maps_url: e.target.value }))}
+                placeholder="https://maps.google.com/..."
+                className="rounded-xl"
+              />
             </div>
           </div>
 
@@ -1010,6 +1167,59 @@ export default function PagesManager() {
           )}
         </CardContent>
       </Card>
+
+      {/* QR Code Modal */}
+      {qrOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+          onClick={() => setQrOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border border-slate-200 shadow-2xl p-6 text-center space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-slate-900">QR Code da Loja</h3>
+              <button type="button" onClick={() => setQrOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex justify-center p-5 bg-slate-50 rounded-2xl border border-slate-200">
+              <QRCodeCanvas
+                id="agentx-store-qr"
+                value={publicUrl}
+                size={200}
+                level="H"
+                includeMargin
+              />
+            </div>
+            <p className="text-xs font-mono text-slate-600 break-all">{publicUrl}</p>
+            <div className="flex gap-2">
+              <Button
+                variant="outline"
+                onClick={() => void handleCopyLink()}
+                className="flex-1 rounded-xl font-bold text-xs"
+              >
+                <Copy size={13} className="mr-1.5" /> Copiar link
+              </Button>
+              <Button
+                onClick={() => {
+                  const canvas = document.getElementById("agentx-store-qr") as HTMLCanvasElement | null;
+                  if (!canvas) return;
+                  const a = document.createElement("a");
+                  a.download = `qrcode-${form.slug || "loja"}.png`;
+                  a.href = canvas.toDataURL("image/png");
+                  a.click();
+                  toast.success("QR Code descarregado!");
+                }}
+                className="flex-1 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs"
+              >
+                <Download size={13} className="mr-1.5" /> Descarregar PNG
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Product Page Editor Modal */}
       {editing && (

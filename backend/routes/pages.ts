@@ -64,6 +64,40 @@ function isMissingTable(err: unknown): boolean {
   return code === "42P01" || code === "PGRST205";
 }
 
+function isMissingColumn(err: unknown): boolean {
+  const code = String((err as { code?: string })?.code || "");
+  const msg = String((err as { message?: string })?.message || "");
+  return code === "42703" || code === "PGRST204" || /column .* does not exist/i.test(msg);
+}
+
+function sanitizeHour(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const n = Math.floor(Number(raw));
+  if (!Number.isFinite(n) || n < 0 || n > 23) return null;
+  return n;
+}
+
+function sanitizeOptionalUrl(raw: unknown, maxLen = 500): string | null {
+  const val = typeof raw === "string" ? raw.trim().slice(0, maxLen) : "";
+  if (!val) return null;
+  if (/^https?:\/\//i.test(val) || val.startsWith("/")) return val;
+  return `https://${val}`;
+}
+
+function escapeHtmlAttr(str: string): string {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function pickPublicStore(row: any) {
+  if (!row) return null;
+  const { user_id: _omitUser, ...rest } = row;
+  return rest;
+}
+
 function sanitizeBenefits(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -191,30 +225,55 @@ pagesRouter.put("/settings", async (req: AuthRequest, res) => {
   }
 
   try {
-    const { data, error } = await supabaseAdmin
+    const basePayload = {
+      user_id: userId,
+      slug,
+      display_name: displayName,
+      tagline: typeof body.tagline === "string" ? body.tagline.trim().slice(0, 200) : null,
+      template,
+      theme_color: themeColor,
+      logo_url: typeof body.logo_url === "string" && body.logo_url.trim() ? body.logo_url.trim().slice(0, 500) : null,
+      whatsapp_phone: whatsappPhone,
+      location_text: typeof body.location_text === "string" ? body.location_text.trim().slice(0, 160) : null,
+      is_published: isPublished,
+      show_stock_badge: body.show_stock_badge !== false,
+      accepts_mpesa: body.accepts_mpesa !== false,
+      accepts_emola: body.accepts_emola !== false,
+      accepts_cash: body.accepts_cash !== false,
+      updated_at: new Date().toISOString(),
+    };
+
+    const proPayload = {
+      ...basePayload,
+      cover_image_url: sanitizeOptionalUrl(body.cover_image_url),
+      opening_hours_text:
+        typeof body.opening_hours_text === "string" && body.opening_hours_text.trim()
+          ? body.opening_hours_text.trim().slice(0, 120)
+          : null,
+      open_hour: sanitizeHour(body.open_hour),
+      close_hour: sanitizeHour(body.close_hour),
+      instagram_url: sanitizeOptionalUrl(body.instagram_url),
+      tiktok_url: sanitizeOptionalUrl(body.tiktok_url),
+      maps_url: sanitizeOptionalUrl(body.maps_url),
+    };
+
+    let { data, error } = await supabaseAdmin
       .from("store_pages")
-      .upsert(
-        {
-          user_id: userId,
-          slug,
-          display_name: displayName,
-          tagline: typeof body.tagline === "string" ? body.tagline.trim().slice(0, 200) : null,
-          template,
-          theme_color: themeColor,
-          logo_url: typeof body.logo_url === "string" && body.logo_url.trim() ? body.logo_url.trim().slice(0, 500) : null,
-          whatsapp_phone: whatsappPhone,
-          location_text: typeof body.location_text === "string" ? body.location_text.trim().slice(0, 160) : null,
-          is_published: isPublished,
-          show_stock_badge: body.show_stock_badge !== false,
-          accepts_mpesa: body.accepts_mpesa !== false,
-          accepts_emola: body.accepts_emola !== false,
-          accepts_cash: body.accepts_cash !== false,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" }
-      )
+      .upsert(proPayload, { onConflict: "user_id" })
       .select("*")
       .single();
+
+    // Graceful fallback if migration 67_agentx_pages_pro.sql hasn't been applied yet
+    if (error && isMissingColumn(error)) {
+      console.warn("[Pages] PUT /settings retrying without pro columns (67_agentx_pages_pro.sql pending)");
+      const fallback = await supabaseAdmin
+        .from("store_pages")
+        .upsert(basePayload, { onConflict: "user_id" })
+        .select("*")
+        .single();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       console.warn("[Pages] PUT /settings supabase error:", { userId, code: error.code, message: error.message });
@@ -363,6 +422,54 @@ pagesRouter.put("/products/:productId", async (req: AuthRequest, res) => {
   }
 });
 
+// GET /api/pages/metrics — Métricas simples dos últimos 30 dias
+pagesRouter.get("/metrics", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+
+  try {
+    const sinceIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { data: rows, error } = await supabaseAdmin
+      .from("store_page_events")
+      .select("event_type, created_at")
+      .eq("user_id", userId)
+      .gte("created_at", sinceIso)
+      .limit(5000);
+
+    if (error) {
+      if (isMissingTable(error)) {
+        return res.json({
+          success: true,
+          migrationPending: true,
+          data: { views: 0, whatsappClicks: 0, ordersCreated: 0, periodDays: 30 },
+        });
+      }
+      throw error;
+    }
+
+    let views = 0;
+    let whatsappClicks = 0;
+    let ordersCreated = 0;
+    for (const r of rows ?? []) {
+      if (r.event_type === "view") views += 1;
+      else if (r.event_type === "whatsapp_click") whatsappClicks += 1;
+      else if (r.event_type === "order_created") ordersCreated += 1;
+    }
+
+    return res.json({
+      success: true,
+      migrationPending: false,
+      data: { views, whatsappClicks, ordersCreated, periodDays: 30 },
+    });
+  } catch (err: any) {
+    console.error("[Pages] GET /metrics error:", err?.message || err);
+    return res.json({
+      success: true,
+      data: { views: 0, whatsappClicks: 0, ordersCreated: 0, periodDays: 30 },
+    });
+  }
+});
+
 // GET /api/pages/preview — Pré-visualização autenticada do rascunho (mesmo com is_published = false)
 pagesRouter.get("/preview", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
@@ -460,9 +567,7 @@ publicPagesRouter.get("/:slug", async (req, res) => {
   try {
     const { data: store, error } = await supabaseAdmin
       .from("store_pages")
-      .select(
-        "user_id, slug, display_name, tagline, template, theme_color, logo_url, whatsapp_phone, location_text, is_published, show_stock_badge, accepts_mpesa, accepts_emola, accepts_cash"
-      )
+      .select("*")
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
@@ -517,7 +622,7 @@ publicPagesRouter.get("/:slug", async (req, res) => {
     });
 
     // Omit user_id completely from public response
-    const { user_id: _omit, ...publicStore } = store as any;
+    const publicStore = pickPublicStore(store);
     return res.json({
       success: true,
       data: {
@@ -541,9 +646,7 @@ publicPagesRouter.get("/:slug/:productSlug", async (req, res) => {
   try {
     const { data: store, error } = await supabaseAdmin
       .from("store_pages")
-      .select(
-        "user_id, slug, display_name, tagline, template, theme_color, logo_url, whatsapp_phone, location_text, is_published, show_stock_badge, accepts_mpesa, accepts_emola, accepts_cash"
-      )
+      .select("*")
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
@@ -615,6 +718,36 @@ publicPagesRouter.get("/:slug/:productSlug", async (req, res) => {
   }
 });
 
+publicPagesRouter.post("/:slug/event", async (req, res) => {
+  const slug = normalizeSlug(req.params.slug);
+  const eventType = String(req.body?.event_type || "").trim();
+  if (!SLUG_RE.test(slug) || !["view", "whatsapp_click"].includes(eventType)) {
+    return res.json({ success: true });
+  }
+  const productIdRaw = String(req.body?.product_id || "").trim();
+  const productId = UUID_RE.test(productIdRaw) ? productIdRaw : null;
+
+  try {
+    const { data: store } = await supabaseAdmin
+      .from("store_pages")
+      .select("id, user_id")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (!store?.user_id) return res.json({ success: true });
+
+    await supabaseAdmin.from("store_page_events").insert({
+      store_page_id: store.id,
+      user_id: store.user_id,
+      event_type: eventType,
+      product_id: productId,
+    });
+  } catch {
+    // Non-blocking metrics
+  }
+  return res.json({ success: true });
+});
+
 publicPagesRouter.post("/:slug/orders", async (req, res) => {
   const slug = normalizeSlug(req.params.slug);
   if (!SLUG_RE.test(slug)) {
@@ -625,6 +758,11 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
   const customerName = String(body.customer_name || "Cliente Web").trim().slice(0, 100) || "Cliente Web";
   const rawPhone = String(body.customer_phone || "").trim();
   const customerPhone = rawPhone ? normalizeContactPhone(rawPhone) || "" : "";
+  const deliveryType = body.delivery_type === "pickup" ? "pickup" : "delivery";
+  const deliveryAddress = String(body.delivery_address || "").trim().slice(0, 220);
+  const paymentRaw = String(body.payment_method || "").trim().toLowerCase();
+  const paymentMethod = ["mpesa", "emola", "cash"].includes(paymentRaw) ? paymentRaw : null;
+  const note = String(body.note || "").trim().slice(0, 200);
   const rawItems = Array.isArray(body.items) ? body.items : [];
 
   if (!rawItems.length) {
@@ -634,7 +772,7 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
   try {
     const { data: store, error } = await supabaseAdmin
       .from("store_pages")
-      .select("user_id, display_name, whatsapp_phone, is_published")
+      .select("id, user_id, display_name, whatsapp_phone, is_published")
       .eq("slug", slug)
       .eq("is_published", true)
       .maybeSingle();
@@ -690,6 +828,16 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
     const currency = lines[0].currency || "MT";
     const orderNumber = `WEB-${randomBytes(3).toString("hex").toUpperCase()}`;
 
+    const paymentLabel =
+      paymentMethod === "mpesa" ? "M-Pesa" : paymentMethod === "emola" ? "e-Mola" : paymentMethod === "cash" ? "Dinheiro" : "";
+    const deliveryLabel = deliveryType === "pickup" ? "Levantamento na loja" : "Entrega";
+    const noteParts = [
+      `Pedido via AgentX Pages (/loja/${slug})`,
+      `${deliveryLabel}${deliveryType === "delivery" && deliveryAddress ? `: ${deliveryAddress}` : ""}`,
+      paymentLabel ? `Pagamento: ${paymentLabel}` : null,
+      note ? `Obs: ${note}` : null,
+    ].filter(Boolean);
+
     const { data: order, error: oErr } = await supabaseAdmin
       .from("orders")
       .insert({
@@ -702,7 +850,8 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
         status: "pending",
         channel: "web",
         payment_status: "pending",
-        pos_note: `Pedido via AgentX Pages (/loja/${slug})`,
+        payment_method: paymentMethod,
+        pos_note: noteParts.join(" · "),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       })
@@ -722,13 +871,31 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
       }))
     );
 
+    // Record conversion event (best-effort)
+    void Promise.resolve(
+      supabaseAdmin.from("store_page_events").insert({
+        store_page_id: store.id,
+        user_id: store.user_id,
+        event_type: "order_created",
+        product_id: lines.length === 1 ? lines[0].product_id : null,
+      })
+    ).catch(() => {});
+
     const storePhone = normalizeContactPhone(String(store.whatsapp_phone || ""));
     const summaryLines = lines.map((l) => `• ${l.quantity}x ${l.name} (${l.total_price.toLocaleString("pt-MZ")} ${currency})`);
+    const extraLines = [
+      customerName && customerName !== "Cliente Web" ? `Nome: ${customerName}` : null,
+      customerPhone ? `Telefone: ${customerPhone}` : null,
+      `Recebimento: ${deliveryLabel}${deliveryType === "delivery" && deliveryAddress ? ` (${deliveryAddress})` : ""}`,
+      paymentLabel ? `Pagamento preferido: ${paymentLabel}` : null,
+      note ? `Observação: ${note}` : null,
+    ].filter(Boolean);
+
     const waMessage =
       `Olá ${store.display_name}! Quero confirmar o meu pedido *${order.order_number}*:\n\n` +
       `${summaryLines.join("\n")}\n\n` +
       `*Total: ${totalAmount.toLocaleString("pt-MZ")} ${currency}*` +
-      (customerName && customerName !== "Cliente Web" ? `\nNome: ${customerName}` : "");
+      (extraLines.length ? `\n\n${extraLines.join("\n")}` : "");
 
     const whatsappUrl = storePhone
       ? `https://wa.me/${storePhone}?text=${encodeURIComponent(waMessage)}`
@@ -749,3 +916,70 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
     return res.status(500).json({ success: false, error: "Erro ao registar pedido." });
   }
 });
+
+// Helper for server-side Open Graph meta injection on /loja/:slug and /loja/:slug/:productSlug
+export async function buildStoreOgTags(urlPath: string, origin: string): Promise<string | null> {
+  const match = urlPath.match(/^\/loja\/([^/?#]+)(?:\/([^/?#]+))?/i);
+  if (!match) return null;
+  const slug = normalizeSlug(decodeURIComponent(match[1]));
+  const productSlug = match[2] ? normalizeSlug(decodeURIComponent(match[2])) : null;
+  if (!SLUG_RE.test(slug)) return null;
+
+  try {
+    const { data: store } = await supabaseAdmin
+      .from("store_pages")
+      .select("user_id, display_name, tagline, logo_url")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (!store) return null;
+
+    let title = `${store.display_name} — Loja Online`;
+    let description = store.tagline || `Faz o teu pedido direto no WhatsApp em ${store.display_name}.`;
+    let image = store.logo_url || "";
+
+    if (productSlug) {
+      const { data: pp } = await supabaseAdmin
+        .from("product_pages")
+        .select("product_id, headline, subheadline")
+        .eq("user_id", store.user_id)
+        .eq("slug", productSlug)
+        .eq("is_published", true)
+        .maybeSingle();
+      if (pp?.product_id) {
+        const { data: p } = await supabaseAdmin
+          .from("products")
+          .select("name, description, price, currency, image_url")
+          .eq("id", pp.product_id)
+          .maybeSingle();
+        if (p) {
+          title = `${pp.headline || p.name} (${Number(p.price || 0).toLocaleString("pt-MZ")} ${p.currency || "MT"}) · ${store.display_name}`;
+          description = pp.subheadline || p.description || description;
+          if (p.image_url) image = p.image_url;
+        }
+      }
+    }
+
+    if (image && !/^https?:\/\//i.test(image)) {
+      image = `${origin}${image.startsWith("/") ? image : `/${image}`}`;
+    }
+    const pageUrl = `${origin}${urlPath.split("?")[0]}`;
+
+    return [
+      `<title>${escapeHtmlAttr(title)}</title>`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:title" content="${escapeHtmlAttr(title)}" />`,
+      `<meta property="og:description" content="${escapeHtmlAttr(description)}" />`,
+      `<meta property="og:url" content="${escapeHtmlAttr(pageUrl)}" />`,
+      image ? `<meta property="og:image" content="${escapeHtmlAttr(image)}" />` : "",
+      `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}" />`,
+      `<meta name="twitter:title" content="${escapeHtmlAttr(title)}" />`,
+      `<meta name="twitter:description" content="${escapeHtmlAttr(description)}" />`,
+      image ? `<meta name="twitter:image" content="${escapeHtmlAttr(image)}" />` : "",
+    ]
+      .filter(Boolean)
+      .join("\n    ");
+  } catch {
+    return null;
+  }
+}

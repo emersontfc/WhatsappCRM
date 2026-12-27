@@ -3,15 +3,20 @@ import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   CheckCircle2,
+  Clock,
+  Instagram,
   MapPin,
   MessageCircle,
   Minus,
+  Navigation,
   Plus,
   Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
+  Trash2,
+  X,
 } from "lucide-react";
 import { apiFetch, resolveApiUrl } from "../lib/api";
 
@@ -28,6 +33,31 @@ interface PublicStore {
   accepts_mpesa: boolean;
   accepts_emola: boolean;
   accepts_cash: boolean;
+  cover_image_url?: string | null;
+  opening_hours_text?: string | null;
+  open_hour?: number | null;
+  close_hour?: number | null;
+  instagram_url?: string | null;
+  tiktok_url?: string | null;
+  maps_url?: string | null;
+}
+
+function getMaputoOpenStatus(openHour?: number | null, closeHour?: number | null): "open" | "closed" | null {
+  if (openHour === null || openHour === undefined || closeHour === null || closeHour === undefined) return null;
+  try {
+    const hourStr = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Africa/Maputo",
+      hour: "2-digit",
+      hour12: false,
+    }).format(new Date());
+    const h = Number(hourStr);
+    if (!Number.isFinite(h)) return null;
+    if (openHour === closeHour) return "open";
+    if (openHour < closeHour) return h >= openHour && h < closeHour ? "open" : "closed";
+    return h >= openHour || h < closeHour ? "open" : "closed";
+  } catch {
+    return null;
+  }
 }
 
 interface PublicProduct {
@@ -70,6 +100,18 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
   const [cart, setCart] = useState<Record<string, number>>({});
   const [singleQty, setSingleQty] = useState(1);
   const [ordering, setOrdering] = useState(false);
+  const [previewProduct, setPreviewProduct] = useState<PublicProduct | null>(null);
+
+  // Mini-checkout drawer state
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutItems, setCheckoutItems] = useState<Array<{ product: PublicProduct; qty: number }> | null>(null);
+  const [custName, setCustName] = useState("");
+  const [custPhone, setCustPhone] = useState("");
+  const [deliveryType, setDeliveryType] = useState<"delivery" | "pickup">("delivery");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"mpesa" | "emola" | "cash">("mpesa");
+  const [orderNote, setOrderNote] = useState("");
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -97,6 +139,23 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
           setSingleProduct(json.data.product);
         } else {
           setProducts(json.data.products ?? []);
+        }
+        // Update page title dynamically
+        if (json.data.store?.display_name) {
+          document.title = json.data.product?.name
+            ? `${json.data.product.name} · ${json.data.store.display_name}`
+            : `${json.data.store.display_name} — Loja Online`;
+        }
+        // Track view event only on real public visits
+        if (!preview && json.data.store?.slug) {
+          void fetch(resolveApiUrl(`/api/public/pages/${encodeURIComponent(json.data.store.slug)}/event`), {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              event_type: "view",
+              product_id: json.data.product?.id || null,
+            }),
+          }).catch(() => {});
         }
       })
       .catch(() => {
@@ -165,29 +224,72 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
     });
   };
 
-  const submitOrderToWhatsApp = async (items: Array<{ product_id: string; quantity: number }>) => {
+  const openCheckoutWith = (items?: Array<{ product: PublicProduct; qty: number }>) => {
+    setCheckoutError(null);
+    if (store) {
+      if (store.accepts_mpesa) setPaymentMethod("mpesa");
+      else if (store.accepts_emola) setPaymentMethod("emola");
+      else setPaymentMethod("cash");
+    }
+    setCheckoutItems(items ?? null);
+    setCheckoutOpen(true);
+  };
+
+  const trackWhatsappClick = (productId?: string | null) => {
+    if (preview || !store?.slug) return;
+    void fetch(resolveApiUrl(`/api/public/pages/${encodeURIComponent(store.slug)}/event`), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event_type: "whatsapp_click", product_id: productId || null }),
+    }).catch(() => {});
+  };
+
+  const activeCheckoutLines = checkoutItems ?? cartItems;
+  const activeCheckoutTotal = activeCheckoutLines.reduce((sum, it) => sum + it.product.price * it.qty, 0);
+
+  const submitOrderToWhatsApp = async (
+    items: Array<{ product_id: string; quantity: number }>,
+    extra?: {
+      customer_name?: string;
+      customer_phone?: string;
+      delivery_type?: "delivery" | "pickup";
+      delivery_address?: string;
+      payment_method?: "mpesa" | "emola" | "cash";
+      note?: string;
+    }
+  ) => {
     if (!store || !items.length || ordering) return;
     if (preview) {
+      setCheckoutOpen(false);
       alert("Modo pré-visualização: publica a loja em AgentX Pages para ativar os pedidos reais pelo WhatsApp.");
       return;
     }
     setOrdering(true);
+    setCheckoutError(null);
     try {
       const res = await fetch(resolveApiUrl(`/api/public/pages/${encodeURIComponent(store.slug)}/orders`), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ items }),
+        body: JSON.stringify({ items, ...(extra ?? {}) }),
       });
       const json = await res.json();
       if (json?.success && json.data?.whatsapp_url) {
+        trackWhatsappClick(items.length === 1 ? items[0].product_id : null);
         window.open(json.data.whatsapp_url, "_blank", "noopener,noreferrer");
-        setCart({});
+        if (!checkoutItems) setCart({});
+        setCheckoutOpen(false);
+        return;
+      }
+      if (!json?.success && json?.error) {
+        setCheckoutError(json.error);
         return;
       }
       // Fallback direct wa.me link if order endpoint fails
       if (store.whatsapp_phone) {
         const clean = store.whatsapp_phone.replace(/\D/g, "");
+        trackWhatsappClick(items.length === 1 ? items[0].product_id : null);
         window.open(`https://wa.me/${clean}`, "_blank", "noopener,noreferrer");
+        setCheckoutOpen(false);
       }
     } finally {
       setOrdering(false);
@@ -248,25 +350,268 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
     );
   };
 
+  const checkoutModal = checkoutOpen && store && (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
+      onClick={() => !ordering && setCheckoutOpen(false)}
+    >
+      <div
+        className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white border border-slate-200 shadow-2xl max-h-[92vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 bg-white/95 backdrop-blur-md border-b border-slate-100 px-5 py-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-black text-slate-900">Finalizar Pedido</h3>
+            <p className="text-[11px] text-slate-500">Envia o resumo pronto para o WhatsApp de {store.display_name}.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCheckoutOpen(false)}
+            className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 hover:bg-slate-200"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {/* Cart items summary */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 divide-y divide-slate-200/70">
+            {activeCheckoutLines.length === 0 ? (
+              <p className="p-4 text-xs text-slate-500 text-center">O teu carrinho está vazio.</p>
+            ) : (
+              activeCheckoutLines.map((it) => (
+                <div key={it.product.id} className="p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-bold text-slate-900 truncate">{it.product.name}</p>
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      {it.qty}x {fmtPrice(it.product.price, it.product.currency)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {!checkoutItems && (
+                      <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => removeOne(it.product.id)}
+                          className="h-6 w-6 rounded flex items-center justify-center hover:bg-slate-100"
+                        >
+                          {it.qty === 1 ? <Trash2 size={11} className="text-rose-500" /> : <Minus size={11} />}
+                        </button>
+                        <span className="w-4 text-center text-[11px] font-black">{it.qty}</span>
+                        <button
+                          type="button"
+                          onClick={() => addOne(it.product.id)}
+                          className="h-6 w-6 rounded flex items-center justify-center text-white"
+                          style={{ backgroundColor: theme }}
+                        >
+                          <Plus size={11} />
+                        </button>
+                      </div>
+                    )}
+                    <span className="text-xs font-black text-slate-900 w-20 text-right">
+                      {fmtPrice(it.product.price * it.qty, it.product.currency)}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+            <div className="p-3 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-600">Total estimado</span>
+              <span className="text-base font-black" style={{ color: theme }}>
+                {fmtPrice(activeCheckoutTotal)}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 block">O teu nome</label>
+              <input
+                type="text"
+                value={custName}
+                onChange={(e) => setCustName(e.target.value)}
+                placeholder="Ex.: Carlos M."
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 block">Telefone (opcional)</label>
+              <input
+                type="tel"
+                value={custPhone}
+                onChange={(e) => setCustPhone(e.target.value)}
+                placeholder="Ex.: 84 123 4567"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold text-slate-600 block">Como queres receber?</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDeliveryType("delivery")}
+                className={`h-10 rounded-xl border text-xs font-bold transition-all ${
+                  deliveryType === "delivery"
+                    ? "text-white border-transparent shadow-sm"
+                    : "bg-white border-slate-200 text-slate-700"
+                }`}
+                style={deliveryType === "delivery" ? { backgroundColor: theme } : undefined}
+              >
+                Entrega ao domicílio
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeliveryType("pickup")}
+                className={`h-10 rounded-xl border text-xs font-bold transition-all ${
+                  deliveryType === "pickup"
+                    ? "text-white border-transparent shadow-sm"
+                    : "bg-white border-slate-200 text-slate-700"
+                }`}
+                style={deliveryType === "pickup" ? { backgroundColor: theme } : undefined}
+              >
+                Levantar na loja
+              </button>
+            </div>
+          </div>
+
+          {deliveryType === "delivery" && (
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600 block">Bairro / endereço de entrega</label>
+              <input
+                type="text"
+                value={deliveryAddress}
+                onChange={(e) => setDeliveryAddress(e.target.value)}
+                placeholder="Ex.: Polana, Av. Julius Nyerere"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+            </div>
+          )}
+
+          {paymentBadges.length > 0 && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-bold text-slate-600 block">Método de pagamento preferido</label>
+              <div className="flex flex-wrap gap-2">
+                {store.accepts_mpesa && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("mpesa")}
+                    className={`h-9 px-3.5 rounded-xl border text-xs font-bold ${
+                      paymentMethod === "mpesa" ? "border-slate-900 bg-slate-900 text-white" : "bg-white border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    M-Pesa
+                  </button>
+                )}
+                {store.accepts_emola && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("emola")}
+                    className={`h-9 px-3.5 rounded-xl border text-xs font-bold ${
+                      paymentMethod === "emola" ? "border-slate-900 bg-slate-900 text-white" : "bg-white border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    e-Mola
+                  </button>
+                )}
+                {store.accepts_cash && (
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("cash")}
+                    className={`h-9 px-3.5 rounded-xl border text-xs font-bold ${
+                      paymentMethod === "cash" ? "border-slate-900 bg-slate-900 text-white" : "bg-white border-slate-200 text-slate-700"
+                    }`}
+                  >
+                    Dinheiro
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            <label className="text-[11px] font-bold text-slate-600 block">Observação (opcional)</label>
+            <input
+              type="text"
+              value={orderNote}
+              onChange={(e) => setOrderNote(e.target.value)}
+              placeholder="Ex.: Cor preta, entregar depois das 15h"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            />
+          </div>
+
+          {checkoutError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              {checkoutError}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={ordering || activeCheckoutLines.length === 0}
+            onClick={() =>
+              void submitOrderToWhatsApp(
+                activeCheckoutLines.map((it) => ({ product_id: it.product.id, quantity: it.qty })),
+                {
+                  customer_name: custName,
+                  customer_phone: custPhone,
+                  delivery_type: deliveryType,
+                  delivery_address: deliveryAddress,
+                  payment_method: paymentMethod,
+                  note: orderNote,
+                }
+              )
+            }
+            className="w-full h-13 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+            style={{ backgroundColor: theme }}
+          >
+            <MessageCircle size={18} />
+            {ordering ? "A preparar pedido..." : `Enviar pedido no WhatsApp · ${fmtPrice(activeCheckoutTotal)}`}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   // =========================================================================
-  // PÁGINA INDIVIDUAL DO PRODUTO (/loja/:slug/:productSlug)
+  // PÁGINA INDIVIDUAL DO PRODUTO (/loja/:slug/:productSlug ou preview)
   // =========================================================================
-  if (productSlug && singleProduct) {
-    const img = normalizeImage(singleProduct.image_url);
+  const activeProduct = productSlug ? singleProduct : previewProduct;
+  if (activeProduct) {
+    const img = normalizeImage(activeProduct.image_url);
     return (
       <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white pb-28">
+        {preview && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs font-bold text-amber-900">
+            Modo Pré-visualização (Rascunho) — página de produto.
+          </div>
+        )}
         <header className="bg-white/80 backdrop-blur-xl border-b border-slate-200/80 sticky top-0 z-20">
           <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
-            <Link
-              to={`/loja/${store.slug}`}
-              className="inline-flex items-center gap-2 text-sm font-bold text-slate-800 hover:text-slate-950 transition-colors"
-            >
-              <span className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center">
-                <ArrowLeft size={15} />
-              </span>
-              <span className="truncate">{store.display_name}</span>
-            </Link>
-            <StockBadge p={singleProduct} />
+            {preview ? (
+              <button
+                type="button"
+                onClick={() => setPreviewProduct(null)}
+                className="inline-flex items-center gap-2 text-sm font-bold text-slate-800 hover:text-slate-950 transition-colors"
+              >
+                <span className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center">
+                  <ArrowLeft size={15} />
+                </span>
+                <span className="truncate">{store.display_name}</span>
+              </button>
+            ) : (
+              <Link
+                to={`/loja/${store.slug}`}
+                className="inline-flex items-center gap-2 text-sm font-bold text-slate-800 hover:text-slate-950 transition-colors"
+              >
+                <span className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center">
+                  <ArrowLeft size={15} />
+                </span>
+                <span className="truncate">{store.display_name}</span>
+              </Link>
+            )}
+            <StockBadge p={activeProduct} />
           </div>
         </header>
 
@@ -274,11 +619,7 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
           <div className="bg-white rounded-[2rem] border border-slate-200/80 overflow-hidden shadow-xl shadow-slate-900/5 grid grid-cols-1 lg:grid-cols-2">
             <div className="relative bg-slate-100 min-h-[300px] lg:min-h-[480px]">
               {img ? (
-                <img
-                  src={img}
-                  alt={singleProduct.name}
-                  className="w-full h-full object-cover"
-                />
+                <img src={img} alt={activeProduct.name} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300">
                   <ShoppingBag size={56} strokeWidth={1.5} />
@@ -286,7 +627,7 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                 </div>
               )}
               <div className="absolute top-4 left-4">
-                <StockBadge p={singleProduct} />
+                <StockBadge p={activeProduct} />
               </div>
             </div>
 
@@ -297,16 +638,16 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                     className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full text-white"
                     style={{ backgroundColor: theme }}
                   >
-                    {singleProduct.category || "Destaque"}
+                    {activeProduct.category || "Destaque"}
                   </span>
                 </div>
 
                 <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-950 leading-tight">
-                  {singleProduct.headline || singleProduct.name}
+                  {activeProduct.headline || activeProduct.name}
                 </h1>
-                {(singleProduct.subheadline || singleProduct.description) && (
+                {(activeProduct.subheadline || activeProduct.description) && (
                   <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-                    {singleProduct.subheadline || singleProduct.description}
+                    {activeProduct.subheadline || activeProduct.description}
                   </p>
                 )}
 
@@ -314,7 +655,7 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Preço</p>
                     <span className="text-3xl sm:text-4xl font-black tracking-tight" style={{ color: theme }}>
-                      {fmtPrice(singleProduct.price, singleProduct.currency)}
+                      {fmtPrice(activeProduct.price, activeProduct.currency)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-1.5">
@@ -337,9 +678,9 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                   </div>
                 </div>
 
-                {singleProduct.benefits.length > 0 && (
+                {activeProduct.benefits.length > 0 && (
                   <ul className="space-y-2.5">
-                    {singleProduct.benefits.map((b, idx) => (
+                    {activeProduct.benefits.map((b, idx) => (
                       <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-700">
                         <CheckCircle2 size={18} className="shrink-0 mt-0.5" style={{ color: theme }} />
                         <span>{b}</span>
@@ -362,17 +703,15 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
 
                 <button
                   type="button"
-                  disabled={!singleProduct.in_stock || ordering}
-                  onClick={() => void submitOrderToWhatsApp([{ product_id: singleProduct.id, quantity: singleQty }])}
+                  disabled={!activeProduct.in_stock || ordering}
+                  onClick={() => openCheckoutWith([{ product: activeProduct, qty: singleQty }])}
                   className="w-full h-14 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2.5 shadow-xl shadow-slate-900/15 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
                   style={{ backgroundColor: theme }}
                 >
                   <MessageCircle size={20} />
-                  {ordering
-                    ? "A preparar pedido..."
-                    : !singleProduct.in_stock
-                      ? "Produto esgotado"
-                      : `${singleProduct.cta_label || "Comprar agora no WhatsApp"} · ${fmtPrice(singleProduct.price * singleQty, singleProduct.currency)}`}
+                  {!activeProduct.in_stock
+                    ? "Produto esgotado"
+                    : `${activeProduct.cta_label || "Comprar agora no WhatsApp"} · ${fmtPrice(activeProduct.price * singleQty, activeProduct.currency)}`}
                 </button>
               </div>
             </div>
@@ -382,6 +721,7 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
             Criado com <strong className="text-slate-600">AgentX Pages</strong>
           </p>
         </main>
+        {checkoutModal}
       </div>
     );
   }
@@ -391,6 +731,8 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
   // =========================================================================
   const heroProduct = products[0] || null;
   const whatsappClean = (store.whatsapp_phone || "").replace(/\D/g, "");
+  const openStatus = getMaputoOpenStatus(store.open_hour, store.close_hour);
+  const coverImg = normalizeImage(store.cover_image_url || null);
 
   return (
     <div className="min-h-screen bg-slate-50 pb-32">
@@ -400,13 +742,29 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
         </div>
       )}
 
-      {/* Premium Gradient Hero Header */}
+      {/* Premium Gradient Hero Header (+ optional cover image) */}
       <header
         className="relative overflow-hidden text-white"
         style={{
           background: `linear-gradient(135deg, ${theme} 0%, #0f172a 125%)`,
         }}
       >
+        {coverImg && (
+          <>
+            <img
+              src={coverImg}
+              alt=""
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+            />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: `linear-gradient(135deg, ${theme}CC 0%, rgba(15,23,42,0.88) 100%)`,
+              }}
+            />
+          </>
+        )}
         <div
           className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
           style={{ backgroundColor: "#ffffff" }}
@@ -431,9 +789,27 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
             )}
 
             <div className="min-w-0 flex-1 space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-wider">
-                <ShieldCheck size={12} className="text-emerald-200" />
-                Loja verificada · AgentX
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-wider">
+                  <ShieldCheck size={12} className="text-emerald-200" />
+                  Loja verificada · AgentX
+                </div>
+                {openStatus && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                      openStatus === "open"
+                        ? "bg-emerald-500/90 text-white"
+                        : "bg-slate-900/70 text-slate-200 border border-white/20"
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        openStatus === "open" ? "bg-emerald-200 animate-pulse" : "bg-slate-400"
+                      }`}
+                    />
+                    {openStatus === "open" ? "Aberto agora" : "Fechado"}
+                  </span>
+                )}
               </div>
               <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
                 {store.display_name}
@@ -450,6 +826,11 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                     <MapPin size={12} /> {store.location_text}
                   </span>
                 )}
+                {store.opening_hours_text && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full bg-black/20 backdrop-blur-sm border border-white/10">
+                    <Clock size={12} /> {store.opening_hours_text}
+                  </span>
+                )}
                 {paymentBadges.map((pay) => (
                   <span
                     key={pay}
@@ -459,6 +840,40 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                   </span>
                 ))}
               </div>
+              {(store.instagram_url || store.tiktok_url || store.maps_url) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {store.instagram_url && (
+                    <a
+                      href={store.instagram_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 transition-colors"
+                    >
+                      <Instagram size={12} /> Instagram
+                    </a>
+                  )}
+                  {store.tiktok_url && (
+                    <a
+                      href={store.tiktok_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 transition-colors"
+                    >
+                      TikTok
+                    </a>
+                  )}
+                  {store.maps_url && (
+                    <a
+                      href={store.maps_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 transition-colors"
+                    >
+                      <Navigation size={11} /> Mapa
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
 
             {whatsappClean && (
@@ -551,7 +966,7 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
               <button
                 type="button"
                 disabled={!heroProduct.in_stock || ordering}
-                onClick={() => void submitOrderToWhatsApp([{ product_id: heroProduct.id, quantity: 1 }])}
+                onClick={() => openCheckoutWith([{ product: heroProduct, qty: 1 }])}
                 className="w-full h-14 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-slate-900/15 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
                 style={{ backgroundColor: theme }}
               >
@@ -616,7 +1031,16 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                         )}
                         <div className="min-w-0 flex-1">
                           {preview ? (
-                            <span className="text-sm font-bold text-slate-900 line-clamp-1">{p.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSingleQty(1);
+                                setPreviewProduct(p);
+                              }}
+                              className="text-sm font-bold text-slate-900 hover:underline line-clamp-1 text-left"
+                            >
+                              {p.name}
+                            </button>
                           ) : (
                             <Link to={`/loja/${store.slug}/${p.slug}`} className="text-sm font-bold text-slate-900 hover:underline line-clamp-1">
                               {p.name}
@@ -666,7 +1090,14 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
               return (
                 <div key={p.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
                   {preview ? (
-                    <div className="block relative">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSingleQty(1);
+                        setPreviewProduct(p);
+                      }}
+                      className="block relative text-left"
+                    >
                       {img ? (
                         <img src={img} alt={p.name} className="w-full h-36 sm:h-44 object-cover bg-slate-100" />
                       ) : (
@@ -677,7 +1108,7 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                       <div className="absolute top-2 left-2">
                         <StockBadge p={p} />
                       </div>
-                    </div>
+                    </button>
                   ) : (
                     <Link to={`/loja/${store.slug}/${p.slug}`} className="block relative">
                       {img ? (
@@ -695,7 +1126,16 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                   <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                     <div>
                       {preview ? (
-                        <span className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2">{p.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSingleQty(1);
+                            setPreviewProduct(p);
+                          }}
+                          className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:underline text-left"
+                        >
+                          {p.name}
+                        </button>
                       ) : (
                         <Link to={`/loja/${store.slug}/${p.slug}`} className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:underline">
                           {p.name}
@@ -738,15 +1178,13 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
         </p>
       </main>
 
-        {/* Floating WhatsApp Cart Button */}
+      {/* Floating WhatsApp Cart Button */}
       {cartItems.length > 0 && (
         <div className="fixed bottom-5 left-4 right-4 z-30 flex justify-center">
           <button
             type="button"
             disabled={ordering}
-            onClick={() =>
-              void submitOrderToWhatsApp(cartItems.map((it) => ({ product_id: it.product.id, quantity: it.qty })))
-            }
+            onClick={() => openCheckoutWith()}
             className="w-full max-w-md h-15 px-5 rounded-2xl text-white font-black text-sm shadow-2xl shadow-slate-900/30 flex items-center justify-between gap-3 transition-transform active:scale-[0.99] ring-1 ring-white/20"
             style={{ backgroundColor: theme }}
           >
@@ -755,12 +1193,13 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
                 {cartItems.reduce((a, b) => a + b.qty, 0)}
               </span>
               <MessageCircle size={18} />
-              {ordering ? "A preparar..." : "Pedir no WhatsApp"}
+              Finalizar pedido
             </span>
             <span className="text-base font-black">{fmtPrice(cartTotal)}</span>
           </button>
         </div>
       )}
+      {checkoutModal}
     </div>
   );
 }

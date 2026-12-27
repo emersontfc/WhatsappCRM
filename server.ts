@@ -42,7 +42,7 @@ import { startNicheReportScheduler } from "./backend/services/nicheReportSchedul
 import { startPlanExpiryScheduler } from "./backend/services/planExpiryAlerts.ts";
 import { startAbandonedRecoveryScheduler } from "./backend/services/abandonedRecovery.ts";
 import recoveryRoutes from "./backend/routes/recovery.ts";
-import { pagesRouter, publicPagesRouter } from "./backend/routes/pages.ts";
+import { pagesRouter, publicPagesRouter, buildStoreOgTags } from "./backend/routes/pages.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
@@ -250,8 +250,8 @@ async function startServer() {
     const distPath = path.join(process.cwd(), "dist");
     console.log("[Startup] Serving static files from:", distPath);
     
-    // Helper to serve index.html with runtime window.__ENV__ dynamically injected
-    const sendInjectedHtml = (res: express.Response) => {
+    // Helper to serve index.html with runtime window.__ENV__ dynamically injected (+ OG tags for /loja/*)
+    const sendInjectedHtml = async (req: express.Request, res: express.Response) => {
       const indexPath = path.join(distPath, "index.html");
       if (!fs.existsSync(indexPath)) {
         console.error("[Static] index.html not found at:", indexPath);
@@ -268,6 +268,14 @@ async function startServer() {
           html = `${envScript}\n${html}`;
         }
 
+        if (req.path.startsWith("/loja/")) {
+          const origin = (process.env.APP_URL || `${req.protocol}://${req.get("host") || ""}`).replace(/\/+$/, "");
+          const ogTags = await buildStoreOgTags(req.path, origin);
+          if (ogTags) {
+            html = html.replace(/<title>.*?<\/title>/i, "").replace("</head>", `    ${ogTags}\n  </head>`);
+          }
+        }
+
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         res.send(html);
@@ -278,13 +286,13 @@ async function startServer() {
     };
 
     // Root path handler
-    app.get("/", (req, res) => sendInjectedHtml(res));
+    app.get("/", (req, res) => { void sendInjectedHtml(req, res); });
 
     // Serve static files (assets, css, js) without overriding root index.html
     app.use(express.static(distPath, { index: false }));
     
     // Fallback route for SPA client-side routing
-    app.get("*", (req, res) => sendInjectedHtml(res));
+    app.get("*", (req, res) => { void sendInjectedHtml(req, res); });
   }
 
   // Global Error Handler
