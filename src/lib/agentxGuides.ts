@@ -1,5 +1,5 @@
 import {
-  Activity, BarChart3, Bell, Bot, CalendarCheck, Clock, Download, FileText, ListChecks, Megaphone, MessageCircle, Mic,
+  Activity, BarChart3, Bell, Bot, CalendarCheck, Clock, Download, FileText, Globe, ListChecks, Megaphone, MessageCircle, Mic,
   Package, ShieldAlert, ShieldCheck, ShoppingBag, Sparkles, Terminal, Trash2, UserRoundPlus, UsersRound, Workflow,
   type LucideIcon
 } from "lucide-react";
@@ -571,6 +571,58 @@ export const guides: Guide[] = [
     ],
     note: { title: "Alertas de desconexão do WhatsApp", detail: "Em caso de queda inesperada (logout no telemóvel, sessão substituída ou fim das tentativas de reconexão), o AgentX envia um alerta imediato por email (com cooldown de 6 h por incidente). Reset manual pelo painel não dispara alarme falso." },
     keywords: "expiração plano aviso email resend senha recuperação reset-password privacidade contactos limpar temporárias ephemeral"
+  },
+  {
+    id: "agentx-pages-pro",
+    group: "Atendimento e vendas",
+    title: "AgentX Pages (Loja Online & QR Code)",
+    summary: "Cria a tua loja pública e páginas de venda por produto com mini-checkout no WhatsApp, pré-visualização ao vivo e QR Code.",
+    icon: Globe,
+    action: { label: "Abrir AgentX Pages", to: "/pages" },
+    steps: [
+      { title: "Escolhe template, cores e capa", detail: "Em AgentX Pages (/pages), escolhe Loja (grelha), Oferta (destaque) ou Menu (lista por categoria), personaliza a cor principal, envia a logo e, se quiseres, adiciona imagem de capa, horário (Aberto agora / Fechado em Africa/Maputo) e redes sociais." },
+      { title: "Pré-visualiza antes de publicar", detail: "Usa o painel Pré-visualização ao vivo (Telemóvel / Desktop) ou clica em Pré-visualizar (/pages/preview) para rever a loja e clicar nos produtos em modo rascunho." },
+      { title: "Publica e gera o QR Code", detail: "Clica em Publicar Loja Agora para ativar o link público /loja/<slug>. Clica em QR Code para descarregar o PNG e colar no balcão ou no PDV." },
+      { title: "Mini-checkout e métricas", detail: "Os clientes revêm o carrinho, escolhem Entrega ou Levantamento, indicam M-Pesa/e-Mola/Dinheiro e enviam o pedido pronto para o teu WhatsApp (também fica gravado em /orders). No topo de /pages acompanhas visualizações, cliques no WhatsApp e pedidos dos últimos 30 dias." }
+    ],
+    technicalDetails: {
+      summary: "Migrações 65_agentx_pages.sql e 67_agentx_pages_pro.sql",
+      items: [
+        { label: "Tabelas", value: "store_pages, product_pages e store_page_events (com RLS por user_id)" },
+        { label: "Rotas", value: "/api/pages/settings, /api/pages/products, /api/pages/preview, /api/pages/metrics e /api/public/pages/*" },
+        { label: "Open Graph", value: "Injeção server-side em server.ts de og:title, og:description e og:image para /loja/:slug" },
+        { label: "Add-on", value: "agentx_pages (390 MT/mês) ou plano Enterprise" }
+      ]
+    },
+    keywords: "loja online pages landing page qr code mini-checkout checkout capa horários redes sociais open graph métricas rascunho publicar"
+  },
+  {
+    id: "voice-transcription-reactions",
+    group: "Atendimento e vendas",
+    title: "Transcrição automática de áudios e reações",
+    summary: "O AgentX ouve notas de voz no WhatsApp com Gemini, reage automaticamente à mídia recebida e responde com o contexto real.",
+    icon: Mic,
+    action: { label: "Abrir Conversas", to: "/messages" },
+    steps: [
+      { title: "Reação imediata de confirmação", detail: "Ao receber uma mensagem privada com mídia, o AgentX reage logo com 🎧 em áudios ou 👀 em fotos, vídeos e documentos para o cliente saber que foi recebida." },
+      { title: "Transcrição automática em português", detail: "As notas de voz (.ogg) ficam guardadas em /uploads para ouvires no painel e são transcritas automaticamente com gemini-3.5-flash-lite (fallback gemini-flash-latest). O texto vai para o agente, automações, vendas e opt-out." },
+      { title: "Fallback natural em caso de erro", detail: "Se o áudio estiver silencioso ou não for possível transcrever, o bot responde de forma natural pedindo para escrever ou enviar outro áudio mais perto do microfone." }
+    ],
+    keywords: "áudio transcrição voz nota de voz gemini-3.5-flash-lite reação emoji 🎧 👀"
+  },
+  {
+    id: "admin-addons-idle-timeout",
+    group: "Operação diária",
+    title: "Catálogo de add-ons e sessão por inatividade",
+    summary: "Gere preços de add-ons e toggles por cliente em /admin/plans e protege computadores partilhados com logout automático.",
+    icon: ShieldCheck,
+    action: { label: "Abrir Gestão de Planos", to: "/admin/plans" },
+    steps: [
+      { title: "Edita preços no Catálogo de add-ons", detail: "Em /admin/plans → Catálogo de add-ons, altera nome, descrição, preço mensal (MT), ordem e estado ativo de pos_module, agentx_pages e restantes add-ons sem tocar no SQL." },
+      { title: "Ativa PDV ou Pages por cliente", detail: "Na aba Contas & add-ons, usa os toggles PDV / Balcão e AgentX Pages em cada cartão de conta para ativar/desativar via feature_overrides." },
+      { title: "Logout automático por inatividade", detail: "O IdleSessionGuard encerra a sessão após 4 horas sem atividade (utilizadores normais) ou 60 minutos (admin/superadmin), mostrando um aviso de 60 segundos com botão Continuar sessão." }
+    ],
+    keywords: "admin catálogo add-ons toggle pdv pages feature_overrides inatividade timeout logout segurança"
   }
 ];
 
