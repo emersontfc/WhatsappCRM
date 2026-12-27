@@ -6,6 +6,7 @@ import { resolveGeminiApiKey } from "./knowledgeRag.ts";
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB safety limit
 const TRANSCRIPTION_MODELS = [
   process.env.GEMINI_AUDIO_MODEL?.trim() || "gemini-2.5-flash",
+  process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-flash-latest",
   "gemini-2.0-flash",
 ];
 
@@ -30,9 +31,13 @@ export async function transcribeVoiceNote(
     const uploadsDir = path.join(process.cwd(), "uploads");
     const fullPath = path.join(uploadsDir, filename);
 
-    if (!fs.existsSync(fullPath)) return null;
+    if (!fs.existsSync(fullPath)) {
+      console.warn(`[AudioTranscribe] Ficheiro não encontrado: ${fullPath}`);
+      return null;
+    }
     const stat = fs.statSync(fullPath);
     if (!stat.isFile() || stat.size === 0 || stat.size > MAX_AUDIO_BYTES) {
+      console.warn(`[AudioTranscribe] Tamanho inválido (${stat.size} bytes): ${filename}`);
       return null;
     }
 
@@ -46,6 +51,7 @@ export async function transcribeVoiceNote(
     const base64Audio = buffer.toString("base64");
     const mimeType = normalizeMimeType(mimetype);
     const ai = new GoogleGenAI({ apiKey });
+    console.log(`[AudioTranscribe] A transcrever ${filename} (${stat.size} bytes, ${mimeType}) para user ${userId}...`);
 
     for (const model of TRANSCRIPTION_MODELS) {
       try {
@@ -71,14 +77,14 @@ export async function transcribeVoiceNote(
 
         const transcript = String(res?.text || "").trim();
         if (!transcript || transcript.toLowerCase() === "[silêncio]" || transcript.toLowerCase() === "[silencio]") {
+          console.warn(`[AudioTranscribe] Sem fala detetada (${model}): "${transcript}"`);
           return null;
         }
         return transcript.slice(0, 2000);
       } catch (err: any) {
         const msg = String(err?.message || err);
-        // Se for erro de modelo indisponível, tenta o próximo; caso contrário aborta
-        if (/not found|404|unsupported/i.test(msg)) continue;
-        console.warn(`[AudioTranscribe] Falha com ${model}:`, msg);
+        console.warn(`[AudioTranscribe] Falha com ${model}: ${msg}`);
+        if (/not found|404|unsupported|429|503|quota|rate|overloaded/i.test(msg)) continue;
         return null;
       }
     }

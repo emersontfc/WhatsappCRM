@@ -547,24 +547,27 @@ export class WhatsAppManager implements IWhatsAppTransport {
           !isMe &&
           !isGroupJid(jid) &&
           saved.media_type === "audio" &&
-          saved.media_url &&
           (!text || text === "🎵 Áudio")
         ) {
-          const transcript = await transcribeVoiceNote(userId, saved.media_url, saved.media_mimetype);
-          if (transcript) {
-            text = transcript;
-            console.log(`[AudioTranscribe] Áudio transcrito (${userId}): "${transcript.slice(0, 80)}${transcript.length > 80 ? "..." : ""}"`);
-            void supabaseAdmin
-              .from("messages")
-              .update({ text: `🎤 ${transcript}` })
-              .eq("id", saved.id)
-              .eq("user_id", userId);
-            if (saved.contact_id) {
+          if (!saved.media_url) {
+            console.warn(`[AudioTranscribe] Áudio recebido sem media_url para ${userId} (download pode ter falhado).`);
+          } else {
+            const transcript = await transcribeVoiceNote(userId, saved.media_url, saved.media_mimetype);
+            if (transcript) {
+              text = transcript;
+              console.log(`[AudioTranscribe] Áudio transcrito (${userId}): "${transcript.slice(0, 80)}${transcript.length > 80 ? "..." : ""}"`);
               void supabaseAdmin
-                .from("contacts")
-                .update({ last_message_text: `🎤 ${transcript}`.slice(0, 100) })
-                .eq("id", saved.contact_id)
+                .from("messages")
+                .update({ text: `🎤 ${transcript}` })
+                .eq("id", saved.id)
                 .eq("user_id", userId);
+              if (saved.contact_id) {
+                void supabaseAdmin
+                  .from("contacts")
+                  .update({ last_message_text: `🎤 ${transcript}`.slice(0, 100) })
+                  .eq("id", saved.contact_id)
+                  .eq("user_id", userId);
+              }
             }
           }
         }
