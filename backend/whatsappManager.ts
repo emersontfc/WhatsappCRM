@@ -453,6 +453,39 @@ export class WhatsAppManager implements IWhatsAppTransport {
           } else if (ctxInfo && ctxInfo.expiration === 0) {
             this.ephemeralExpirations.delete(expKey);
           }
+
+          // Regista respostas a WhatsApp Status (contextInfo.remoteJid === "status@broadcast")
+          if (ctxInfo?.remoteJid === "status@broadcast") {
+            const statusMsgId = typeof ctxInfo.stanzaId === "string" ? ctxInfo.stanzaId : null;
+            const qm = ctxInfo.quotedMessage as any;
+            const statusCaption =
+              qm?.conversation ||
+              qm?.extendedTextMessage?.text ||
+              qm?.imageMessage?.caption ||
+              qm?.videoMessage?.caption ||
+              null;
+            const replyText =
+              inner?.conversation ||
+              inner?.extendedTextMessage?.text ||
+              inner?.imageMessage?.caption ||
+              inner?.videoMessage?.caption ||
+              "";
+            void supabaseAdmin
+              .from("status_replies")
+              .insert({
+                user_id: userId,
+                status_message_id: statusMsgId,
+                status_caption: statusCaption ? String(statusCaption).slice(0, 500) : null,
+                contact_id: saved?.contact_id ?? null,
+                contact_phone: jid.split("@")[0] || null,
+                reply_text: replyText ? String(replyText).slice(0, 500) : null,
+              })
+              .then(({ error: srErr }) => {
+                if (srErr && !["42P01", "PGRST205"].includes(String(srErr.code || ""))) {
+                  console.warn("[StatusInsights] Could not record status reply:", srErr.message);
+                }
+              });
+          }
         }
 
         if (candidate && !selection) continue;
@@ -1196,17 +1229,23 @@ export class WhatsAppManager implements IWhatsAppTransport {
       options.statusJidList = [...audience];
     }
 
+    const statusContext = isStatus
+      ? { contextInfo: { featureEligibilities: { canBeReshared: true } } }
+      : {};
+
     if (media && mediaType) {
       if (mediaType === "document") {
         result = await session.socket.sendMessage(jid, {
           document: typeof media === "string" ? { url: media } : media,
-          mimetype: mimetype || "application/pdf", fileName: fileName || "documento", caption: text
+          mimetype: mimetype || "application/pdf", fileName: fileName || "documento", caption: text,
+          ...statusContext,
         }, options);
       } else if (mediaType === 'image') {
         result = await session.socket.sendMessage(jid, { 
           image: typeof media === "string" ? { url: media } : media,
           mimetype,
           caption: text,
+          ...statusContext,
         }, options);
       } else if (!mediaUrl) {
         throw new Error("Conteúdo de multimédia inválido.");
@@ -1214,17 +1253,18 @@ export class WhatsAppManager implements IWhatsAppTransport {
         result = await session.socket.sendMessage(jid, { 
           video: { url: mediaUrl }, 
           caption: text,
+          ...statusContext,
         }, options);
       } else if (mediaType === 'audio') {
         const voice = await prepareWhatsAppVoice(userId, mediaUrl, duration);
-        result = await session.socket.sendMessage(jid, voice, options);
+        result = await session.socket.sendMessage(jid, { ...voice, ...statusContext }, options);
       }
     } else {
       if (!text || !text.trim()) {
         console.warn(`[WhatsApp] Refused to send empty text message to ${jid} (user ${userId})`);
         return { key: null, savedMessage: null };
       }
-      result = await session.socket.sendMessage(jid, { text }, options);
+      result = await session.socket.sendMessage(jid, { text, ...statusContext }, options);
     }
 
     // Sync the sent message back to DB if it's not a status

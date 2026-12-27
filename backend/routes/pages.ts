@@ -1,0 +1,667 @@
+import express from "express";
+import { randomBytes } from "node:crypto";
+import type { AuthRequest } from "../middleware/auth.ts";
+import { canUsePlanFeature } from "../middleware/planGuard.ts";
+import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { normalizeContactPhone } from "../../shared/contactPhone.ts";
+
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+const VALID_TEMPLATES = new Set(["store", "offer", "menu"]);
+const RESERVED_SLUGS = new Set([
+  "admin",
+  "api",
+  "pos",
+  "plans",
+  "docs",
+  "documentacao",
+  "privacy",
+  "terms",
+  "login",
+  "loja",
+  "pages",
+  "dashboard",
+  "settings",
+  "orders",
+  "contacts",
+  "messages",
+  "agent",
+  "groups",
+  "schedule",
+  "team",
+  "leads",
+  "appointments",
+  "connectors",
+  "automations",
+  "subscriptions",
+  "activate",
+  "upgrade",
+  "onboarding",
+  "book",
+  "reset-password",
+  "seller",
+  "seller-team",
+  "digital-orders",
+  "menu-builder",
+  "quick-replies",
+  "models",
+  "activity",
+]);
+
+function normalizeSlug(raw: unknown): string {
+  return String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+function isMissingTable(err: unknown): boolean {
+  const code = String((err as { code?: string })?.code || "");
+  return code === "42P01" || code === "PGRST205";
+}
+
+function sanitizeBenefits(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((x) => String(x ?? "").trim().slice(0, 140))
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
+function publicStockLabel(product: { stock?: number | null; track_stock?: boolean | null }): {
+  in_stock: boolean;
+  stock_status: "in_stock" | "low_stock" | "out_of_stock";
+} {
+  if (product.track_stock === false) {
+    return { in_stock: true, stock_status: "in_stock" };
+  }
+  const s = Number(product.stock ?? 0);
+  if (s <= 0) return { in_stock: false, stock_status: "out_of_stock" };
+  if (s <= 5) return { in_stock: true, stock_status: "low_stock" };
+  return { in_stock: true, stock_status: "in_stock" };
+}
+
+function resolveProductImage(product: any): string | null {
+  return product?.image_url || product?.catalog_cover_path || null;
+}
+
+// =============================================================================
+// ROTAS AUTENTICADAS (/api/pages/*)
+// =============================================================================
+export const pagesRouter = express.Router();
+
+pagesRouter.get("/settings", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+
+  try {
+    const [{ data: store, error }, { data: company }, { data: userRow }, access] = await Promise.all([
+      supabaseAdmin.from("store_pages").select("*").eq("user_id", userId).maybeSingle(),
+      supabaseAdmin.from("company_profile").select("name, settings").eq("user_id", userId).maybeSingle(),
+      supabaseAdmin.from("users").select("phone, full_name").eq("id", userId).maybeSingle(),
+      canUsePlanFeature(userId, "pages", req.user?.email).catch(() => ({
+        allowed: false,
+        expired: false,
+        isAdmin: false,
+        requiredTier: "enterprise" as const,
+      })),
+    ]);
+
+    if (error) {
+      if (isMissingTable(error)) {
+        return res.json({
+          success: true,
+          migrationPending: true,
+          hasAccess: access.allowed,
+          data: null,
+          defaults: {
+            display_name: company?.name || userRow?.full_name || "Minha Loja",
+            logo_url: (company?.settings as any)?.logo_url || "",
+            whatsapp_phone: userRow?.phone || "",
+          },
+        });
+      }
+      throw error;
+    }
+
+    return res.json({
+      success: true,
+      migrationPending: false,
+      hasAccess: access.allowed,
+      data: store ?? null,
+      defaults: {
+        display_name: company?.name || userRow?.full_name || "Minha Loja",
+        logo_url: (company?.settings as any)?.logo_url || "",
+        whatsapp_phone: userRow?.phone || "",
+      },
+    });
+  } catch (err: any) {
+    console.error("[Pages] GET /settings error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao carregar definições da loja." });
+  }
+});
+
+pagesRouter.put("/settings", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+
+  const body = req.body ?? {};
+  const slug = normalizeSlug(body.slug);
+  if (!SLUG_RE.test(slug)) {
+    return res.status(400).json({
+      success: false,
+      error: "O slug deve ter entre 3 e 40 caracteres (apenas letras minúsculas, números e hífen).",
+    });
+  }
+  if (RESERVED_SLUGS.has(slug)) {
+    return res.status(400).json({
+      success: false,
+      error: `O slug "${slug}" está reservado. Escolhe outro nome para a tua loja.`,
+    });
+  }
+
+  const displayName = String(body.display_name || "").trim().slice(0, 100);
+  if (!displayName) {
+    return res.status(400).json({ success: false, error: "Indica o nome público da loja." });
+  }
+
+  const template = VALID_TEMPLATES.has(String(body.template)) ? String(body.template) : "store";
+  const themeColorRaw = String(body.theme_color || "#10b981").trim();
+  const themeColor = /^#[0-9a-fA-F]{6}$/.test(themeColorRaw) ? themeColorRaw : "#10b981";
+  const whatsappPhone = normalizeContactPhone(String(body.whatsapp_phone || "")) || null;
+  const isPublished = Boolean(body.is_published);
+
+  // Publicar exige acesso ao add-on AgentX Pages (mas guardar rascunho é permitido para pré-visualizar)
+  if (isPublished) {
+    const access = await canUsePlanFeature(userId, "pages", req.user?.email);
+    if (!access.allowed) {
+      return res.status(403).json({
+        success: false,
+        code: access.expired ? "PLAN_EXPIRED" : "PLAN_FEATURE_LOCKED",
+        error: access.expired
+          ? "O teu plano expirou. Renova em Planos para publicar a tua loja."
+          : "Para publicar a loja ativa o Add-on AgentX Pages (390 MT/mês) ou o plano Enterprise.",
+      });
+    }
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("store_pages")
+      .upsert(
+        {
+          user_id: userId,
+          slug,
+          display_name: displayName,
+          tagline: typeof body.tagline === "string" ? body.tagline.trim().slice(0, 200) : null,
+          template,
+          theme_color: themeColor,
+          logo_url: typeof body.logo_url === "string" && body.logo_url.trim() ? body.logo_url.trim().slice(0, 500) : null,
+          whatsapp_phone: whatsappPhone,
+          location_text: typeof body.location_text === "string" ? body.location_text.trim().slice(0, 160) : null,
+          is_published: isPublished,
+          show_stock_badge: body.show_stock_badge !== false,
+          accepts_mpesa: body.accepts_mpesa !== false,
+          accepts_emola: body.accepts_emola !== false,
+          accepts_cash: body.accepts_cash !== false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      )
+      .select("*")
+      .single();
+
+    if (error) {
+      if (isMissingTable(error)) {
+        return res.status(503).json({
+          success: false,
+          error: "A migração 65_agentx_pages.sql ainda não foi aplicada no Supabase.",
+        });
+      }
+      if (String(error.code) === "23505") {
+        return res.status(409).json({
+          success: false,
+          error: `O endereço "${slug}" já está a ser usado por outra loja. Escolhe outro.`,
+        });
+      }
+      throw error;
+    }
+
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("[Pages] PUT /settings error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao guardar configurações da loja." });
+  }
+});
+
+pagesRouter.get("/products", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+
+  try {
+    const [{ data: products, error: pErr }, { data: ppRows, error: ppErr }] = await Promise.all([
+      supabaseAdmin
+        .from("products")
+        .select("id, name, description, price, currency, category, stock, track_stock, image_url, is_active")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      supabaseAdmin.from("product_pages").select("*").eq("user_id", userId),
+    ]);
+
+    if (pErr) throw pErr;
+    const pageByProduct = new Map<string, any>();
+    if (!ppErr && ppRows) {
+      for (const row of ppRows as any[]) {
+        pageByProduct.set(String(row.product_id), row);
+      }
+    }
+
+    const merged = (products ?? []).map((p: any) => ({
+      product: {
+        id: p.id,
+        name: p.name,
+        description: p.description || "",
+        price: Number(p.price ?? 0),
+        currency: p.currency || "MT",
+        category: p.category || null,
+        stock: Number(p.stock ?? 0),
+        track_stock: p.track_stock !== false,
+        image_url: resolveProductImage(p),
+      },
+      page: pageByProduct.get(String(p.id)) ?? null,
+    }));
+
+    return res.json({
+      success: true,
+      migrationPending: Boolean(ppErr && isMissingTable(ppErr)),
+      data: merged,
+    });
+  } catch (err: any) {
+    console.error("[Pages] GET /products error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao carregar produtos." });
+  }
+});
+
+pagesRouter.put("/products/:productId", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+
+  const productId = String(req.params.productId || "").trim();
+  if (!UUID_RE.test(productId)) {
+    return res.status(400).json({ success: false, error: "ID de produto inválido." });
+  }
+
+  const body = req.body ?? {};
+  try {
+    const { data: product, error: prodErr } = await supabaseAdmin
+      .from("products")
+      .select("id, name")
+      .eq("id", productId)
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (prodErr || !product) {
+      return res.status(404).json({ success: false, error: "Produto não encontrado." });
+    }
+
+    const slug = normalizeSlug(body.slug || product.name);
+    if (!SLUG_RE.test(slug)) {
+      return res.status(400).json({
+        success: false,
+        error: "O slug do produto deve ter entre 3 e 40 caracteres (letras minúsculas, números e hífen).",
+      });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("product_pages")
+      .upsert(
+        {
+          user_id: userId,
+          product_id: productId,
+          slug,
+          headline: typeof body.headline === "string" ? body.headline.trim().slice(0, 140) : null,
+          subheadline: typeof body.subheadline === "string" ? body.subheadline.trim().slice(0, 260) : null,
+          benefits_json: sanitizeBenefits(body.benefits_json),
+          cta_label: typeof body.cta_label === "string" && body.cta_label.trim()
+            ? body.cta_label.trim().slice(0, 60)
+            : "Comprar agora no WhatsApp",
+          is_published: body.is_published !== false,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "product_id" }
+      )
+      .select("*")
+      .single();
+
+    if (error) {
+      if (isMissingTable(error)) {
+        return res.status(503).json({
+          success: false,
+          error: "A migração 65_agentx_pages.sql ainda não foi aplicada no Supabase.",
+        });
+      }
+      if (String(error.code) === "23505") {
+        return res.status(409).json({
+          success: false,
+          error: `Já existe outro produto na tua loja com o slug "${slug}".`,
+        });
+      }
+      throw error;
+    }
+
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("[Pages] PUT /products/:productId error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao guardar página do produto." });
+  }
+});
+
+// =============================================================================
+// ROTAS PÚBLICAS (/api/public/pages/*) — SEM LOGIN
+// Nunca expor: user_id, unit_cost, emails, chaves ou dados de outras lojas!
+// =============================================================================
+export const publicPagesRouter = express.Router();
+
+publicPagesRouter.get("/:slug", async (req, res) => {
+  const slug = normalizeSlug(req.params.slug);
+  if (!SLUG_RE.test(slug)) {
+    return res.status(404).json({ success: false, error: "Loja não encontrada." });
+  }
+
+  try {
+    const { data: store, error } = await supabaseAdmin
+      .from("store_pages")
+      .select(
+        "user_id, slug, display_name, tagline, template, theme_color, logo_url, whatsapp_phone, location_text, is_published, show_stock_badge, accepts_mpesa, accepts_emola, accepts_cash"
+      )
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingTable(error)) {
+        return res.status(404).json({ success: false, error: "Loja indisponível." });
+      }
+      throw error;
+    }
+    if (!store) {
+      return res.status(404).json({ success: false, error: "Loja não encontrada ou ainda não publicada." });
+    }
+
+    const [{ data: products }, { data: ppRows }] = await Promise.all([
+      supabaseAdmin
+        .from("products")
+        .select("id, name, description, price, currency, category, stock, track_stock, image_url")
+        .eq("user_id", store.user_id)
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
+      supabaseAdmin
+        .from("product_pages")
+        .select("product_id, slug, headline, subheadline, benefits_json, cta_label, is_published")
+        .eq("user_id", store.user_id)
+        .eq("is_published", true),
+    ]);
+
+    const ppMap = new Map<string, any>();
+    for (const pp of (ppRows ?? []) as any[]) {
+      ppMap.set(String(pp.product_id), pp);
+    }
+
+    const publicProducts = (products ?? []).map((p: any) => {
+      const pp = ppMap.get(String(p.id));
+      const stockInfo = publicStockLabel(p);
+      return {
+        id: p.id,
+        slug: pp?.slug || normalizeSlug(p.name) || p.id,
+        name: p.name,
+        description: p.description || "",
+        price: Number(p.price ?? 0),
+        currency: p.currency || "MT",
+        category: p.category || "Geral",
+        image_url: resolveProductImage(p),
+        headline: pp?.headline || null,
+        subheadline: pp?.subheadline || null,
+        benefits: Array.isArray(pp?.benefits_json) ? pp.benefits_json : [],
+        cta_label: pp?.cta_label || "Pedir no WhatsApp",
+        ...stockInfo,
+      };
+    });
+
+    // Omit user_id completely from public response
+    const { user_id: _omit, ...publicStore } = store as any;
+    return res.json({
+      success: true,
+      data: {
+        store: publicStore,
+        products: publicProducts,
+      },
+    });
+  } catch (err: any) {
+    console.error("[PublicPages] GET /:slug error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao carregar loja." });
+  }
+});
+
+publicPagesRouter.get("/:slug/:productSlug", async (req, res) => {
+  const slug = normalizeSlug(req.params.slug);
+  const productSlug = normalizeSlug(req.params.productSlug);
+  if (!SLUG_RE.test(slug) || !productSlug) {
+    return res.status(404).json({ success: false, error: "Produto não encontrado." });
+  }
+
+  try {
+    const { data: store, error } = await supabaseAdmin
+      .from("store_pages")
+      .select(
+        "user_id, slug, display_name, tagline, template, theme_color, logo_url, whatsapp_phone, location_text, is_published, show_stock_badge, accepts_mpesa, accepts_emola, accepts_cash"
+      )
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+
+    if (error || !store) {
+      return res.status(404).json({ success: false, error: "Loja não encontrada." });
+    }
+
+    // Try exact product_pages slug match first
+    const { data: pp } = await supabaseAdmin
+      .from("product_pages")
+      .select("product_id, slug, headline, subheadline, benefits_json, cta_label, is_published")
+      .eq("user_id", store.user_id)
+      .eq("slug", productSlug)
+      .eq("is_published", true)
+      .maybeSingle();
+
+    let product: any = null;
+    if (pp?.product_id) {
+      const { data: p } = await supabaseAdmin
+        .from("products")
+        .select("id, name, description, price, currency, category, stock, track_stock, image_url")
+        .eq("id", pp.product_id)
+        .eq("user_id", store.user_id)
+        .eq("is_active", true)
+        .maybeSingle();
+      product = p;
+    } else {
+      // Fallback: match by normalized product name or UUID
+      const { data: allProducts } = await supabaseAdmin
+        .from("products")
+        .select("id, name, description, price, currency, category, stock, track_stock, image_url")
+        .eq("user_id", store.user_id)
+        .eq("is_active", true);
+      product = (allProducts ?? []).find(
+        (p: any) => p.id === productSlug || normalizeSlug(p.name) === productSlug
+      );
+    }
+
+    if (!product) {
+      return res.status(404).json({ success: false, error: "Produto não encontrado." });
+    }
+
+    const { user_id: _omit, ...publicStore } = store as any;
+    return res.json({
+      success: true,
+      data: {
+        store: publicStore,
+        product: {
+          id: product.id,
+          slug: pp?.slug || normalizeSlug(product.name) || product.id,
+          name: product.name,
+          description: product.description || "",
+          price: Number(product.price ?? 0),
+          currency: product.currency || "MT",
+          category: product.category || "Geral",
+          image_url: resolveProductImage(product),
+          headline: pp?.headline || product.name,
+          subheadline: pp?.subheadline || product.description || "",
+          benefits: Array.isArray(pp?.benefits_json) ? pp.benefits_json : [],
+          cta_label: pp?.cta_label || "Comprar agora no WhatsApp",
+          ...publicStockLabel(product),
+        },
+      },
+    });
+  } catch (err: any) {
+    console.error("[PublicPages] GET /:slug/:productSlug error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao carregar produto." });
+  }
+});
+
+publicPagesRouter.post("/:slug/orders", async (req, res) => {
+  const slug = normalizeSlug(req.params.slug);
+  if (!SLUG_RE.test(slug)) {
+    return res.status(404).json({ success: false, error: "Loja não encontrada." });
+  }
+
+  const body = req.body ?? {};
+  const customerName = String(body.customer_name || "Cliente Web").trim().slice(0, 100) || "Cliente Web";
+  const rawPhone = String(body.customer_phone || "").trim();
+  const customerPhone = rawPhone ? normalizeContactPhone(rawPhone) || "" : "";
+  const rawItems = Array.isArray(body.items) ? body.items : [];
+
+  if (!rawItems.length) {
+    return res.status(400).json({ success: false, error: "Adiciona pelo menos um item ao pedido." });
+  }
+
+  try {
+    const { data: store, error } = await supabaseAdmin
+      .from("store_pages")
+      .select("user_id, display_name, whatsapp_phone, is_published")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+
+    if (error || !store) {
+      return res.status(404).json({ success: false, error: "Loja não encontrada." });
+    }
+
+    const qtyById = new Map<string, number>();
+    for (const it of rawItems) {
+      const pid = String(it?.product_id || "").trim();
+      const qty = Math.min(999, Math.max(1, Math.round(Number(it?.quantity ?? 1))));
+      if (!UUID_RE.test(pid)) continue;
+      qtyById.set(pid, (qtyById.get(pid) ?? 0) + qty);
+    }
+    if (!qtyById.size) {
+      return res.status(400).json({ success: false, error: "Itens inválidos." });
+    }
+
+    const { data: products } = await supabaseAdmin
+      .from("products")
+      .select("id, name, price, currency, stock, track_stock")
+      .eq("user_id", store.user_id)
+      .eq("is_active", true)
+      .in("id", [...qtyById.keys()]);
+
+    const lines: Array<{ product_id: string; name: string; quantity: number; unit_price: number; total_price: number; currency: string }> = [];
+    for (const p of (products ?? []) as any[]) {
+      const qty = qtyById.get(String(p.id)) ?? 0;
+      if (!qty) continue;
+      if (p.track_stock !== false && Number(p.stock ?? 0) < qty) {
+        return res.status(409).json({
+          success: false,
+          error: `Stock insuficiente para "${p.name}".`,
+        });
+      }
+      const price = Number(p.price ?? 0);
+      lines.push({
+        product_id: String(p.id),
+        name: String(p.name),
+        quantity: qty,
+        unit_price: price,
+        total_price: Number((price * qty).toFixed(2)),
+        currency: String(p.currency || "MT"),
+      });
+    }
+
+    if (!lines.length) {
+      return res.status(404).json({ success: false, error: "Nenhum produto disponível encontrado." });
+    }
+
+    const totalAmount = Number(lines.reduce((s, l) => s + l.total_price, 0).toFixed(2));
+    const currency = lines[0].currency || "MT";
+    const orderNumber = `WEB-${randomBytes(3).toString("hex").toUpperCase()}`;
+
+    const { data: order, error: oErr } = await supabaseAdmin
+      .from("orders")
+      .insert({
+        user_id: store.user_id,
+        order_number: orderNumber,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        total_amount: totalAmount,
+        currency,
+        status: "pending",
+        channel: "web",
+        payment_status: "pending",
+        pos_note: `Pedido via AgentX Pages (/loja/${slug})`,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .select("id, order_number")
+      .single();
+
+    if (oErr || !order) throw oErr || new Error("Erro ao criar pedido.");
+
+    await supabaseAdmin.from("order_items").insert(
+      lines.map((l) => ({
+        order_id: order.id,
+        product_id: l.product_id,
+        product_name: l.name,
+        quantity: l.quantity,
+        unit_price: l.unit_price,
+        total_price: l.total_price,
+      }))
+    );
+
+    const storePhone = normalizeContactPhone(String(store.whatsapp_phone || ""));
+    const summaryLines = lines.map((l) => `• ${l.quantity}x ${l.name} (${l.total_price.toLocaleString("pt-MZ")} ${currency})`);
+    const waMessage =
+      `Olá ${store.display_name}! Quero confirmar o meu pedido *${order.order_number}*:\n\n` +
+      `${summaryLines.join("\n")}\n\n` +
+      `*Total: ${totalAmount.toLocaleString("pt-MZ")} ${currency}*` +
+      (customerName && customerName !== "Cliente Web" ? `\nNome: ${customerName}` : "");
+
+    const whatsappUrl = storePhone
+      ? `https://wa.me/${storePhone}?text=${encodeURIComponent(waMessage)}`
+      : null;
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        order_number: order.order_number,
+        total_amount: totalAmount,
+        currency,
+        whatsapp_url: whatsappUrl,
+        message: waMessage,
+      },
+    });
+  } catch (err: any) {
+    console.error("[PublicPages] POST /:slug/orders error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao registar pedido." });
+  }
+});

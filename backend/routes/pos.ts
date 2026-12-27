@@ -4,6 +4,7 @@ import { loadCommerceScope, requireCommerceRole, type CommerceRequest } from "..
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { sendOrderReceiptViaWhatsApp } from "./receipts.ts";
+import { evaluateAndTagVip } from "../services/vipAutoTag.ts";
 
 const router = express.Router();
 router.use(loadCommerceScope);
@@ -461,6 +462,9 @@ router.post(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, re
     }
 
     let receiptSent = false;
+    if (customerPhone) {
+      void evaluateAndTagVip({ userId: accountId, customerPhone });
+    }
     if (customerPhone && orderId && sendWhatsAppReceipt) {
       const sentRes = await sendOrderReceiptViaWhatsApp(accountId, orderId, customerPhone, "a4").catch(() => ({
         sent: false,
@@ -511,20 +515,24 @@ router.get(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, res
   }
 });
 
-// GET /api/pos/today-summary — Fecho de caixa do dia (hora de Maputo)
-router.get(["/pos/today-summary", "/today-summary"], salesTeam, async (req: CommerceRequest, res) => {
+// GET /api/pos/today-summary — Fecho de caixa por data (hora de Maputo; default = hoje)
+router.get(["/pos/today-summary", "/today-summary", "/pos/daily-summary"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   try {
-    // Compute start of today in Africa/Maputo (+02:00)
+    const rawDate = typeof req.query.date === "string" ? req.query.date.trim() : "";
     const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Maputo" }).format(new Date());
-    const startOfTodayIso = new Date(`${todayStr}T00:00:00+02:00`).toISOString();
+    const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : todayStr;
+    const startOfDayIso = new Date(`${targetDate}T00:00:00+02:00`).toISOString();
+    const endOfDayIso = new Date(`${targetDate}T23:59:59.999+02:00`).toISOString();
 
     const { data, error } = await supabaseAdmin
       .from("orders")
-      .select("total_amount, payment_method, payment_status, status")
+      .select("order_number, total_amount, payment_method, payment_status, status, pos_note, created_at")
       .eq("user_id", accountId)
       .eq("channel", "pos")
-      .gte("created_at", startOfTodayIso);
+      .gte("created_at", startOfDayIso)
+      .lte("created_at", endOfDayIso)
+      .order("created_at", { ascending: true });
 
     if (error) throw error;
 
@@ -538,6 +546,13 @@ router.get(["/pos/today-summary", "/today-summary"], salesTeam, async (req: Comm
     };
     let totalAmount = 0;
     let salesCount = 0;
+    const sales: Array<{
+      order_number: string;
+      total_amount: number;
+      payment_method: string;
+      pos_note: string | null;
+      created_at: string;
+    }> = [];
 
     for (const row of data ?? []) {
       const r = row as any;
@@ -548,17 +563,25 @@ router.get(["/pos/today-summary", "/today-summary"], salesTeam, async (req: Comm
       const pm = String(r.payment_method || "other").toLowerCase();
       if (pm in byMethod) byMethod[pm] += amt;
       else byMethod.other += amt;
+      sales.push({
+        order_number: String(r.order_number || ""),
+        total_amount: Number(amt.toFixed(2)),
+        payment_method: pm,
+        pos_note: r.pos_note ? String(r.pos_note) : null,
+        created_at: String(r.created_at || ""),
+      });
     }
 
     return res.json({
       success: true,
       data: {
-        date: todayStr,
+        date: targetDate,
         sales_count: salesCount,
         total_amount: Number(totalAmount.toFixed(2)),
         by_method: Object.fromEntries(
           Object.entries(byMethod).map(([k, v]) => [k, Number(v.toFixed(2))])
         ),
+        sales,
       },
     });
   } catch (err: any) {
@@ -892,6 +915,441 @@ router.post(["/stock/movements", "/movements"], salesTeam, async (req: CommerceR
   } catch (err: any) {
     console.error("[Stock] POST /stock/movements error:", err?.message || err);
     return res.status(500).json({ success: false, error: "Não foi possível registar o movimento de stock." });
+  }
+});
+
+// =============================================================================
+// TESOURARIA DO PDV — Turnos de Caixa, Reforços/Sangrias & Contas a Receber
+// =============================================================================
+const isMissingAccountingTable = (err: unknown) => {
+  const code = String((err as { code?: string })?.code || "");
+  return code === "42P01" || code === "PGRST205";
+};
+
+// GET /api/pos/shifts/current — Turno aberto atual + movimentos + saldo esperado em numerário
+router.get("/pos/shifts/current", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  try {
+    const { data: shift, error } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .select("*")
+      .eq("user_id", accountId)
+      .eq("status", "open")
+      .order("opened_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      if (isMissingAccountingTable(error)) {
+        return res.json({ success: true, data: { shift: null, movements: [], summary: null, migrationPending: true } });
+      }
+      throw error;
+    }
+
+    if (!shift) {
+      return res.json({ success: true, data: { shift: null, movements: [], summary: null, migrationPending: false } });
+    }
+
+    const [{ data: movements }, { data: cashSales }] = await Promise.all([
+      supabaseAdmin
+        .from("pos_cash_movements")
+        .select("*")
+        .eq("user_id", accountId)
+        .eq("shift_id", shift.id)
+        .order("created_at", { ascending: false }),
+      supabaseAdmin
+        .from("orders")
+        .select("total_amount, status")
+        .eq("user_id", accountId)
+        .eq("channel", "pos")
+        .eq("payment_method", "cash")
+        .gte("created_at", shift.opened_at),
+    ]);
+
+    const openingFloat = Number(shift.opening_float ?? 0);
+    const cashSalesTotal = (cashSales ?? [])
+      .filter((o: any) => o.status !== "cancelled")
+      .reduce((sum: number, o: any) => sum + Number(o.total_amount ?? 0), 0);
+
+    let suppliesTotal = 0;
+    let withdrawalsTotal = 0;
+    for (const m of (movements ?? []) as any[]) {
+      if (m.movement_type === "supply") suppliesTotal += Number(m.amount ?? 0);
+      else if (m.movement_type === "withdrawal") withdrawalsTotal += Number(m.amount ?? 0);
+    }
+
+    const expectedCash = Number((openingFloat + cashSalesTotal + suppliesTotal - withdrawalsTotal).toFixed(2));
+
+    return res.json({
+      success: true,
+      data: {
+        shift,
+        movements: movements ?? [],
+        summary: {
+          opening_float: Number(openingFloat.toFixed(2)),
+          cash_sales_total: Number(cashSalesTotal.toFixed(2)),
+          supplies_total: Number(suppliesTotal.toFixed(2)),
+          withdrawals_total: Number(withdrawalsTotal.toFixed(2)),
+          expected_cash: expectedCash,
+        },
+        migrationPending: false,
+      },
+    });
+  } catch (err: any) {
+    console.error("[POS] GET /shifts/current error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao consultar turno de caixa." });
+  }
+});
+
+// POST /api/pos/shifts/open — Abertura de turno com fundo de maneio
+router.post("/pos/shifts/open", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId, actorId } = req.commerce!;
+  const openingFloat = Number(req.body?.opening_float ?? 0);
+  if (!Number.isFinite(openingFloat) || openingFloat < 0) {
+    return res.status(400).json({ success: false, error: "O fundo de maneio inicial deve ser um valor igual ou superior a zero." });
+  }
+
+  try {
+    const { data: existing, error: exErr } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .select("id")
+      .eq("user_id", accountId)
+      .eq("status", "open")
+      .maybeSingle();
+
+    if (exErr) {
+      if (isMissingAccountingTable(exErr)) {
+        return res.status(503).json({ success: false, error: "Aplica a migração 65 no Supabase para ativar turnos de caixa." });
+      }
+      throw exErr;
+    }
+    if (existing) {
+      return res.status(409).json({ success: false, error: "Já existe um turno de caixa aberto. Fecha-o antes de abrir outro." });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .insert({
+        user_id: accountId,
+        status: "open",
+        opening_float: Number(openingFloat.toFixed(2)),
+        opened_by: actorId,
+        opened_at: new Date().toISOString(),
+      })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+    return res.status(201).json({ success: true, data });
+  } catch (err: any) {
+    console.error("[POS] POST /shifts/open error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao abrir turno de caixa." });
+  }
+});
+
+// POST /api/pos/shifts/movements — Reforço de caixa (supply) ou Sangria/Despesa operacional (withdrawal)
+router.post("/pos/shifts/movements", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId, actorId } = req.commerce!;
+  const movementType = String(req.body?.movement_type || "").trim();
+  const amount = Number(req.body?.amount ?? 0);
+  const description = typeof req.body?.description === "string" ? req.body.description.trim().slice(0, 240) : "";
+
+  if (!["supply", "withdrawal"].includes(movementType)) {
+    return res.status(400).json({ success: false, error: "Tipo inválido. Usa 'supply' (reforço) ou 'withdrawal' (sangria/despesa)." });
+  }
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ success: false, error: "O montante deve ser superior a zero." });
+  }
+  if (!description) {
+    return res.status(400).json({ success: false, error: "Indica a descrição do movimento." });
+  }
+
+  try {
+    const { data: shift, error: shErr } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .select("id")
+      .eq("user_id", accountId)
+      .eq("status", "open")
+      .maybeSingle();
+
+    if (shErr) {
+      if (isMissingAccountingTable(shErr)) {
+        return res.status(503).json({ success: false, error: "Aplica a migração 65 no Supabase para registar movimentos de tesouraria." });
+      }
+      throw shErr;
+    }
+    if (!shift) {
+      return res.status(409).json({ success: false, error: "Abre primeiro um turno de caixa." });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from("pos_cash_movements")
+      .insert({
+        user_id: accountId,
+        shift_id: shift.id,
+        movement_type: movementType,
+        amount: Number(amount.toFixed(2)),
+        description,
+        created_by: actorId,
+      })
+      .select("*")
+      .single();
+
+    if (error) throw error;
+    return res.status(201).json({ success: true, data });
+  } catch (err: any) {
+    console.error("[POS] POST /shifts/movements error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao registar movimento de tesouraria." });
+  }
+});
+
+// POST /api/pos/shifts/close — Fecho de turno com apuramento de diferença (sobra/quebra)
+router.post("/pos/shifts/close", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId, actorId } = req.commerce!;
+  const countedCash = Number(req.body?.counted_cash ?? 0);
+  const closingNote = typeof req.body?.closing_note === "string" && req.body.closing_note.trim()
+    ? req.body.closing_note.trim().slice(0, 500)
+    : null;
+
+  if (!Number.isFinite(countedCash) || countedCash < 0) {
+    return res.status(400).json({ success: false, error: "Indica o saldo contado em numerário." });
+  }
+
+  try {
+    const { data: shift, error: shErr } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .select("*")
+      .eq("user_id", accountId)
+      .eq("status", "open")
+      .maybeSingle();
+
+    if (shErr) throw shErr;
+    if (!shift) {
+      return res.status(404).json({ success: false, error: "Não existe turno de caixa aberto." });
+    }
+
+    const [{ data: movements }, { data: cashSales }] = await Promise.all([
+      supabaseAdmin
+        .from("pos_cash_movements")
+        .select("movement_type, amount")
+        .eq("user_id", accountId)
+        .eq("shift_id", shift.id),
+      supabaseAdmin
+        .from("orders")
+        .select("total_amount, status")
+        .eq("user_id", accountId)
+        .eq("channel", "pos")
+        .eq("payment_method", "cash")
+        .gte("created_at", shift.opened_at),
+    ]);
+
+    const openingFloat = Number(shift.opening_float ?? 0);
+    const cashSalesTotal = (cashSales ?? [])
+      .filter((o: any) => o.status !== "cancelled")
+      .reduce((sum: number, o: any) => sum + Number(o.total_amount ?? 0), 0);
+    let suppliesTotal = 0;
+    let withdrawalsTotal = 0;
+    for (const m of (movements ?? []) as any[]) {
+      if (m.movement_type === "supply") suppliesTotal += Number(m.amount ?? 0);
+      else if (m.movement_type === "withdrawal") withdrawalsTotal += Number(m.amount ?? 0);
+    }
+
+    const expectedCash = Number((openingFloat + cashSalesTotal + suppliesTotal - withdrawalsTotal).toFixed(2));
+    const variance = Number((countedCash - expectedCash).toFixed(2));
+
+    const { data, error } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .update({
+        status: "closed",
+        expected_cash: expectedCash,
+        counted_cash: Number(countedCash.toFixed(2)),
+        variance,
+        closing_note: closingNote,
+        closed_by: actorId,
+        closed_at: new Date().toISOString(),
+      })
+      .eq("id", shift.id)
+      .eq("user_id", accountId)
+      .select("*")
+      .single();
+
+    if (error) throw error;
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("[POS] POST /shifts/close error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao fechar turno de caixa." });
+  }
+});
+
+// GET /api/pos/receivables — Lista de Contas a Receber (vendas a crédito)
+router.get("/pos/receivables", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("pos_receivables")
+      .select("*")
+      .eq("user_id", accountId)
+      .order("due_date", { ascending: true })
+      .limit(100);
+
+    if (error) {
+      if (isMissingAccountingTable(error)) {
+        return res.json({ success: true, data: [], totals: { openBalance: 0, overdueCount: 0 }, migrationPending: true });
+      }
+      throw error;
+    }
+
+    const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Maputo" }).format(new Date());
+    let openBalance = 0;
+    let overdueCount = 0;
+    const rows = (data ?? []).map((r: any) => {
+      const bal = Number(r.balance_due ?? Math.max(0, Number(r.original_amount) - Number(r.amount_paid)));
+      const isOverdue = bal > 0 && r.status !== "paid" && String(r.due_date || "") < todayStr;
+      if (bal > 0 && r.status !== "paid") openBalance += bal;
+      if (isOverdue) overdueCount++;
+      return { ...r, balance_due: Number(bal.toFixed(2)), effective_status: isOverdue ? "overdue" : r.status };
+    });
+
+    return res.json({
+      success: true,
+      data: rows,
+      totals: { openBalance: Number(openBalance.toFixed(2)), overdueCount },
+      migrationPending: false,
+    });
+  } catch (err: any) {
+    console.error("[POS] GET /receivables error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao consultar contas a receber." });
+  }
+});
+
+// POST /api/pos/receivables — Registo de conta a receber (venda a crédito)
+router.post("/pos/receivables", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const customerName = typeof req.body?.customer_name === "string" ? req.body.customer_name.trim().slice(0, 140) : "";
+  const rawPhone = typeof req.body?.customer_phone === "string" ? req.body.customer_phone.trim() : "";
+  const customerPhone = rawPhone ? normalizeContactPhone(rawPhone) || rawPhone : null;
+  const originalAmount = Number(req.body?.original_amount ?? 0);
+  const dueDate = typeof req.body?.due_date === "string" ? req.body.due_date.trim() : "";
+  const notes = typeof req.body?.notes === "string" && req.body.notes.trim() ? req.body.notes.trim().slice(0, 500) : null;
+
+  if (!customerName) return res.status(400).json({ success: false, error: "Indica o nome do cliente." });
+  if (!Number.isFinite(originalAmount) || originalAmount <= 0) {
+    return res.status(400).json({ success: false, error: "O valor em dívida deve ser superior a zero." });
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+    return res.status(400).json({ success: false, error: "Indica uma data de vencimento válida (AAAA-MM-DD)." });
+  }
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("pos_receivables")
+      .insert({
+        user_id: accountId,
+        customer_name: customerName,
+        customer_phone: customerPhone,
+        original_amount: Number(originalAmount.toFixed(2)),
+        amount_paid: 0,
+        due_date: dueDate,
+        status: "pending",
+        notes,
+      })
+      .select("*")
+      .single();
+
+    if (error) {
+      if (isMissingAccountingTable(error)) {
+        return res.status(503).json({ success: false, error: "Aplica a migração 65 no Supabase para ativar Contas a Receber." });
+      }
+      throw error;
+    }
+    return res.status(201).json({ success: true, data });
+  } catch (err: any) {
+    console.error("[POS] POST /receivables error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao registar conta a receber." });
+  }
+});
+
+// POST /api/pos/receivables/:id/pay — Amortização / Liquidação de conta a receber
+router.post("/pos/receivables/:id/pay", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const id = String(req.params.id || "").trim();
+  const amount = Number(req.body?.amount ?? 0);
+  if (!UUID_RE.test(id)) return res.status(400).json({ success: false, error: "Registo inválido." });
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ success: false, error: "O montante liquidado deve ser superior a zero." });
+  }
+
+  try {
+    const { data: rec, error: rErr } = await supabaseAdmin
+      .from("pos_receivables")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", accountId)
+      .maybeSingle();
+
+    if (rErr) throw rErr;
+    if (!rec) return res.status(404).json({ success: false, error: "Conta a receber não encontrada." });
+
+    const original = Number(rec.original_amount ?? 0);
+    const nextPaid = Math.min(original, Number((Number(rec.amount_paid ?? 0) + amount).toFixed(2)));
+    const nextStatus = nextPaid >= original ? "paid" : "partial";
+
+    const { data, error } = await supabaseAdmin
+      .from("pos_receivables")
+      .update({ amount_paid: nextPaid, status: nextStatus, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", accountId)
+      .select("*")
+      .single();
+
+    if (error) throw error;
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    console.error("[POS] POST /receivables/:id/pay error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao registar liquidação." });
+  }
+});
+
+// POST /api/pos/receivables/:id/remind — Envia lembrete cortês de vencimento no WhatsApp
+router.post("/pos/receivables/:id/remind", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const id = String(req.params.id || "").trim();
+  if (!UUID_RE.test(id)) return res.status(400).json({ success: false, error: "Registo inválido." });
+
+  try {
+    const { data: rec, error: rErr } = await supabaseAdmin
+      .from("pos_receivables")
+      .select("*")
+      .eq("id", id)
+      .eq("user_id", accountId)
+      .maybeSingle();
+
+    if (rErr) throw rErr;
+    if (!rec) return res.status(404).json({ success: false, error: "Conta a receber não encontrada." });
+    const phone = normalizeContactPhone(String(rec.customer_phone || ""));
+    if (!phone) {
+      return res.status(400).json({ success: false, error: "Este registo não tem um número de WhatsApp válido." });
+    }
+
+    const bal = Math.max(0, Number(rec.original_amount ?? 0) - Number(rec.amount_paid ?? 0));
+    const msg =
+      `Olá ${rec.customer_name}, tudo bem?\n\n` +
+      `Lembramos com simpatia que o saldo em aberto referente à sua conta a receber é de *${bal.toLocaleString("pt-MZ")} MT*, com vencimento em *${rec.due_date}*.\n\n` +
+      `Se já efetuaste a liquidação, por favor ignora este aviso. Obrigado!`;
+
+    const { whatsappManager } = await import("../whatsappManager.ts");
+    await whatsappManager.sendMessage(accountId, `${phone}@s.whatsapp.net`, msg);
+
+    await supabaseAdmin
+      .from("pos_receivables")
+      .update({ last_reminder_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", accountId);
+
+    return res.json({ success: true, sentTo: phone });
+  } catch (err: any) {
+    console.error("[POS] POST /receivables/:id/remind error:", err?.message || err);
+    return res.status(500).json({ success: false, error: err?.message || "Não foi possível enviar o lembrete no WhatsApp." });
   }
 });
 

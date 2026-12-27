@@ -3,6 +3,7 @@ import { loadCommerceScope, requireCommerceRole, type CommerceRequest } from "..
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
+import { evaluateAndTagVip } from "../services/vipAutoTag.ts";
 import { generateReceiptPdfBuffer, type ReceiptData, type ReceiptFormat } from "../services/receiptPdf.ts";
 
 const router = express.Router();
@@ -105,6 +106,9 @@ export async function sendOrderReceiptViaWhatsApp(
 
   const rawPhone = phoneOverride && phoneOverride.trim() ? phoneOverride.trim() : data.customerPhone || "";
   const phone = normalizeContactPhone(rawPhone);
+  if (phone) {
+    void evaluateAndTagVip({ userId: accountId, customerPhone: phone });
+  }
   if (!phone) return { sent: false, reason: "missing_phone" };
 
   if (whatsappManager.getSession(accountId)?.status !== "connected") {

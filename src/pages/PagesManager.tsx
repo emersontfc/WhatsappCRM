@@ -1,0 +1,602 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Check,
+  Copy,
+  ExternalLink,
+  Globe,
+  LayoutGrid,
+  Lock,
+  Save,
+  Sparkles,
+  Store,
+  UtensilsCrossed,
+  X,
+} from "lucide-react";
+import { toast } from "sonner";
+import { apiFetch } from "../lib/api";
+import { usePlanAccess } from "../lib/usePlanAccess";
+import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/Card";
+
+type StoreTemplate = "store" | "offer" | "menu";
+
+interface StoreSettingsForm {
+  slug: string;
+  display_name: string;
+  tagline: string;
+  template: StoreTemplate;
+  theme_color: string;
+  logo_url: string;
+  whatsapp_phone: string;
+  location_text: string;
+  is_published: boolean;
+  show_stock_badge: boolean;
+  accepts_mpesa: boolean;
+  accepts_emola: boolean;
+  accepts_cash: boolean;
+}
+
+interface MergedProductRow {
+  product: {
+    id: string;
+    name: string;
+    description: string;
+    price: number;
+    currency: string;
+    category: string | null;
+    stock: number;
+    track_stock: boolean;
+    image_url: string | null;
+  };
+  page: {
+    slug: string;
+    headline: string | null;
+    subheadline: string | null;
+    benefits_json: string[] | null;
+    cta_label: string | null;
+    is_published: boolean;
+  } | null;
+}
+
+const COLOR_SWATCHES = ["#10b981", "#0f172a", "#2563eb", "#e11d48"];
+
+const TEMPLATES: Array<{ id: StoreTemplate; label: string; desc: string; icon: any }> = [
+  { id: "store", label: "Loja", desc: "Grelha moderna 2 colunas com pesquisa e filtro.", icon: Store },
+  { id: "offer", label: "Oferta", desc: "Landing page de conversão com destaque principal.", icon: Sparkles },
+  { id: "menu", label: "Menu", desc: "Lista limpa por categoria para restaurantes/takeaway.", icon: UtensilsCrossed },
+];
+
+function slugify(input: string) {
+  return input
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
+}
+
+export default function PagesManager() {
+  const { hasFeature, loading: planLoading } = usePlanAccess();
+  const [hasAccess, setHasAccess] = useState(false);
+  const [migrationPending, setMigrationPending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const [form, setForm] = useState<StoreSettingsForm>({
+    slug: "",
+    display_name: "",
+    tagline: "",
+    template: "store",
+    theme_color: "#10b981",
+    logo_url: "",
+    whatsapp_phone: "",
+    location_text: "",
+    is_published: false,
+    show_stock_badge: true,
+    accepts_mpesa: true,
+    accepts_emola: true,
+    accepts_cash: true,
+  });
+
+  const [products, setProducts] = useState<MergedProductRow[]>([]);
+  const [editing, setEditing] = useState<MergedProductRow | null>(null);
+  const [prodSlug, setProdSlug] = useState("");
+  const [prodHeadline, setProdHeadline] = useState("");
+  const [prodSubheadline, setProdSubheadline] = useState("");
+  const [prodBenefits, setProdBenefits] = useState("");
+  const [prodCta, setProdCta] = useState("Comprar agora no WhatsApp");
+  const [prodPublished, setProdPublished] = useState(true);
+  const [savingProd, setSavingProd] = useState(false);
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [sRes, pRes] = await Promise.all([
+        apiFetch("/api/pages/settings"),
+        apiFetch("/api/pages/products").catch(() => ({ success: false, data: [] })),
+      ]);
+      if (sRes?.success) {
+        setHasAccess(Boolean(sRes.hasAccess || hasFeature("pages")));
+        setMigrationPending(Boolean(sRes.migrationPending));
+        const d = sRes.data;
+        const defs = sRes.defaults ?? {};
+        const fallbackName = defs.display_name || "Minha Loja";
+        setForm({
+          slug: d?.slug || slugify(fallbackName),
+          display_name: d?.display_name || fallbackName,
+          tagline: d?.tagline || "",
+          template: (d?.template as StoreTemplate) || "store",
+          theme_color: d?.theme_color || "#10b981",
+          logo_url: d?.logo_url || defs.logo_url || "",
+          whatsapp_phone: d?.whatsapp_phone || defs.whatsapp_phone || "",
+          location_text: d?.location_text || "",
+          is_published: Boolean(d?.is_published),
+          show_stock_badge: d?.show_stock_badge !== false,
+          accepts_mpesa: d?.accepts_mpesa !== false,
+          accepts_emola: d?.accepts_emola !== false,
+          accepts_cash: d?.accepts_cash !== false,
+        });
+      }
+      if (pRes?.success) {
+        setProducts(pRes.data ?? []);
+        if (pRes.migrationPending) setMigrationPending(true);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao carregar AgentX Pages.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const canPublish = hasAccess || hasFeature("pages");
+  const publicUrl = `${window.location.origin}/loja/${form.slug || "minha-loja"}`;
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopied(true);
+      toast.success("Link da loja copiado!");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Não foi possível copiar o link.");
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    if (!form.display_name.trim() || !form.slug.trim()) {
+      toast.error("Preenche o nome da loja e o slug.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await apiFetch("/api/pages/settings", {
+        method: "PUT",
+        body: JSON.stringify(form),
+      });
+      if (!res?.success) throw new Error(res?.error || "Erro ao guardar loja.");
+      setMigrationPending(false);
+      toast.success(form.is_published ? "Loja guardada e publicada!" : "Rascunho da loja guardado!");
+      if (res.data) {
+        setForm((prev) => ({ ...prev, slug: res.data.slug, is_published: Boolean(res.data.is_published) }));
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível guardar as configurações.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const openProductEditor = (row: MergedProductRow) => {
+    setEditing(row);
+    setProdSlug(row.page?.slug || slugify(row.product.name));
+    setProdHeadline(row.page?.headline || row.product.name);
+    setProdSubheadline(row.page?.subheadline || row.product.description || "");
+    setProdBenefits((row.page?.benefits_json ?? []).join("\n"));
+    setProdCta(row.page?.cta_label || "Comprar agora no WhatsApp");
+    setProdPublished(row.page?.is_published !== false);
+  };
+
+  const handleSaveProductPage = async () => {
+    if (!editing) return;
+    setSavingProd(true);
+    try {
+      const benefits = prodBenefits
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 6);
+      const res = await apiFetch(`/api/pages/products/${encodeURIComponent(editing.product.id)}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          slug: prodSlug,
+          headline: prodHeadline,
+          subheadline: prodSubheadline,
+          benefits_json: benefits,
+          cta_label: prodCta,
+          is_published: prodPublished,
+        }),
+      });
+      if (!res?.success) throw new Error(res?.error || "Erro ao guardar página do produto.");
+      toast.success(`Página de "${editing.product.name}" guardada!`);
+      setProducts((prev) =>
+        prev.map((r) => (r.product.id === editing.product.id ? { ...r, page: res.data } : r))
+      );
+      setEditing(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível guardar a página do produto.");
+    } finally {
+      setSavingProd(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6 pb-24 max-w-6xl">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
+            <Globe className="text-emerald-600" size={25} />
+            AgentX Pages
+          </h1>
+          <p className="text-sm text-slate-500">
+            Cria a tua loja online e páginas de venda por produto com pedido direto no WhatsApp.
+          </p>
+        </div>
+        {form.slug && (
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => void handleCopyLink()} className="rounded-xl">
+              {copied ? <Check size={14} className="mr-1.5 text-emerald-600" /> : <Copy size={14} className="mr-1.5" />}
+              Copiar link
+            </Button>
+            {form.is_published && (
+              <a
+                href={publicUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
+              >
+                Abrir Loja <ExternalLink size={13} />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+
+      {!planLoading && !canPublish && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Lock size={19} className="text-emerald-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold text-emerald-950">Add-on AgentX Pages · 390 MT/mês</p>
+              <p className="text-xs text-emerald-800 mt-0.5">
+                Podes preparar o rascunho da tua loja abaixo. Para publicar em <strong>agentx.kazix.site/loja/{form.slug || "sua-loja"}</strong>, ativa o add-on ou o plano Enterprise.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/plans"
+            className="inline-flex items-center justify-center h-10 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+          >
+            Ativar em Planos
+          </Link>
+        </div>
+      )}
+
+      {migrationPending && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+          Aplica a migração <code className="font-mono font-bold">65_agentx_pages.sql</code> no Supabase para guardar e publicar a tua loja.
+        </div>
+      )}
+
+      {/* Store Settings */}
+      <Card className="border-slate-200 bg-white">
+        <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-base text-slate-900">Configuração da Loja Pública</CardTitle>
+            <CardDescription>
+              Endereço público: <span className="font-mono text-emerald-700">agentx.kazix.site/loja/{form.slug || "sua-loja"}</span>
+            </CardDescription>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={form.is_published}
+              disabled={!canPublish && !form.is_published}
+              onChange={(e) => setForm((p) => ({ ...p, is_published: e.target.checked }))}
+              className="h-4 w-4 rounded accent-emerald-600"
+            />
+            {form.is_published ? "Publicada" : "Rascunho (não publicada)"}
+          </label>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {/* Templates */}
+          <div className="space-y-2">
+            <span className="text-xs font-semibold text-slate-600 block">Template da loja</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {TEMPLATES.map(({ id, label, desc, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, template: id }))}
+                  className={`text-left p-3.5 rounded-2xl border transition-all ${
+                    form.template === id
+                      ? "border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20"
+                      : "border-slate-200 bg-white hover:border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 font-bold text-sm text-slate-900">
+                    <Icon size={16} className={form.template === id ? "text-emerald-600" : "text-slate-400"} />
+                    {label}
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1">{desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">Nome da loja</label>
+              <Input
+                value={form.display_name}
+                onChange={(e) => setForm((p) => ({ ...p, display_name: e.target.value }))}
+                placeholder="Ex.: Boutique Kazix"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">Slug do endereço</label>
+              <Input
+                value={form.slug}
+                onChange={(e) => setForm((p) => ({ ...p, slug: slugify(e.target.value) }))}
+                placeholder="boutique-kazix"
+                className="rounded-xl font-mono"
+              />
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <label className="text-xs font-semibold text-slate-600 block">Frase curta (tagline)</label>
+              <Input
+                value={form.tagline}
+                onChange={(e) => setForm((p) => ({ ...p, tagline: e.target.value }))}
+                placeholder="Entregas no mesmo dia em Maputo com recibo PDF."
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">WhatsApp de pedidos</label>
+              <Input
+                value={form.whatsapp_phone}
+                onChange={(e) => setForm((p) => ({ ...p, whatsapp_phone: e.target.value }))}
+                placeholder="258841234567"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">Localização</label>
+              <Input
+                value={form.location_text}
+                onChange={(e) => setForm((p) => ({ ...p, location_text: e.target.value }))}
+                placeholder="Av. Eduardo Mondlane, Maputo"
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">URL do logótipo (opcional)</label>
+              <Input
+                value={form.logo_url}
+                onChange={(e) => setForm((p) => ({ ...p, logo_url: e.target.value }))}
+                placeholder="https://..."
+                className="rounded-xl"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600 block">Cor principal</label>
+              <div className="flex items-center gap-2">
+                {COLOR_SWATCHES.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, theme_color: hex }))}
+                    className={`h-8 w-8 rounded-full border-2 transition-transform ${
+                      form.theme_color === hex ? "border-slate-900 scale-110" : "border-white shadow-sm"
+                    }`}
+                    style={{ backgroundColor: hex }}
+                    aria-label={hex}
+                  />
+                ))}
+                <Input
+                  value={form.theme_color}
+                  onChange={(e) => setForm((p) => ({ ...p, theme_color: e.target.value }))}
+                  className="rounded-xl font-mono w-28"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-slate-700">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.show_stock_badge}
+                onChange={(e) => setForm((p) => ({ ...p, show_stock_badge: e.target.checked }))}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              Mostrar badge "Em stock / Esgotado"
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.accepts_mpesa}
+                onChange={(e) => setForm((p) => ({ ...p, accepts_mpesa: e.target.checked }))}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              M-Pesa
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.accepts_emola}
+                onChange={(e) => setForm((p) => ({ ...p, accepts_emola: e.target.checked }))}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              e-Mola
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.accepts_cash}
+                onChange={(e) => setForm((p) => ({ ...p, accepts_cash: e.target.checked }))}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              Dinheiro
+            </label>
+          </div>
+
+          <div className="flex justify-end">
+            <Button
+              onClick={() => void handleSaveSettings()}
+              disabled={saving || loading}
+              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6"
+            >
+              <Save size={15} className="mr-1.5" />
+              {saving ? "A guardar..." : "Guardar Configurações"}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Product Landing Pages */}
+      <Card className="border-slate-200 bg-white">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base text-slate-900 flex items-center gap-2">
+            <LayoutGrid size={18} className="text-emerald-600" />
+            Páginas Individuais de Produto ({products.length})
+          </CardTitle>
+          <CardDescription>
+            Personaliza o título, benefícios e botão CTA de cada produto em <span className="font-mono">/loja/{form.slug || "loja"}/&lt;produto&gt;</span>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {products.length === 0 ? (
+            <p className="text-sm text-slate-500 py-4">
+              Ainda não tens produtos ativos. Adiciona-os em{" "}
+              <Link to="/orders?tab=products" className="text-emerald-600 font-bold hover:underline">
+                Catálogo
+              </Link>.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {products.map((row) => (
+                <div key={row.product.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">{row.product.name}</p>
+                    <p className="text-xs text-slate-500 font-mono truncate">
+                      /loja/{form.slug || "loja"}/{row.page?.slug || slugify(row.product.name)} ·{" "}
+                      {row.product.price.toLocaleString("pt-MZ")} {row.product.currency}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        row.page?.is_published === false
+                          ? "bg-slate-100 text-slate-500"
+                          : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      {row.page?.is_published === false ? "Oculto" : "Visível"}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openProductEditor(row)}
+                      className="rounded-xl text-xs font-bold"
+                    >
+                      Editar página
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Product Page Editor Modal */}
+      {editing && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => !savingProd && setEditing(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Página: {editing.product.name}</h3>
+              <button type="button" onClick={() => setEditing(null)} className="text-slate-400 hover:text-slate-600">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Slug do produto</label>
+                <Input value={prodSlug} onChange={(e) => setProdSlug(slugify(e.target.value))} className="rounded-xl font-mono" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Título de impacto (headline)</label>
+                <Input value={prodHeadline} onChange={(e) => setProdHeadline(e.target.value)} className="rounded-xl" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Subtítulo</label>
+                <Input value={prodSubheadline} onChange={(e) => setProdSubheadline(e.target.value)} className="rounded-xl" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Benefícios (1 por linha)</label>
+                <textarea
+                  rows={4}
+                  value={prodBenefits}
+                  onChange={(e) => setProdBenefits(e.target.value)}
+                  placeholder={"Entrega no mesmo dia em Maputo\nGarantia de 30 dias\nRecibo PDF automático"}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Texto do botão CTA</label>
+                <Input value={prodCta} onChange={(e) => setProdCta(e.target.value)} className="rounded-xl" />
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={prodPublished}
+                  onChange={(e) => setProdPublished(e.target.checked)}
+                  className="h-4 w-4 rounded accent-emerald-600"
+                />
+                Publicar esta página de produto
+              </label>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="outline" onClick={() => setEditing(null)} className="rounded-xl">
+                Cancelar
+              </Button>
+              <Button
+                onClick={() => void handleSaveProductPage()}
+                disabled={savingProd}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {savingProd ? "A guardar..." : "Guardar página"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

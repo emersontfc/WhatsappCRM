@@ -26,6 +26,7 @@ import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { usePlanAccess } from "../lib/usePlanAccess";
 import { confirmAction } from "../components/ConfirmDialog";
+import PosAccountingPanel from "../components/PosAccountingPanel";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/Card";
@@ -136,18 +137,55 @@ export default function Pos() {
   const [sendModalPhone, setSendModalPhone] = useState("");
   const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
   const [deletingSaleId, setDeletingSaleId] = useState<string | null>(null);
+  const [summaryDate, setSummaryDate] = useState<string>(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Maputo" }).format(new Date())
+  );
   const [todaySummary, setTodaySummary] = useState<{
     date: string;
     sales_count: number;
     total_amount: number;
     by_method: Record<string, number>;
+    sales?: Array<{
+      order_number: string;
+      total_amount: number;
+      payment_method: string;
+      pos_note: string | null;
+      created_at: string;
+    }>;
   } | null>(null);
 
-  const loadTodaySummary = async () => {
+  const loadTodaySummary = async (dateOverride?: string) => {
+    const target = dateOverride || summaryDate;
     try {
-      const res = await apiFetch("/api/pos/today-summary");
+      const res = await apiFetch(`/api/pos/today-summary?date=${encodeURIComponent(target)}`);
       if (res?.success && res?.data) setTodaySummary(res.data);
     } catch {}
+  };
+
+  const handleExportSummaryCsv = () => {
+    if (!todaySummary) return;
+    const rows = todaySummary.sales ?? [];
+    const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
+    const header = ["Numero", "Data/Hora", "Metodo", "Total (MT)", "Nota"].join(",");
+    const body = rows.map((r) =>
+      [
+        escapeCsv(r.order_number),
+        escapeCsv(formatTimeMZ(r.created_at)),
+        escapeCsv(METHOD_LABEL[r.payment_method] || r.payment_method),
+        String(r.total_amount),
+        escapeCsv(r.pos_note || ""),
+      ].join(",")
+    );
+    const csv = [header, ...body].join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fecho-pdv-${todaySummary.date}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   const handleDeleteSale = async (sale: PosSaleHistoryRow) => {
@@ -190,7 +228,7 @@ export default function Pos() {
       const [prodJson, salesJson, sumJson] = await Promise.all([
         apiFetch("/api/commerce/products"),
         apiFetch("/api/pos/sales?limit=15").catch(() => ({ success: false, data: [] })),
-        apiFetch("/api/pos/today-summary").catch(() => ({ success: false, data: null })),
+        apiFetch(`/api/pos/today-summary?date=${encodeURIComponent(summaryDate)}`).catch(() => ({ success: false, data: null })),
       ]);
       if (prodJson?.success) setProducts(prodJson.data ?? []);
       if (salesJson?.success) setRecentSales(salesJson.data ?? []);
@@ -448,13 +486,34 @@ export default function Pos() {
         </div>
       </div>
 
-      {/* Fecho de caixa do dia */}
+      {/* Fecho de caixa por data */}
       {todaySummary && (
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-              Fecho de Caixa — Hoje ({todaySummary.sales_count} venda{todaySummary.sales_count === 1 ? "" : "s"})
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Fecho de Caixa ({todaySummary.sales_count} venda{todaySummary.sales_count === 1 ? "" : "s"})
+              </p>
+              <input
+                type="date"
+                value={summaryDate}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setSummaryDate(next);
+                  void loadTodaySummary(next);
+                }}
+                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700"
+              />
+              <button
+                type="button"
+                onClick={handleExportSummaryCsv}
+                disabled={(todaySummary.sales?.length ?? 0) === 0}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+              >
+                <FileDown size={13} />
+                Exportar CSV
+              </button>
+            </div>
             <p className="text-lg font-black text-emerald-700">
               Total: {formatMT(todaySummary.total_amount)}
             </p>
@@ -889,6 +948,9 @@ export default function Pos() {
           )}
         </CardContent>
       </Card>
+
+      {/* Tesouraria: Turnos de Caixa & Contas a Receber */}
+      <PosAccountingPanel />
 
       {/* Clean inline modal for sending receipt on WhatsApp */}
       {sendModalOrderId && (

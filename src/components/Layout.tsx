@@ -30,7 +30,9 @@ import {
   ShoppingCart,
   ShoppingBag,
   Repeat,
-  Plug
+  Plug,
+  Globe,
+  AlertTriangle
 } from "lucide-react";
 import AgentXLogo from "./AgentXLogo";
 import { supabase } from "../supabase";
@@ -58,6 +60,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [subscription, setSubscription] = useState<{ userId: string; plan: string; isAdmin: boolean }>();
   const [niche, setNiche] = useState<{ userId: string; type: CanonicalBusinessType }>();
+  const [waDisconnected, setWaDisconnected] = useState(false);
+  const [waBannerDismissed, setWaBannerDismissed] = useState(false);
   const currentSubscription = subscription?.userId === userId ? subscription : undefined;
   const isAdmin = currentSubscription?.isAdmin ?? false;
   const userPlan = currentSubscription?.plan;
@@ -103,6 +107,28 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     };
   }, [userId]);
 
+  useEffect(() => {
+    let active = true;
+    const checkWaStatus = () => {
+      if (document.visibilityState === "hidden") return;
+      void apiFetch("/api/whatsapp/status", { accountId: userId, timeout: 6000 })
+        .then((res) => {
+          if (!active || !res?.success) return;
+          const st = String(res.status || "").toLowerCase();
+          const isDown = !res.connected && st !== "connecting";
+          setWaDisconnected(isDown);
+          if (!isDown) setWaBannerDismissed(false);
+        })
+        .catch(() => {});
+    };
+    checkWaStatus();
+    const timer = window.setInterval(checkWaStatus, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [userId]);
+
   // Close sidebar on route change (mobile)
   useEffect(() => {
     setIsSidebarOpen(false);
@@ -133,6 +159,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "Mensagens", path: "/messages", icon: MessageCircle },
         { name: navLabels?.orders || "Pedidos e catálogo", path: "/orders", icon: ShoppingCart },
         { name: "PDV / Balcão", path: "/pos", icon: ShoppingBag },
+        { name: "AgentX Pages", path: "/pages", icon: Globe },
         { name: navLabels?.appointments || "Marcações", path: "/appointments", icon: CalendarCheck },
         { name: navLabels?.contacts || "Contactos", path: "/contacts", icon: Users },
       ]
@@ -422,6 +449,34 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
           </div>
         </header>
         
+        {/* Global WhatsApp Disconnected Banner */}
+        {waDisconnected && !waBannerDismissed && !location.pathname.startsWith("/settings") && (
+          <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-8 py-2 flex items-center justify-between gap-3 text-xs text-amber-900 shrink-0 z-20">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle size={15} className="text-amber-600 shrink-0" />
+              <span className="truncate font-medium">
+                O teu WhatsApp está desconectado — o atendimento automático está em pausa.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                to="/settings"
+                className="font-bold text-amber-900 underline underline-offset-2 hover:text-amber-700"
+              >
+                Reconectar
+              </Link>
+              <button
+                type="button"
+                onClick={() => setWaBannerDismissed(true)}
+                className="text-amber-600 hover:text-amber-900 p-0.5"
+                aria-label="Dispensar aviso"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Responsive Content Body */}
         <div className={cn(
           "flex-1 overflow-y-auto custom-scrollbar",

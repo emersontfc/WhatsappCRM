@@ -40,6 +40,9 @@ import planUpgradesRoutes from "./backend/routes/planUpgrades.ts";
 import { startScheduler } from "./backend/scheduler.ts";
 import { startNicheReportScheduler } from "./backend/services/nicheReportScheduler.ts";
 import { startPlanExpiryScheduler } from "./backend/services/planExpiryAlerts.ts";
+import { startAbandonedRecoveryScheduler } from "./backend/services/abandonedRecovery.ts";
+import recoveryRoutes from "./backend/routes/recovery.ts";
+import { pagesRouter, publicPagesRouter } from "./backend/routes/pages.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
@@ -177,6 +180,9 @@ async function startServer() {
   app.use("/api/integrations", integrationRoutes);
   app.use("/api/analytics", authenticate, analyticsRoutes);
   app.use("/api/reports", authenticate, reportsRoutes);
+  app.use("/api/recovery", authenticate, recoveryRoutes);
+  app.use("/api/pages", authenticate, pagesRouter);
+  app.use("/api/public/pages", publicPagesRouter);
   app.use("/api/webhooks", authenticate, webhookRoutes);
 
   // Secure uploads access with strict Path Traversal sanitization
@@ -303,6 +309,7 @@ async function startServer() {
   let scheduler: ReturnType<typeof startScheduler> | undefined;
   let nicheReportScheduler: ReturnType<typeof startNicheReportScheduler> | undefined;
   let planExpiryScheduler: ReturnType<typeof startPlanExpiryScheduler> | undefined;
+  let abandonedRecoveryScheduler: ReturnType<typeof startAbandonedRecoveryScheduler> | undefined;
   const server = app.listen(Number(PORT), "0.0.0.0", () => {
     const address = server.address();
     console.log(`[Startup] Server listening on port ${typeof address === "object" ? address?.port : PORT}`);
@@ -320,6 +327,7 @@ async function startServer() {
       scheduler = startScheduler();
       nicheReportScheduler = startNicheReportScheduler();
       planExpiryScheduler = startPlanExpiryScheduler();
+      abandonedRecoveryScheduler = startAbandonedRecoveryScheduler();
     }
     if (deliveryEnabled) {
       delivery = startDigitalDeliveryWorker(lifecycle.signal);
@@ -343,6 +351,7 @@ async function startServer() {
     scheduler?.stop();
     nicheReportScheduler?.stop();
     planExpiryScheduler?.stop();
+    abandonedRecoveryScheduler?.stop();
     console.log(`[Shutdown] Received ${signal}. Starting graceful shutdown...`);
 
     try {

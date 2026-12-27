@@ -70,6 +70,13 @@ if command -v docker &> /dev/null && [ -f docker-compose.yml ]; then
     echo "📊 Status dos Containers:"
     sudo docker compose ps
 
+    # Limpeza leve de imagens órfãs e cache de build antigo (> 7 dias) para não encher o disco
+    echo ""
+    echo "🧹 A limpar imagens antigas e cache Docker com mais de 7 dias..."
+    sudo docker image prune -f || true
+    sudo docker builder prune -f --filter "until=168h" || true
+    df -h / | tail -n 1 || true
+
 else
     echo "🟢 Executando deploy nativo com Node.js e PM2..."
     

@@ -22,6 +22,7 @@ import {
 import { VoiceRecorder } from "../components/VoiceRecorder";
 import { VoicePreview } from "../components/VoicePreview";
 import { StatusPreview } from "../components/StatusPreview";
+import StatusInsightsCard from "../components/StatusInsightsCard";
 import { toast } from "sonner";
 import { supabase, getUserId, isAdmin as checkIsAdmin } from "../supabase";
 import { Button } from "../components/ui/Button";
@@ -1014,5 +1015,10 @@ export default function Schedule(props: any) {
       />
     );
   }
-  return <ScheduleUnlocked {...props} />;
+  return (
+    <div className="space-y-6">
+      <ScheduleUnlocked {...props} />
+      <StatusInsightsCard />
+    </div>
+  );
 }

@@ -27,6 +27,7 @@ import { supabase, getUserId } from "../supabase";
 import { ApiError, apiFetch } from "../lib/api";
 import { SalesClientsNav } from "../components/SalesClientsNav";
 import { SmartStockPanel } from "../components/SmartStockPanel";
+import RecoveryVipCard from "../components/RecoveryVipCard";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
@@ -2001,6 +2002,10 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           </Card>
         </div>
       )}
+
+      <div className="mt-6">
+        <RecoveryVipCard />
+      </div>
     </div>
   );
 }

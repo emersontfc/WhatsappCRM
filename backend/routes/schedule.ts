@@ -62,6 +62,54 @@ router.get("/", async (req: AuthRequest, res) => {
   }
 });
 
+// GET /api/schedule/status-insights — Respostas e interesse gerados pelos Status
+router.get("/status-insights", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Inicia sessão para ver as métricas de Status." });
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("status_replies")
+      .select("id, status_message_id, status_caption, contact_id, contact_phone, reply_text, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (error) {
+      if (["42P01", "PGRST205"].includes(String(error.code || ""))) {
+        return res.json({ success: true, data: { total: 0, byStatus: [], recent: [], migrationPending: true } });
+      }
+      throw error;
+    }
+    const rows = data ?? [];
+    const grouped = new Map<string, { key: string; caption: string; replies: number; lastReplyAt: string }>();
+    for (const r of rows as any[]) {
+      const k = String(r.status_message_id || r.status_caption || "sem-referencia");
+      const cur = grouped.get(k);
+      if (cur) {
+        cur.replies++;
+      } else {
+        grouped.set(k, {
+          key: k,
+          caption: String(r.status_caption || "Status sem legenda"),
+          replies: 1,
+          lastReplyAt: String(r.created_at || ""),
+        });
+      }
+    }
+    return res.json({
+      success: true,
+      data: {
+        total: rows.length,
+        byStatus: [...grouped.values()].sort((a, b) => b.replies - a.replies).slice(0, 10),
+        recent: rows.slice(0, 20),
+        migrationPending: false,
+      },
+    });
+  } catch (err: any) {
+    console.warn("[StatusInsights] GET error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao consultar respostas a Status." });
+  }
+});
+
 async function save(req: AuthRequest, res: Response) {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ error: "Inicia sessão para guardar o agendamento." });

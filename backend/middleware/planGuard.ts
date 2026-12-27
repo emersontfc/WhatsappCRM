@@ -104,7 +104,9 @@ export function requireFeature(feature: PlanFeature) {
           ? "O teu plano expirou. Renova em Planos para voltar a aceder a este recurso."
           : feature === "pos"
             ? "O PDV / Balcão requer o Add-on PDV (390 MT/mês) ou o plano Enterprise."
-            : `Este recurso está disponível a partir do plano ${requiredPlanName}.`;
+            : feature === "pages"
+              ? "O AgentX Pages requer o Add-on AgentX Pages (390 MT/mês) ou o plano Enterprise."
+              : `Este recurso está disponível a partir do plano ${requiredPlanName}.`;
 
         return res.status(403).json({
           success: false,

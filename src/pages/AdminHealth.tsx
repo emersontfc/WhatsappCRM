@@ -47,6 +47,17 @@ interface HealthPayload {
     pendingUpgrades: number;
     byTier: Record<string, number>;
   };
+  retention?: {
+    expiringSoon: Array<{ id: string; name: string; email: string; plan: string; expires_at: string; daysLeft: number }>;
+    recentlyExpired: Array<{ id: string; name: string; email: string; plan: string; expires_at: string; daysAgo: number }>;
+  };
+  disk?: {
+    totalGb: number;
+    usedGb: number;
+    freeGb: number;
+    usedPct: number;
+    alert: boolean;
+  } | null;
   recentErrors: Array<{
     id: string;
     category: string;
@@ -127,6 +138,16 @@ export default function AdminHealth() {
           Atualizar
         </Button>
       </div>
+
+      {/* Disk Usage Alert Banner */}
+      {data?.disk?.alert && (
+        <div className="rounded-2xl border border-rose-300 bg-rose-50 px-4 py-3 flex items-center gap-3 text-sm text-rose-800">
+          <AlertTriangle size={18} className="shrink-0 text-rose-600" />
+          <span>
+            <strong>Atenção — disco em {data.disk.usedPct}%</strong> ({data.disk.usedGb} GB / {data.disk.totalGb} GB usados, {data.disk.freeGb} GB livres). Corre <code className="px-1.5 py-0.5 rounded bg-rose-100 text-xs font-mono">sudo docker builder prune -af</code> na VPS para libertar espaço.
+          </span>
+        </div>
+      )}
 
       {/* Core Services Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -263,7 +284,7 @@ export default function AdminHealth() {
             </CardTitle>
             <CardDescription>Tempo ativo e consumo de memória RAM do container.</CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-3 gap-3">
+          <CardContent className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
               <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
                 <Clock size={12} /> Uptime
@@ -283,6 +304,23 @@ export default function AdminHealth() {
               <p className="text-lg font-black text-slate-900 mt-1">
                 {data ? `${data.memoryMb.heapUsed} MB` : "—"}
               </p>
+            </div>
+            <div
+              className={`rounded-xl border p-3 ${
+                data?.disk?.alert ? "bg-rose-50 border-rose-200" : "bg-slate-50 border-slate-200"
+              }`}
+            >
+              <p className="text-[11px] font-semibold text-slate-500">Disco VPS</p>
+              <p
+                className={`text-lg font-black mt-1 ${
+                  data?.disk?.alert ? "text-rose-700" : "text-slate-900"
+                }`}
+              >
+                {data?.disk ? `${data.disk.usedPct}%` : "—"}
+              </p>
+              {data?.disk && (
+                <p className="text-[10px] text-slate-500 mt-0.5">{data.disk.freeGb} GB livres</p>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -325,6 +363,67 @@ export default function AdminHealth() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Retention Radar */}
+      {data?.retention && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card className="border-amber-200 bg-white">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base text-slate-900">
+                A expirar nos próximos 7 dias ({data.retention.expiringSoon.length})
+              </CardTitle>
+              <CardDescription>Contacta antes do vencimento para evitar churn.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.retention.expiringSoon.length === 0 ? (
+                <p className="text-sm text-slate-500 py-2">Nenhum plano pago a expirar nos próximos 7 dias.</p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {data.retention.expiringSoon.map((u) => (
+                    <div key={u.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 truncate">{u.name}</p>
+                        <p className="text-slate-500 truncate">{u.email} · {u.plan}</p>
+                      </div>
+                      <span className="shrink-0 font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                        {u.daysLeft === 0 ? "Hoje" : `${u.daysLeft}d`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card className="border-rose-200 bg-white">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base text-slate-900">
+                Expirados recentemente — 30 dias ({data.retention.recentlyExpired.length})
+              </CardTitle>
+              <CardDescription>Oportunidades rápidas de reativação.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.retention.recentlyExpired.length === 0 ? (
+                <p className="text-sm text-slate-500 py-2">Nenhuma conta paga expirou nos últimos 30 dias.</p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {data.retention.recentlyExpired.map((u) => (
+                    <div key={u.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 truncate">{u.name}</p>
+                        <p className="text-slate-500 truncate">{u.email} · {u.plan}</p>
+                      </div>
+                      <span className="shrink-0 font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                        há {u.daysAgo}d
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Recent Errors */}
       <Card className="border-slate-200 bg-white">

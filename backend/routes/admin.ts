@@ -1,4 +1,5 @@
 import express from "express";
+import { statfs } from "node:fs/promises";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authorizeAdmin, AuthRequest } from "../middleware/auth.ts";
 
@@ -642,6 +643,29 @@ router.get("/health", async (_req, res) => {
     pendingUpgrades: 0,
     byTier: { free: 0, essential: 0, growth: 0, team: 0, enterprise: 0 } as Record<string, number>,
   };
+  let retention = {
+    expiringSoon: [] as Array<{ id: string; name: string; email: string; plan: string; expires_at: string; daysLeft: number }>,
+    recentlyExpired: [] as Array<{ id: string; name: string; email: string; plan: string; expires_at: string; daysAgo: number }>,
+  };
+  let disk: { totalGb: number; usedGb: number; freeGb: number; usedPct: number; alert: boolean } | null = null;
+
+  try {
+    const fsStats = await statfs(process.platform === "win32" ? process.cwd() : "/");
+    const totalBytes = Number(fsStats.blocks) * Number(fsStats.bsize);
+    const freeBytes = Number(fsStats.bavail) * Number(fsStats.bsize);
+    const usedBytes = Math.max(0, totalBytes - freeBytes);
+    const toGb = (b: number) => Number((b / (1024 ** 3)).toFixed(1));
+    const usedPct = totalBytes > 0 ? Math.round((usedBytes / totalBytes) * 100) : 0;
+    disk = {
+      totalGb: toGb(totalBytes),
+      usedGb: toGb(usedBytes),
+      freeGb: toGb(freeBytes),
+      usedPct,
+      alert: usedPct >= 80,
+    };
+  } catch {
+    disk = null;
+  }
 
   try {
     const start = Date.now();
@@ -671,7 +695,7 @@ router.get("/health", async (_req, res) => {
       supabaseAdmin.from("scheduled_status").select("id", { count: "exact", head: true }).eq("status", "failed"),
       supabaseAdmin.from("niche_report_logs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("sent_at", todayStart.toISOString()),
       supabaseAdmin.from("logs").select("id, category, message, created_at").eq("level", "error").order("created_at", { ascending: false }).limit(15),
-      supabaseAdmin.from("users").select("role, plan, expires_at"),
+      supabaseAdmin.from("users").select("id, email, full_name, role, plan, expires_at"),
       supabaseAdmin.from("plan_upgrade_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     ]);
 
@@ -685,11 +709,45 @@ router.get("/health", async (_req, res) => {
       enterprise: 0,
     };
     const nowMs = Date.now();
-    for (const u of (usersPlanRes.data ?? []) as Array<{ role?: string; plan?: string; expires_at?: string | null }>) {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    for (const u of (usersPlanRes.data ?? []) as Array<{
+      id?: string;
+      email?: string;
+      full_name?: string;
+      role?: string;
+      plan?: string;
+      expires_at?: string | null;
+    }>) {
       if (u.role === "admin" || u.role === "superadmin") continue;
       const raw = String(u.plan || "free").trim().toLowerCase();
-      const expired = Boolean(u.expires_at && raw !== "free" && raw !== "gratuito" && new Date(String(u.expires_at)).getTime() < nowMs);
-      if (raw === "free" || raw === "gratuito" || expired) {
+      const expMs = u.expires_at ? new Date(String(u.expires_at)).getTime() : NaN;
+      const isPaidTier = raw !== "free" && raw !== "gratuito";
+      const expired = Boolean(isPaidTier && Number.isFinite(expMs) && expMs < nowMs);
+
+      if (isPaidTier && Number.isFinite(expMs) && u.id) {
+        const displayName = (u.full_name && u.full_name.trim()) || (u.email || "").split("@")[0] || "Cliente";
+        if (expired && nowMs - expMs <= 30 * DAY_MS) {
+          retention.recentlyExpired.push({
+            id: String(u.id),
+            name: displayName,
+            email: String(u.email || ""),
+            plan: raw,
+            expires_at: String(u.expires_at),
+            daysAgo: Math.max(0, Math.floor((nowMs - expMs) / DAY_MS)),
+          });
+        } else if (!expired && expMs - nowMs <= 7 * DAY_MS) {
+          retention.expiringSoon.push({
+            id: String(u.id),
+            name: displayName,
+            email: String(u.email || ""),
+            plan: raw,
+            expires_at: String(u.expires_at),
+            daysLeft: Math.max(0, Math.ceil((expMs - nowMs) / DAY_MS)),
+          });
+        }
+      }
+
+      if (!isPaidTier || expired) {
         revenue.byTier.free++;
       } else if (raw === "essential" || raw === "starter") {
         revenue.byTier.essential++;
@@ -708,6 +766,10 @@ router.get("/health", async (_req, res) => {
         revenue.activePaidUsers++;
       }
     }
+    retention.expiringSoon.sort((a, b) => a.daysLeft - b.daysLeft);
+    retention.recentlyExpired.sort((a, b) => a.daysAgo - b.daysAgo);
+    retention.expiringSoon = retention.expiringSoon.slice(0, 20);
+    retention.recentlyExpired = retention.recentlyExpired.slice(0, 20);
     revenue.pendingUpgrades = pendingUpgradesRes.count ?? 0;
 
     const sessions = (sessionsRes.data ?? []) as Array<{ status?: string }>;
@@ -752,6 +814,8 @@ router.get("/health", async (_req, res) => {
         reportsFailedToday,
       },
       revenue,
+      retention,
+      disk,
       recentErrors,
     },
   });

@@ -32,6 +32,8 @@ const ActivityLog = lazy(() => import("./pages/ActivityLog"));
 const Appointments = lazy(() => import("./pages/Appointments"));
 const Orders = lazy(() => import("./pages/Orders"));
 const Pos = lazy(() => import("./pages/Pos"));
+const PagesManager = lazy(() => import("./pages/PagesManager"));
+const PublicStorePage = lazy(() => import("./pages/PublicStorePage"));
 const Seller = lazy(() => import("./pages/Seller"));
 const SellerTeam = lazy(() => import("./pages/SellerTeam"));
 const Team = lazy(() => import("./pages/Team"));
@@ -89,6 +91,8 @@ export default function App() {
           <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/book/:userId" element={<PublicBooking />} />
+          <Route path="/loja/:slug" element={<PublicStorePage />} />
+          <Route path="/loja/:slug/:productSlug" element={<PublicStorePage />} />
           <Route
             path="/docs"
             element={user ? <Layout user={user} pageTitle="Documentação"><Docs /></Layout> : <Docs />}
@@ -136,6 +140,10 @@ export default function App() {
           <Route
             path="/pos"
             element={user ? <Layout user={user} pageTitle="PDV / Balcão"><Pos key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/pages"
+            element={user ? <Layout user={user} pageTitle="AgentX Pages"><PagesManager key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/subscriptions"

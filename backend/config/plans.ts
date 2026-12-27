@@ -7,7 +7,8 @@ export type PlanFeature =
   | "billing_subscriptions"
   | "team_inbox"
   | "multi_whatsapp"
-  | "pos";
+  | "pos"
+  | "pages";
 
 export type FeatureMap = Record<PlanFeature, boolean>;
 export type FeatureOverrides = Partial<FeatureMap>;
@@ -75,6 +76,7 @@ export const PLAN_FEATURES: PlanFeature[] = [
   "team_inbox",
   "multi_whatsapp",
   "pos",
+  "pages",
 ];
 
 export const FEATURE_LABELS: Record<PlanFeature, string> = {
@@ -85,6 +87,7 @@ export const FEATURE_LABELS: Record<PlanFeature, string> = {
   team_inbox: "Equipa (round-robin e notas internas)",
   multi_whatsapp: "Múltiplas sessões WhatsApp",
   pos: "PDV / Balcão & Stock Inteligente",
+  pages: "AgentX Pages (Loja e Páginas de Venda)",
 };
 
 export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
@@ -108,6 +111,7 @@ export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
       team_inbox: false,
       multi_whatsapp: false,
       pos: false,
+      pages: false,
     },
     highlights: [
       "1 sessão WhatsApp",
@@ -138,6 +142,7 @@ export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
       team_inbox: false,
       multi_whatsapp: false,
       pos: false,
+      pages: false,
     },
     highlights: [
       "1 sessão WhatsApp",
@@ -170,6 +175,7 @@ export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
       team_inbox: false,
       multi_whatsapp: false,
       pos: false,
+      pages: false,
     },
     highlights: [
       "Tudo o que está no Essencial",
@@ -200,6 +206,7 @@ export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
       team_inbox: true,
       multi_whatsapp: false,
       pos: false,
+      pages: false,
     },
     highlights: [
       "Tudo o que está no Crescimento",
@@ -230,6 +237,7 @@ export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
       team_inbox: true,
       multi_whatsapp: true,
       pos: true,
+      pages: true,
     },
     highlights: [
       "10+ lugares de equipa",
@@ -252,6 +260,13 @@ export const PLAN_ADD_ONS: PlanAddOn[] = [
     priceMt: 390,
     billingLabel: "/mês (add-on)",
     description: "Vendas presenciais no balcão (Dinheiro, M-Pesa, e-Mola, Cartão e Transferência) com baixa automática de stock e alertas de rutura.",
+  },
+  {
+    id: "agentx_pages",
+    name: "AgentX Pages (Loja Online & Landing Pages)",
+    priceMt: 390,
+    billingLabel: "/mês (add-on)",
+    description: "Cria a tua loja mobile-first e páginas de venda por produto com pedido direto no WhatsApp.",
   },
   {
     id: "extra_whatsapp",

@@ -27,4 +27,17 @@ fi
 # Remove backups mais antigos que RETENTION_DAYS
 find "$BACKUP_DIR" -name "*.tar.gz" -type f -mtime +"$RETENTION_DAYS" -delete
 
-echo "[$(date -Is)] Backup concluído (retenção: ${RETENTION_DAYS} dias)."
+# Cópia opcional para fora da VPS (Google Drive / Cloudflare R2 / S3 via rclone)
+# Exemplo no cron:
+#   RCLONE_REMOTE="gdrive:agentx-backups" RETENTION_DAYS=9 /home/ubuntu/WhatsappCRM/scripts/backup-uploads.sh
+if [ -n "${RCLONE_REMOTE:-}" ]; then
+  if command -v rclone >/dev/null 2>&1; then
+    echo "  -> A enviar backup para ${RCLONE_REMOTE}..."
+    rclone copy "$BACKUP_DIR" "$RCLONE_REMOTE" --include "*-$STAMP.tar.gz"
+    echo "  -> Upload off-site concluído."
+  else
+    echo "  -> AVISO: RCLONE_REMOTE definido, mas 'rclone' não está instalado."
+  fi
+fi
+
+echo "[$(date -Is)] Backup concluído (retenção: ${RETENTION_DAYS} dias | pasta: $(du -sh "$BACKUP_DIR" | cut -f1))."

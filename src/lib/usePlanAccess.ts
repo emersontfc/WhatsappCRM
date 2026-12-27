@@ -8,7 +8,8 @@ export type PlanFeature =
   | "billing_subscriptions"
   | "team_inbox"
   | "multi_whatsapp"
-  | "pos";
+  | "pos"
+  | "pages";
 
 export const FEATURE_REQUIRED_PLAN: Record<PlanFeature, { tier: string; name: string }> = {
   google_calendar: { tier: "essential", name: "Essencial" },
@@ -18,6 +19,7 @@ export const FEATURE_REQUIRED_PLAN: Record<PlanFeature, { tier: string; name: st
   team_inbox: { tier: "team", name: "Pacote Coletivo" },
   multi_whatsapp: { tier: "enterprise", name: "Enterprise" },
   pos: { tier: "enterprise", name: "Add-on PDV (390 MT/mês) ou Enterprise" },
+  pages: { tier: "enterprise", name: "Add-on AgentX Pages (390 MT/mês) ou Enterprise" },
 };
 
 interface PlanAccessState {
