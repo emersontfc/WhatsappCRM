@@ -22,6 +22,7 @@ const Schedule = lazy(() => import("./pages/Schedule"));
 const Agent = lazy(() => import("./pages/Agent"));
 const AdminPacks = lazy(() => import("./pages/AdminPacks"));
 const AdminPlans = lazy(() => import("./pages/AdminPlans"));
+const AdminHealth = lazy(() => import("./pages/AdminHealth"));
 const UserModels = lazy(() => import("./pages/UserModels"));
 const QuickReplies = lazy(() => import("./pages/QuickReplies"));
 const Groups = lazy(() => import("./pages/Groups"));
@@ -207,6 +208,10 @@ export default function App() {
           <Route
             path="/admin/plans"
             element={user ? <Layout user={user} pageTitle="Gestão de Planos"><AdminPlans key={user.id} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/admin/health"
+            element={user ? <Layout user={user} pageTitle="Saúde do Sistema"><AdminHealth key={user.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/schedule"

@@ -622,4 +622,93 @@ router.post("/settings", async (req, res) => {
   }
 });
 
+// GET /api/admin/health — System health & queues overview (Admin only)
+router.get("/health", async (_req, res) => {
+  const mem = process.memoryUsage();
+  const toMb = (bytes: number) => Math.round((bytes / 1024 / 1024) * 10) / 10;
+
+  let supabaseOk = false;
+  let supabaseLatencyMs: number | null = null;
+  let supabaseError: string | undefined;
+  let totalSessions = 0;
+  let connected = 0;
+  let scheduledPending = 0;
+  let scheduledFailed = 0;
+  let reportsFailedToday = 0;
+  let recentErrors: Array<{ id: string; category: string; message: string; created_at: string }> = [];
+
+  try {
+    const start = Date.now();
+    const { error: pingErr } = await supabaseAdmin.from("users").select("id").limit(1);
+    supabaseLatencyMs = Date.now() - start;
+    supabaseOk = !pingErr;
+    if (pingErr) supabaseError = pingErr.message;
+
+    const todayStart = new Date();
+    todayStart.setUTCHours(0, 0, 0, 0);
+
+    const [
+      sessionsRes,
+      pendingMsgRes,
+      pendingStatusRes,
+      failedMsgRes,
+      failedStatusRes,
+      reportsFailRes,
+      errorsRes,
+    ] = await Promise.all([
+      supabaseAdmin.from("whatsapp_sessions").select("status"),
+      supabaseAdmin.from("scheduled_messages").select("id", { count: "exact", head: true }).eq("status", "pending"),
+      supabaseAdmin.from("scheduled_status").select("id", { count: "exact", head: true }).eq("status", "pending"),
+      supabaseAdmin.from("scheduled_messages").select("id", { count: "exact", head: true }).eq("status", "failed"),
+      supabaseAdmin.from("scheduled_status").select("id", { count: "exact", head: true }).eq("status", "failed"),
+      supabaseAdmin.from("niche_report_logs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("sent_at", todayStart.toISOString()),
+      supabaseAdmin.from("logs").select("id, category, message, created_at").eq("level", "error").order("created_at", { ascending: false }).limit(15),
+    ]);
+
+    const sessions = (sessionsRes.data ?? []) as Array<{ status?: string }>;
+    totalSessions = sessions.length;
+    connected = sessions.filter((s) => String(s.status || "").toLowerCase() === "connected").length;
+    scheduledPending = (pendingMsgRes.count ?? 0) + (pendingStatusRes.count ?? 0);
+    scheduledFailed = (failedMsgRes.count ?? 0) + (failedStatusRes.count ?? 0);
+    reportsFailedToday = reportsFailRes.count ?? 0;
+    recentErrors = (errorsRes.data ?? []) as typeof recentErrors;
+  } catch (err: any) {
+    supabaseError = err?.message || "Erro ao consultar Supabase";
+  }
+
+  return res.json({
+    success: true,
+    data: {
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.floor(process.uptime()),
+      memoryMb: {
+        rss: toMb(mem.rss),
+        heapUsed: toMb(mem.heapUsed),
+        heapTotal: toMb(mem.heapTotal),
+      },
+      services: {
+        supabase: { ok: supabaseOk, latencyMs: supabaseLatencyMs, ...(supabaseError ? { error: supabaseError } : {}) },
+        resend: {
+          configured: Boolean(process.env.RESEND_API_KEY?.trim()),
+          from: process.env.ALERT_EMAIL_FROM?.trim() || "AgentX <alertas@agentx.kazix.site>",
+        },
+        geminiEnv: {
+          configured: Boolean(process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()),
+        },
+      },
+      whatsapp: {
+        totalSessions,
+        connected,
+        disconnected: Math.max(0, totalSessions - connected),
+      },
+      queues: {
+        scheduledPending,
+        scheduledFailed,
+        reportsFailedToday,
+      },
+      recentErrors,
+    },
+  });
+});
+
 export default router;

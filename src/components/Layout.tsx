@@ -267,6 +267,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       title: "Admin",
       items: [
         { name: "Planos Admin", path: "/admin/plans", icon: ShieldCheck },
+        { name: "Saúde do Sistema", path: "/admin/health", icon: Activity },
         { name: "Gerir Packs", path: "/admin/packs", icon: Package },
         { name: "Atividade", path: "/activity", icon: Activity },
         { name: "Documentação", path: "/docs", icon: BookOpen },
