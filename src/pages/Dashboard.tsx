@@ -1,6 +1,7 @@
 import { Workflows } from "../components/Workflows";
 import { NicheAnalyticsPanel } from "../components/NicheAnalyticsPanel";
 import { RadarLeadsCard } from "../components/RadarLeadsCard";
+import { DashboardStatusWidgets } from "../components/DashboardStatusWidgets";
 import { OperationsStatus } from "../components/OperationsStatus";
 import { useState, useEffect, useRef } from "react";
 import type { User as AuthUser } from "@supabase/supabase-js";
@@ -871,6 +872,8 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
       </div>
 
       {/* Niche Analytics Panel (full-width, light mode, real data) */}
+      <DashboardStatusWidgets whatsappConnected={status === "connected"} />
+
       <NicheAnalyticsPanel niche={niche} />
 
       {/* Radar de Leads Frios */}
