@@ -5,9 +5,8 @@ import { resolveGeminiApiKey } from "./knowledgeRag.ts";
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024; // 10 MB safety limit
 const TRANSCRIPTION_MODELS = [
-  process.env.GEMINI_AUDIO_MODEL?.trim() || "gemini-2.5-flash",
+  process.env.GEMINI_AUDIO_MODEL?.trim() || "gemini-3.5-flash-lite",
   process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-flash-latest",
-  "gemini-2.0-flash",
 ];
 
 function normalizeMimeType(raw?: string | null): string {
