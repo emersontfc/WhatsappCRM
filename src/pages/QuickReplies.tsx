@@ -64,7 +64,7 @@ export default function QuickReplies() {
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
           <Input 
-            placeholder="Buscar respostas rápidas..." 
+            placeholder="Pesquisar respostas rápidas..." 
             className="pl-10"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

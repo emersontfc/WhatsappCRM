@@ -115,7 +115,7 @@ export default function ActivityLog() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
           <Input 
-            placeholder="Buscar nos logs..." 
+            placeholder="Pesquisar nos registos..." 
             className="pl-10 rounded-xl border-slate-200"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}

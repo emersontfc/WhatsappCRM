@@ -9,6 +9,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../co
 import { cn } from "../lib/utils";
 import { NicheReportsCard } from "../components/NicheReportsCard";
 import { ReceiptSettingsCard } from "../components/ReceiptSettingsCard";
+import { confirmAction } from "../components/ConfirmDialog";
 import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
 import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
@@ -489,7 +490,12 @@ export default function Settings() {
   };
 
   const handleResetStats = async () => {
-    if (!confirm("ATENÇÃO: Tem certeza que deseja zerar suas estatísticas? Isso apagará permanentemente seu histórico de mensagens, leads e atividades. Esta ação não pode ser desfeita.")) return;
+    if (!(await confirmAction({
+      title: "Zerar estatísticas?",
+      description: "ATENÇÃO: Isto vai apagar permanentemente o teu histórico de mensagens, leads e atividades. Esta ação não pode ser revertida.",
+      confirmLabel: "Zerar tudo",
+      variant: "danger",
+    }))) return;
     setLoading(true);
     try {
       const userId = await getUserId();

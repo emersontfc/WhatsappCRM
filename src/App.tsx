@@ -6,6 +6,7 @@ import type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 
 import Login from "./pages/Login";
 import Layout from "./components/Layout";
+import { ConfirmDialogHost } from "./components/ConfirmDialog";
 
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Landing = lazy(() => import("./pages/Landing"));
@@ -79,6 +80,7 @@ export default function App() {
   return (
     <Router>
       <Toaster position="top-right" richColors />
+      <ConfirmDialogHost />
       <Suspense fallback={<PageLoading label="A carregar a página…" />}>
         <Routes>
           {/* Públicas */}

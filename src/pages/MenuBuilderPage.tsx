@@ -3,6 +3,7 @@ import { MenuBuilder } from "../components/MenuBuilder";
 import { toast } from "sonner";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { apiFetch } from "../lib/api";
+import { confirmAction } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/Button";
 import { Plus, Trash2, Play, Pause, Settings2, Sparkles } from "lucide-react";
 import { cn } from "../lib/utils";
@@ -52,7 +53,12 @@ export default function MenuBuilderPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Tem certeza que deseja excluir este menu?")) return;
+    if (!(await confirmAction({
+      title: "Eliminar menu?",
+      description: "Tens a certeza que queres eliminar este menu inteligente?",
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    }))) return;
     try {
       await apiFetch(`/api/menus/${id}`, { method: "DELETE" });
       toast.success("Menu excluído.");
@@ -64,7 +70,12 @@ export default function MenuBuilderPage() {
 
   const handleProvisionNiche = async () => {
     const hasStarter = menus.some((m) => m.is_starter);
-    if (hasStarter && !confirm("Isto vai repor o modelo automático do teu nicho com as opções dinâmicas atuais. Continuar?")) {
+    if (hasStarter && !(await confirmAction({
+      title: "Repor modelo do nicho?",
+      description: "Isto vai repor o modelo automático do teu nicho com as opções dinâmicas atuais.",
+      confirmLabel: "Continuar",
+      variant: "default",
+    }))) {
       return;
     }
     try {

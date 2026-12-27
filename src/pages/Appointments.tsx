@@ -29,6 +29,7 @@ import {
   Phone,
   Sparkles
 } from "lucide-react";
+import { confirmAction } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
 import { toast } from "sonner";
@@ -324,7 +325,12 @@ function AppointmentsUnlocked() {
 
   // Delete appointment
   const handleDeleteAppointment = async (appId: string) => {
-    if (!confirm("Deseja realmente cancelar e excluir este agendamento?")) return;
+    if (!(await confirmAction({
+      title: "Cancelar e eliminar marcação?",
+      description: "Tens a certeza que queres cancelar e eliminar esta marcação?",
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    }))) return;
     try {
       const res = await apiFetch(`/api/appointments/${appId}`, { method: "DELETE" });
       if (res.success) {
@@ -411,7 +417,12 @@ function AppointmentsUnlocked() {
 
   // Delete Service
   const handleDeleteService = async (id: string) => {
-    if (!confirm("Remover este serviço?")) return;
+    if (!(await confirmAction({
+      title: "Remover serviço?",
+      description: "Tens a certeza que queres remover este serviço?",
+      confirmLabel: "Remover",
+      variant: "danger",
+    }))) return;
     try {
       const res = await apiFetch(`/api/appointments/services/${id}`, { method: "DELETE" });
       if (res.success) {
@@ -458,7 +469,12 @@ function AppointmentsUnlocked() {
 
   // Delete Professional
   const handleDeleteProfessional = async (id: string) => {
-    if (!confirm("Remover este profissional?")) return;
+    if (!(await confirmAction({
+      title: "Remover profissional?",
+      description: "Tens a certeza que queres remover este profissional?",
+      confirmLabel: "Remover",
+      variant: "danger",
+    }))) return;
     try {
       const res = await apiFetch(`/api/appointments/professionals/${id}`, { method: "DELETE" });
       if (res.success) {

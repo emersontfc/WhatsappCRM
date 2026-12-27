@@ -23,6 +23,7 @@ import {
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
 import { apiFetch } from "../lib/api";
+import { confirmAction } from "../components/ConfirmDialog";
 import { SalesClientsNav } from "../components/SalesClientsNav";
 import { importContactsCsv } from "../lib/contactImport";
 import { normalizeContactPhone } from "../../shared/contactPhone";
@@ -490,7 +491,12 @@ export default function Contacts() {
 
   const handleDelete = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (!confirm("Tem a certeza que deseja excluir este contacto?")) return;
+    if (!(await confirmAction({
+      title: "Eliminar contacto?",
+      description: "Tens a certeza que queres eliminar este contacto?",
+      confirmLabel: "Eliminar",
+      variant: "danger",
+    }))) return;
 
     try {
       const { error } = await supabase.from("contacts").delete().eq("id", id);
@@ -555,8 +561,8 @@ export default function Contacts() {
       <SalesClientsNav group="clients" />
       {planDetails && contacts.length >= planDetails.max_contacts && (
         <UpgradePrompt
-          title="Limite de Contatos Atingido"
-          description={`Você atingiu o limite de ${planDetails.max_contacts} contatos do seu plano atual.`}
+          title="Limite de Contactos Atingido"
+          description={`Atingiste o limite de ${planDetails.max_contacts} contactos do teu plano atual.`}
         />
       )}
 
@@ -680,7 +686,7 @@ export default function Contacts() {
         <div className="relative w-full sm:w-72">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <Input
-            placeholder="Buscar por nome ou número..."
+            placeholder="Pesquisar por nome ou número..."
             className="pl-9 rounded-xl border-slate-200 text-sm h-9 bg-slate-50/50 focus:bg-white transition-all"
             value={search}
             onChange={(e) => setSearch(e.target.value)}

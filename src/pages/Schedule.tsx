@@ -25,6 +25,7 @@ import { StatusPreview } from "../components/StatusPreview";
 import { toast } from "sonner";
 import { supabase, getUserId, isAdmin as checkIsAdmin } from "../supabase";
 import { Button } from "../components/ui/Button";
+import { confirmAction } from "../components/ConfirmDialog";
 import { Input } from "../components/ui/Input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
@@ -785,7 +786,12 @@ function ScheduleUnlocked() {
           const sentCount = messages.filter((m) => m.status === "sent").length;
           const handleClearSent = async () => {
             if (clearingSent || sentCount === 0) return;
-            if (!window.confirm(`Queres apagar permanentemente ${sentCount} envio(s) concluído(s)?`)) return;
+            if (!(await confirmAction({
+              title: "Limpar envios concluídos?",
+              description: `Queres apagar permanentemente ${sentCount} envio(s) concluído(s)?`,
+              confirmLabel: "Limpar enviados",
+              variant: "danger",
+            }))) return;
             setClearingSent(true);
             try {
               const sentItems = messages.filter((m) => m.status === "sent");

@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, Bell, CalendarClock, FileText, MessageCircle, Package, RefreshCw } from "lucide-react";
 import { sellerTeamRoles, type SellerTask, type SellerTeamCompany, type SellerTeamMember } from "../../shared/sellerTeam";
 import { Button } from "../components/ui/Button";
+import { confirmAction } from "../components/ConfirmDialog";
 import { Input } from "../components/ui/Input";
 import { SalesClientsNav } from "../components/SalesClientsNav";
 import { apiFetch } from "../lib/api";
@@ -184,7 +185,14 @@ function TeamMembers({ accountId, company, revision }: { accountId: string; comp
       {members.map((member) => <li key={member.userId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
         <span className="min-w-0 break-all">{member.email}<span className="block text-xs text-slate-600">{sellerTeamRoles[member.role]}</span></span>
         {member.role !== "owner" && <Button size="sm" variant="outline" disabled={working} aria-label={`Remover acesso de ${member.email}`} onClick={() => {
-          if (window.confirm(`Remover o acesso de ${member.email} a ${company.name}?`)) void save({ memberId: member.userId, role: null });
+          void (async () => {
+            if (await confirmAction({
+              title: "Remover membro?",
+              description: `Remover o acesso de ${member.email} a ${company.name}?`,
+              confirmLabel: "Remover",
+              variant: "danger",
+            })) void save({ memberId: member.userId, role: null });
+          })();
         }}>Remover</Button>}
       </li>)}
     </ul>}
