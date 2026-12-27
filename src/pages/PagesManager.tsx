@@ -3,12 +3,17 @@ import { Link } from "react-router-dom";
 import {
   Check,
   Copy,
+  Eye,
   ExternalLink,
   Globe,
   ImagePlus,
   LayoutGrid,
   Lock,
+  MapPin,
+  MessageCircle,
+  Monitor,
   Save,
+  Smartphone,
   Sparkles,
   Store,
   UtensilsCrossed,
@@ -115,6 +120,7 @@ export default function PagesManager() {
   const [prodCta, setProdCta] = useState("Comprar agora no WhatsApp");
   const [prodPublished, setProdPublished] = useState(true);
   const [savingProd, setSavingProd] = useState(false);
+  const [previewMode, setPreviewMode] = useState<"mobile" | "desktop">("mobile");
 
   const loadAll = async () => {
     setLoading(true);
@@ -287,11 +293,19 @@ export default function PagesManager() {
           </p>
         </div>
         {form.slug && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => void handleCopyLink()} className="rounded-xl">
               {copied ? <Check size={14} className="mr-1.5 text-emerald-600" /> : <Copy size={14} className="mr-1.5" />}
               Copiar link
             </Button>
+            <a
+              href="/pages/preview"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50"
+            >
+              Pré-visualizar <ExternalLink size={13} />
+            </a>
             {form.is_published && (
               <a
                 href={publicUrl}
@@ -413,7 +427,14 @@ export default function PagesManager() {
                 value={form.slug}
                 onChange={(e) => {
                   setSlugTouched(true);
-                  setForm((p) => ({ ...p, slug: slugify(e.target.value) }));
+                  const clean = e.target.value
+                    .toLowerCase()
+                    .normalize("NFD")
+                    .replace(/[\u0300-\u036f]/g, "")
+                    .replace(/[^a-z0-9-]+/g, "-")
+                    .replace(/-{2,}/g, "-")
+                    .slice(0, 40);
+                  setForm((p) => ({ ...p, slug: clean }));
                 }}
                 placeholder="boutique-kazix"
                 className="rounded-xl font-mono"
@@ -566,6 +587,321 @@ export default function PagesManager() {
               {saving ? "A guardar..." : "Guardar Configurações"}
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Live Preview Panel */}
+      <Card className="border-slate-200 bg-white overflow-hidden">
+        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
+          <div>
+            <CardTitle className="text-base text-slate-900 flex items-center gap-2">
+              <Eye size={18} className="text-emerald-600" />
+              Pré-visualização ao vivo
+            </CardTitle>
+            <CardDescription>
+              Vê como a tua loja aparece aos clientes enquanto editas (mesmo antes de guardar ou publicar).
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setPreviewMode("mobile")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  previewMode === "mobile"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Smartphone size={13} />
+                Telemóvel
+              </button>
+              <button
+                type="button"
+                onClick={() => setPreviewMode("desktop")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  previewMode === "desktop"
+                    ? "bg-white text-slate-900 shadow-sm"
+                    : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                <Monitor size={13} />
+                Desktop
+              </button>
+            </div>
+            <a
+              href="/pages/preview"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+            >
+              Ecrã inteiro <ExternalLink size={12} />
+            </a>
+          </div>
+        </CardHeader>
+        <CardContent className="bg-slate-100/80 p-4 sm:p-6 flex justify-center">
+          {(() => {
+            const accent = /^#[0-9a-fA-F]{6}$/.test(form.theme_color) ? form.theme_color : "#10b981";
+            const visibleItems = products
+              .filter((r) => r.page?.is_published !== false)
+              .slice(0, previewMode === "mobile" ? 4 : 6);
+            const sampleItems = visibleItems.length
+              ? visibleItems.map((r) => ({
+                  id: r.product.id,
+                  name: r.product.name,
+                  desc: r.page?.subheadline || r.product.description || "",
+                  price: r.product.price,
+                  currency: r.product.currency || "MT",
+                  image_url: r.product.image_url,
+                  inStock: r.product.track_stock === false || r.product.stock > 0,
+                  lowStock: r.product.track_stock !== false && r.product.stock > 0 && r.product.stock <= 5,
+                  cta: r.page?.cta_label || "Pedir no WhatsApp",
+                }))
+              : [
+                  {
+                    id: "demo-1",
+                    name: "Produto Exemplo 1",
+                    desc: "Adiciona produtos no Catálogo para os ver aqui.",
+                    price: 1500,
+                    currency: "MT",
+                    image_url: null as string | null,
+                    inStock: true,
+                    lowStock: false,
+                    cta: "Pedir no WhatsApp",
+                  },
+                  {
+                    id: "demo-2",
+                    name: "Produto Exemplo 2",
+                    desc: "Pronto para encomenda direta no WhatsApp.",
+                    price: 850,
+                    currency: "MT",
+                    image_url: null as string | null,
+                    inStock: true,
+                    lowStock: true,
+                    cta: "Pedir no WhatsApp",
+                  },
+                ];
+            const payments = [
+              form.accepts_mpesa ? "M-Pesa" : null,
+              form.accepts_emola ? "e-Mola" : null,
+              form.accepts_cash ? "Dinheiro" : null,
+            ].filter(Boolean) as string[];
+            const hero = sampleItems[0];
+
+            return (
+              <div
+                className={`w-full rounded-2xl border border-slate-300/80 bg-slate-50 shadow-xl overflow-hidden transition-all duration-300 ${
+                  previewMode === "mobile" ? "max-w-[360px]" : "max-w-full"
+                }`}
+              >
+                {/* Fake browser address bar */}
+                <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2">
+                  <div className="flex gap-1">
+                    <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                  </div>
+                  <div className="flex-1 truncate rounded-md bg-slate-100 px-2.5 py-0.5 text-[10px] font-mono text-slate-600 text-center">
+                    agentx.kazix.site/loja/{form.slug || "sua-loja"}
+                  </div>
+                </div>
+
+                {/* Store header */}
+                <div
+                  className="px-4 py-5 text-white"
+                  style={{
+                    background: `linear-gradient(135deg, ${accent} 0%, #0f172a 135%)`,
+                  }}
+                >
+                  <div className="flex items-center gap-3">
+                    {form.logo_url ? (
+                      <img
+                        src={form.logo_url}
+                        alt={form.display_name || "Logo"}
+                        className="h-12 w-12 rounded-xl object-cover bg-white border border-white/30 shrink-0"
+                      />
+                    ) : (
+                      <div className="h-12 w-12 rounded-xl bg-white/15 border border-white/30 flex items-center justify-center font-black text-lg shrink-0">
+                        {(form.display_name || "A").slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h4 className="text-base font-black truncate leading-tight">
+                        {form.display_name || "Nome da tua Loja"}
+                      </h4>
+                      {form.tagline && (
+                        <p className="text-[11px] text-white/85 line-clamp-2 mt-0.5">{form.tagline}</p>
+                      )}
+                      {form.location_text && (
+                        <p className="text-[10px] text-white/75 flex items-center gap-1 mt-1 truncate">
+                          <MapPin size={10} className="shrink-0" />
+                          {form.location_text}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  {payments.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {payments.map((pay) => (
+                        <span
+                          key={pay}
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/20 text-white"
+                        >
+                          {pay}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Template body */}
+                <div className="p-4 space-y-3">
+                  {form.template === "offer" && hero && (
+                    <div className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3 shadow-sm">
+                      {hero.image_url ? (
+                        <img
+                          src={hero.image_url}
+                          alt={hero.name}
+                          className="w-full h-36 object-cover rounded-xl bg-slate-100"
+                        />
+                      ) : (
+                        <div className="w-full h-28 rounded-xl bg-slate-100 flex items-center justify-center text-slate-400 text-xs font-medium">
+                          Destaque da Oferta
+                        </div>
+                      )}
+                      <div>
+                        <span
+                          className="inline-block text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full text-white"
+                          style={{ backgroundColor: accent }}
+                        >
+                          Em destaque
+                        </span>
+                        <h5 className="text-sm font-black text-slate-900 mt-1.5">{hero.name}</h5>
+                        {hero.desc && <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2">{hero.desc}</p>}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-base font-black text-slate-900">
+                          {hero.price.toLocaleString("pt-MZ")} {hero.currency}
+                        </span>
+                        <span
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold text-white"
+                          style={{ backgroundColor: accent }}
+                        >
+                          <MessageCircle size={13} />
+                          {hero.cta}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {form.template === "menu" && (
+                    <div className="space-y-2">
+                      {sampleItems.map((it) => (
+                        <div
+                          key={it.id}
+                          className="flex items-center gap-3 rounded-xl bg-white border border-slate-200 p-2.5 shadow-sm"
+                        >
+                          {it.image_url ? (
+                            <img
+                              src={it.image_url}
+                              alt={it.name}
+                              className="h-14 w-14 rounded-lg object-cover bg-slate-100 shrink-0"
+                            />
+                          ) : (
+                            <div className="h-14 w-14 rounded-lg bg-slate-100 flex items-center justify-center text-slate-300 shrink-0">
+                              <UtensilsCrossed size={18} />
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-900 truncate">{it.name}</p>
+                            {it.desc && <p className="text-[10px] text-slate-500 truncate">{it.desc}</p>}
+                            <p className="text-xs font-black mt-0.5" style={{ color: accent }}>
+                              {it.price.toLocaleString("pt-MZ")} {it.currency}
+                            </p>
+                          </div>
+                          {form.show_stock_badge && (
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0 ${
+                                !it.inStock
+                                  ? "bg-rose-100 text-rose-700"
+                                  : it.lowStock
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {!it.inStock ? "Esgotado" : it.lowStock ? "Pouco" : "Em stock"}
+                            </span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {form.template === "store" && (
+                    <div
+                      className={`grid gap-2.5 ${
+                        previewMode === "mobile" ? "grid-cols-2" : "grid-cols-3"
+                      }`}
+                    >
+                      {sampleItems.map((it) => (
+                        <div
+                          key={it.id}
+                          className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm flex flex-col"
+                        >
+                          <div className="relative h-24 bg-slate-100 flex items-center justify-center text-slate-300">
+                            {it.image_url ? (
+                              <img src={it.image_url} alt={it.name} className="h-full w-full object-cover" />
+                            ) : (
+                              <Store size={20} />
+                            )}
+                            {form.show_stock_badge && (
+                              <span
+                                className={`absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                                  !it.inStock
+                                    ? "bg-rose-600 text-white"
+                                    : it.lowStock
+                                    ? "bg-amber-500 text-white"
+                                    : "bg-emerald-600 text-white"
+                                }`}
+                              >
+                                {!it.inStock ? "Esgotado" : it.lowStock ? "Últimos" : "Em stock"}
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-2.5 flex-1 flex flex-col justify-between gap-1.5">
+                            <p className="text-[11px] font-bold text-slate-900 line-clamp-2 leading-snug">
+                              {it.name}
+                            </p>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-black text-slate-900">
+                                {it.price.toLocaleString("pt-MZ")} {it.currency}
+                              </span>
+                              <span
+                                className="h-6 w-6 rounded-lg text-white flex items-center justify-center shrink-0"
+                                style={{ backgroundColor: accent }}
+                              >
+                                <MessageCircle size={12} />
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="pt-1 flex items-center justify-center">
+                    <span
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-[11px] font-bold text-white shadow-sm"
+                      style={{ backgroundColor: accent }}
+                    >
+                      <MessageCircle size={13} />
+                      {form.whatsapp_phone ? `WhatsApp · ${form.whatsapp_phone}` : "Pedir no WhatsApp"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </CardContent>
       </Card>
 
