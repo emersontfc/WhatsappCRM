@@ -511,6 +511,69 @@ router.get(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, res
   }
 });
 
+// DELETE /api/pos/sales/:id — Apaga uma venda de balcão e repõe o stock dos itens
+router.delete(["/pos/sales/:id", "/sales/:id"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const orderId = String(req.params.id || "").trim();
+  if (!UUID_RE.test(orderId)) {
+    return res.status(400).json({ success: false, error: "ID de venda inválido." });
+  }
+
+  try {
+    const { data: order, error: oErr } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, channel, order_items(product_id, quantity)")
+      .eq("id", orderId)
+      .eq("user_id", accountId)
+      .eq("channel", "pos")
+      .maybeSingle();
+
+    if (oErr) throw oErr;
+    if (!order) {
+      return res.status(404).json({ success: false, error: "Venda de balcão não encontrada." });
+    }
+
+    const updatedStocks: Array<{ product_id: string; new_stock: number }> = [];
+    for (const item of ((order as any).order_items ?? []) as Array<{ product_id?: string; quantity?: number }>) {
+      const pid = String(item.product_id || "");
+      const qty = Number(item.quantity || 0);
+      if (!pid || qty <= 0) continue;
+
+      const { data: prod } = await supabaseAdmin
+        .from("products")
+        .select("id, stock, track_stock")
+        .eq("id", pid)
+        .eq("user_id", accountId)
+        .maybeSingle();
+
+      if (prod && prod.track_stock !== false) {
+        const nextStock = Number(prod.stock ?? 0) + qty;
+        await supabaseAdmin
+          .from("products")
+          .update({ stock: nextStock, updated_at: new Date().toISOString() })
+          .eq("id", pid)
+          .eq("user_id", accountId);
+        updatedStocks.push({ product_id: pid, new_stock: nextStock });
+      }
+    }
+
+    await supabaseAdmin.from("stock_movements").delete().eq("order_id", orderId).eq("user_id", accountId);
+    await supabaseAdmin.from("order_items").delete().eq("order_id", orderId);
+    const { error: delErr } = await supabaseAdmin
+      .from("orders")
+      .delete()
+      .eq("id", orderId)
+      .eq("user_id", accountId)
+      .eq("channel", "pos");
+    if (delErr) throw delErr;
+
+    return res.json({ success: true, deleted: orderId, updated_stocks: updatedStocks });
+  } catch (err: any) {
+    console.error("[POS] DELETE /pos/sales/:id error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível apagar a venda." });
+  }
+});
+
 // GET /api/stock/summary — Stock baixo, valor imobilizado e previsão de rutura (30 dias)
 router.get(["/stock/summary", "/summary"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;

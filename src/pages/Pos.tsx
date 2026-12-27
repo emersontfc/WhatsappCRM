@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { usePlanAccess } from "../lib/usePlanAccess";
+import { confirmAction } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/Card";
@@ -134,6 +135,40 @@ export default function Pos() {
   const [sendModalOrderId, setSendModalOrderId] = useState<string | null>(null);
   const [sendModalPhone, setSendModalPhone] = useState("");
   const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
+  const [deletingSaleId, setDeletingSaleId] = useState<string | null>(null);
+
+  const handleDeleteSale = async (sale: PosSaleHistoryRow) => {
+    const ok = await confirmAction({
+      title: `Apagar venda ${sale.order_number}?`,
+      description: "A venda será removida do histórico e o stock dos produtos vendidos será reposto automaticamente.",
+      confirmLabel: "Apagar e repor stock",
+      variant: "danger",
+    });
+    if (!ok) return;
+
+    setDeletingSaleId(sale.id);
+    try {
+      const res = await apiFetch(`/api/pos/sales/${encodeURIComponent(sale.id)}`, {
+        method: "DELETE",
+      });
+      if (!res?.success) throw new Error(res?.error || "Erro ao apagar venda.");
+      setRecentSales((prev) => prev.filter((s) => s.id !== sale.id));
+      if (confirmation?.order_id === sale.id) setConfirmation(null);
+      if (Array.isArray(res.updated_stocks) && res.updated_stocks.length > 0) {
+        const stockMap = new Map<string, number>(
+          res.updated_stocks.map((u: any) => [String(u.product_id), Number(u.new_stock)])
+        );
+        setProducts((prev) =>
+          prev.map((p) => (stockMap.has(p.id) ? { ...p, stock: stockMap.get(p.id)! } : p))
+        );
+      }
+      toast.success(`Venda ${sale.order_number} apagada e stock reposto!`);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível apagar a venda.");
+    } finally {
+      setDeletingSaleId(null);
+    }
+  };
 
   async function loadData() {
     setLoading(true);
@@ -790,6 +825,15 @@ export default function Pos() {
                       className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300"
                     >
                       <Send size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteSale(s)}
+                      disabled={deletingSaleId === s.id}
+                      title="Apagar venda e repor stock"
+                      className="p-1.5 rounded-lg border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-300 disabled:opacity-50"
+                    >
+                      <Trash2 size={13} />
                     </button>
                   </div>
                 </div>
