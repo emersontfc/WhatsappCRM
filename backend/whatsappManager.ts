@@ -542,6 +542,22 @@ export class WhatsAppManager implements IWhatsAppTransport {
           void touchLeadActivity(userId, saved.contact_id);
         }
 
+        // Reação rápida para feedback visual ao receber áudio ou ficheiro
+        if (
+          !isMe &&
+          !isGroupJid(jid) &&
+          msg.key?.id &&
+          (saved.media_type === "audio" ||
+            saved.media_type === "image" ||
+            saved.media_type === "video" ||
+            saved.media_type === "document")
+        ) {
+          const reactionEmoji = saved.media_type === "audio" ? "🎧" : "👀";
+          void socket
+            .sendMessage(jid, { react: { text: reactionEmoji, key: msg.key } })
+            .catch(() => {});
+        }
+
         // Voice-note transcription: converte áudios recebidos em texto para a IA e automações
         if (
           !isMe &&
