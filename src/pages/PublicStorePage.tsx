@@ -225,12 +225,27 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
   const StockBadge = ({ p }: { p: PublicProduct }) => {
     if (!store.show_stock_badge) return null;
     if (!p.in_stock) {
-      return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">Esgotado</span>;
+      return (
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-600/95 text-white shadow-sm backdrop-blur-sm">
+          <span className="h-1.5 w-1.5 rounded-full bg-white/80" />
+          Esgotado
+        </span>
+      );
     }
     if (p.stock_status === "low_stock") {
-      return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Últimas un.</span>;
+      return (
+        <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/95 text-white shadow-sm backdrop-blur-sm">
+          <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+          Últimas un.
+        </span>
+      );
     }
-    return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Em stock</span>;
+    return (
+      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-600/95 text-white shadow-sm backdrop-blur-sm">
+        <span className="h-1.5 w-1.5 rounded-full bg-emerald-200" />
+        Em stock
+      </span>
+    );
   };
 
   // =========================================================================
@@ -239,100 +254,132 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
   if (productSlug && singleProduct) {
     const img = normalizeImage(singleProduct.image_url);
     return (
-      <div className="min-h-screen bg-slate-50 pb-28">
-        <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-          <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-            <Link to={`/loja/${store.slug}`} className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-700 hover:text-slate-900">
-              <ArrowLeft size={16} />
-              {store.display_name}
+      <div className="min-h-screen bg-gradient-to-b from-slate-100 via-slate-50 to-white pb-28">
+        <header className="bg-white/80 backdrop-blur-xl border-b border-slate-200/80 sticky top-0 z-20">
+          <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+            <Link
+              to={`/loja/${store.slug}`}
+              className="inline-flex items-center gap-2 text-sm font-bold text-slate-800 hover:text-slate-950 transition-colors"
+            >
+              <span className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center">
+                <ArrowLeft size={15} />
+              </span>
+              <span className="truncate">{store.display_name}</span>
             </Link>
             <StockBadge p={singleProduct} />
           </div>
         </header>
 
-        <main className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
-          <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-xs">
-            {img ? (
-              <img src={img} alt={singleProduct.name} className="w-full h-72 sm:h-96 object-cover bg-slate-100" />
-            ) : (
-              <div className="w-full h-56 bg-slate-100 flex items-center justify-center text-slate-300">
-                <ShoppingBag size={48} />
+        <main className="max-w-5xl mx-auto p-4 sm:p-8 space-y-8">
+          <div className="bg-white rounded-[2rem] border border-slate-200/80 overflow-hidden shadow-xl shadow-slate-900/5 grid grid-cols-1 lg:grid-cols-2">
+            <div className="relative bg-slate-100 min-h-[300px] lg:min-h-[480px]">
+              {img ? (
+                <img
+                  src={img}
+                  alt={singleProduct.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-slate-300">
+                  <ShoppingBag size={56} strokeWidth={1.5} />
+                  <span className="text-xs font-semibold text-slate-400">Sem imagem</span>
+                </div>
+              )}
+              <div className="absolute top-4 left-4">
+                <StockBadge p={singleProduct} />
               </div>
-            )}
-            <div className="p-6 space-y-4">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">{singleProduct.category}</p>
-                <h1 className="text-2xl sm:text-3xl font-black text-slate-900 mt-1">
+            </div>
+
+            <div className="p-6 sm:p-10 flex flex-col justify-between gap-6">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full text-white"
+                    style={{ backgroundColor: theme }}
+                  >
+                    {singleProduct.category || "Destaque"}
+                  </span>
+                </div>
+
+                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-950 leading-tight">
                   {singleProduct.headline || singleProduct.name}
                 </h1>
                 {(singleProduct.subheadline || singleProduct.description) && (
-                  <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
                     {singleProduct.subheadline || singleProduct.description}
                   </p>
                 )}
-              </div>
 
-              <div className="flex items-baseline justify-between border-y border-slate-100 py-4">
-                <span className="text-3xl font-black" style={{ color: theme }}>
-                  {fmtPrice(singleProduct.price, singleProduct.currency)}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSingleQty((q) => Math.max(1, q - 1))}
-                    className="h-9 w-9 rounded-xl border border-slate-200 flex items-center justify-center font-bold text-slate-700"
-                  >
-                    <Minus size={15} />
-                  </button>
-                  <span className="w-8 text-center font-black text-slate-900">{singleQty}</span>
-                  <button
-                    type="button"
-                    onClick={() => setSingleQty((q) => q + 1)}
-                    className="h-9 w-9 rounded-xl border border-slate-200 flex items-center justify-center font-bold text-slate-700"
-                  >
-                    <Plus size={15} />
-                  </button>
+                <div className="flex items-center justify-between border-y border-slate-100 py-5 gap-4">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Preço</p>
+                    <span className="text-3xl sm:text-4xl font-black tracking-tight" style={{ color: theme }}>
+                      {fmtPrice(singleProduct.price, singleProduct.currency)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSingleQty((q) => Math.max(1, q - 1))}
+                      className="h-9 w-9 rounded-xl bg-white shadow-sm flex items-center justify-center font-bold text-slate-700 hover:bg-slate-100 transition-colors"
+                    >
+                      <Minus size={15} />
+                    </button>
+                    <span className="w-8 text-center font-black text-slate-900">{singleQty}</span>
+                    <button
+                      type="button"
+                      onClick={() => setSingleQty((q) => q + 1)}
+                      className="h-9 w-9 rounded-xl text-white shadow-sm flex items-center justify-center font-bold transition-transform active:scale-95"
+                      style={{ backgroundColor: theme }}
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
                 </div>
+
+                {singleProduct.benefits.length > 0 && (
+                  <ul className="space-y-2.5">
+                    {singleProduct.benefits.map((b, idx) => (
+                      <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-700">
+                        <CheckCircle2 size={18} className="shrink-0 mt-0.5" style={{ color: theme }} />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
 
-              {singleProduct.benefits.length > 0 && (
-                <ul className="space-y-2">
-                  {singleProduct.benefits.map((b, idx) => (
-                    <li key={idx} className="flex items-start gap-2.5 text-sm text-slate-700">
-                      <CheckCircle2 size={17} className="shrink-0 mt-0.5" style={{ color: theme }} />
-                      <span>{b}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <div className="space-y-3">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+                    <ShieldCheck size={16} style={{ color: theme }} />
+                    Pedido seguro no WhatsApp · Recibo PDF
+                  </span>
+                  {paymentBadges.length > 0 && (
+                    <span className="font-bold text-slate-900">{paymentBadges.join(" · ")}</span>
+                  )}
+                </div>
 
-              <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                <span className="flex items-center gap-1.5 font-semibold">
-                  <ShieldCheck size={15} style={{ color: theme }} />
-                  Atendimento direto no WhatsApp · Recibo PDF
-                </span>
-                <span className="font-bold text-slate-800">{paymentBadges.join(" · ")}</span>
+                <button
+                  type="button"
+                  disabled={!singleProduct.in_stock || ordering}
+                  onClick={() => void submitOrderToWhatsApp([{ product_id: singleProduct.id, quantity: singleQty }])}
+                  className="w-full h-14 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2.5 shadow-xl shadow-slate-900/15 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
+                  style={{ backgroundColor: theme }}
+                >
+                  <MessageCircle size={20} />
+                  {ordering
+                    ? "A preparar pedido..."
+                    : !singleProduct.in_stock
+                      ? "Produto esgotado"
+                      : `${singleProduct.cta_label || "Comprar agora no WhatsApp"} · ${fmtPrice(singleProduct.price * singleQty, singleProduct.currency)}`}
+                </button>
               </div>
-
-              <button
-                type="button"
-                disabled={!singleProduct.in_stock || ordering}
-                onClick={() => void submitOrderToWhatsApp([{ product_id: singleProduct.id, quantity: singleQty }])}
-                className="w-full h-14 rounded-2xl text-white font-black text-base flex items-center justify-center gap-2 shadow-lg disabled:opacity-50"
-                style={{ backgroundColor: theme }}
-              >
-                <MessageCircle size={20} />
-                {ordering
-                  ? "A preparar pedido..."
-                  : !singleProduct.in_stock
-                    ? "Produto esgotado"
-                    : `${singleProduct.cta_label || "Comprar agora no WhatsApp"} (${fmtPrice(singleProduct.price * singleQty, singleProduct.currency)})`}
-              </button>
             </div>
           </div>
 
           <p className="text-center text-[11px] text-slate-400">
-            Powered by <strong>AgentX Pages</strong>
+            Criado com <strong className="text-slate-600">AgentX Pages</strong>
           </p>
         </main>
       </div>
@@ -343,90 +390,172 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
   // LOJA PÚBLICA (/loja/:slug) — Templates: store | offer | menu
   // =========================================================================
   const heroProduct = products[0] || null;
+  const whatsappClean = (store.whatsapp_phone || "").replace(/\D/g, "");
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-28">
+    <div className="min-h-screen bg-slate-50 pb-32">
       {preview && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs font-bold text-amber-900">
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs font-bold text-amber-900 sticky top-0 z-30">
           Modo Pré-visualização (Rascunho) — apenas tu vês esta página antes de publicar.
         </div>
       )}
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-4xl mx-auto px-4 py-5 flex items-center gap-4">
-          {store.logo_url ? (
-            <img
-              src={normalizeImage(store.logo_url) || store.logo_url}
-              alt={store.display_name}
-              className="h-14 w-14 rounded-2xl object-cover border border-slate-200 shrink-0"
-            />
-          ) : (
-            <div
-              className="h-14 w-14 rounded-2xl flex items-center justify-center text-white font-black text-xl shrink-0"
-              style={{ backgroundColor: theme }}
-            >
-              {store.display_name.charAt(0).toUpperCase()}
-            </div>
-          )}
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 truncate">{store.display_name}</h1>
-            {store.tagline && <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{store.tagline}</p>}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-slate-500">
-              {store.location_text && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin size={11} /> {store.location_text}
-                </span>
+
+      {/* Premium Gradient Hero Header */}
+      <header
+        className="relative overflow-hidden text-white"
+        style={{
+          background: `linear-gradient(135deg, ${theme} 0%, #0f172a 125%)`,
+        }}
+      >
+        <div
+          className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full opacity-25 blur-3xl"
+          style={{ backgroundColor: "#ffffff" }}
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full opacity-20 blur-3xl"
+          style={{ backgroundColor: theme }}
+        />
+
+        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 pt-8 pb-12 sm:pt-12 sm:pb-16">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-5 sm:gap-6">
+            {store.logo_url ? (
+              <img
+                src={normalizeImage(store.logo_url) || store.logo_url}
+                alt={store.display_name}
+                className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl object-cover bg-white ring-4 ring-white/25 shadow-2xl shrink-0"
+              />
+            ) : (
+              <div className="h-20 w-20 sm:h-24 sm:w-24 rounded-3xl flex items-center justify-center bg-white/15 backdrop-blur-md ring-4 ring-white/20 text-white font-black text-3xl shadow-2xl shrink-0">
+                {store.display_name.charAt(0).toUpperCase()}
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-wider">
+                <ShieldCheck size={12} className="text-emerald-200" />
+                Loja verificada · AgentX
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
+                {store.display_name}
+              </h1>
+              {store.tagline && (
+                <p className="text-sm sm:text-base text-white/85 max-w-2xl leading-relaxed">
+                  {store.tagline}
+                </p>
               )}
-              {paymentBadges.length > 0 && (
-                <span className="font-semibold text-slate-700">Aceita: {paymentBadges.join(" · ")}</span>
-              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {store.location_text && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full bg-black/20 backdrop-blur-sm border border-white/10">
+                    <MapPin size={12} /> {store.location_text}
+                  </span>
+                )}
+                {paymentBadges.map((pay) => (
+                  <span
+                    key={pay}
+                    className="inline-flex items-center text-[11px] font-bold px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/15"
+                  >
+                    {pay}
+                  </span>
+                ))}
+              </div>
             </div>
+
+            {whatsappClean && (
+              <a
+                href={`https://wa.me/${whatsappClean}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 h-12 px-5 rounded-2xl bg-white text-slate-950 font-black text-xs shadow-xl hover:bg-slate-100 transition-all active:scale-95 shrink-0 self-start sm:self-center"
+              >
+                <MessageCircle size={16} style={{ color: theme }} />
+                Falar no WhatsApp
+              </a>
+            )}
           </div>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto p-4 sm:p-6 space-y-5">
-        {/* Template: OFFER (Hero Landing Page) */}
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 -mt-6 space-y-6 relative z-10">
+        {/* Trust / Info strip */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3 bg-white rounded-2xl border border-slate-200/80 shadow-lg shadow-slate-900/5 p-3 sm:p-4 text-center">
+          <div>
+            <p className="text-base sm:text-lg font-black text-slate-900">{products.length}</p>
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500">
+              {products.length === 1 ? "Produto" : "Produtos"}
+            </p>
+          </div>
+          <div className="border-x border-slate-100">
+            <p className="text-base sm:text-lg font-black text-emerald-600">Direto</p>
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500">Pedido WhatsApp</p>
+          </div>
+          <div>
+            <p className="text-base sm:text-lg font-black text-slate-900">
+              {paymentBadges.length > 0 ? paymentBadges.length : "—"}
+            </p>
+            <p className="text-[10px] sm:text-xs font-medium text-slate-500">Pagamentos</p>
+          </div>
+        </div>
+
+        {/* Template: OFFER (Hero Landing Page — 2-col desktop split) */}
         {store.template === "offer" && heroProduct && (
-          <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
-            {normalizeImage(heroProduct.image_url) && (
-              <img
-                src={normalizeImage(heroProduct.image_url)!}
-                alt={heroProduct.name}
-                className="w-full h-64 sm:h-80 object-cover bg-slate-100"
-              />
-            )}
-            <div className="p-6 space-y-4">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
-                <Sparkles size={12} /> Destaque
-              </span>
-              <h2 className="text-2xl font-black text-slate-900">{heroProduct.headline || heroProduct.name}</h2>
-              {(heroProduct.subheadline || heroProduct.description) && (
-                <p className="text-sm text-slate-600">{heroProduct.subheadline || heroProduct.description}</p>
+          <div className="bg-white rounded-[2rem] border border-slate-200/80 overflow-hidden shadow-xl shadow-slate-900/5 grid grid-cols-1 md:grid-cols-2">
+            <div className="relative bg-slate-100 min-h-[260px] md:min-h-[380px]">
+              {normalizeImage(heroProduct.image_url) ? (
+                <img
+                  src={normalizeImage(heroProduct.image_url)!}
+                  alt={heroProduct.name}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center text-slate-300">
+                  <Sparkles size={48} />
+                </div>
               )}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-3xl font-black" style={{ color: theme }}>
-                  {fmtPrice(heroProduct.price, heroProduct.currency)}
+              <div className="absolute top-4 left-4 flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-amber-400 text-slate-950 shadow-md">
+                  <Sparkles size={12} /> Oferta em destaque
                 </span>
-                <StockBadge p={heroProduct} />
               </div>
-              {heroProduct.benefits.length > 0 && (
-                <ul className="space-y-1.5">
-                  {heroProduct.benefits.map((b, i) => (
-                    <li key={i} className="flex items-center gap-2 text-sm text-slate-700">
-                      <CheckCircle2 size={15} style={{ color: theme }} /> {b}
-                    </li>
-                  ))}
-                </ul>
-              )}
+            </div>
+            <div className="p-6 sm:p-8 flex flex-col justify-between gap-5">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    {heroProduct.category || "Destaque"}
+                  </span>
+                  <StockBadge p={heroProduct} />
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-black text-slate-950 leading-tight">
+                  {heroProduct.headline || heroProduct.name}
+                </h2>
+                {(heroProduct.subheadline || heroProduct.description) && (
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    {heroProduct.subheadline || heroProduct.description}
+                  </p>
+                )}
+                <p className="text-3xl sm:text-4xl font-black tracking-tight pt-1" style={{ color: theme }}>
+                  {fmtPrice(heroProduct.price, heroProduct.currency)}
+                </p>
+                {heroProduct.benefits.length > 0 && (
+                  <ul className="space-y-2 pt-1">
+                    {heroProduct.benefits.map((b, i) => (
+                      <li key={i} className="flex items-start gap-2 text-sm text-slate-700">
+                        <CheckCircle2 size={16} className="shrink-0 mt-0.5" style={{ color: theme }} />
+                        <span>{b}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <button
                 type="button"
                 disabled={!heroProduct.in_stock || ordering}
                 onClick={() => void submitOrderToWhatsApp([{ product_id: heroProduct.id, quantity: 1 }])}
-                className="w-full h-13 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-md"
+                className="w-full h-14 rounded-2xl text-white font-black text-sm flex items-center justify-center gap-2 shadow-xl shadow-slate-900/15 transition-all hover:brightness-110 active:scale-[0.99] disabled:opacity-50"
                 style={{ backgroundColor: theme }}
               >
-                <MessageCircle size={18} />
+                <MessageCircle size={19} />
                 {heroProduct.cta_label || "Comprar agora no WhatsApp"}
               </button>
             </div>
@@ -609,23 +738,26 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
         </p>
       </main>
 
-      {/* Floating WhatsApp Cart Button */}
+        {/* Floating WhatsApp Cart Button */}
       {cartItems.length > 0 && (
-        <div className="fixed bottom-4 left-4 right-4 z-30 flex justify-center">
+        <div className="fixed bottom-5 left-4 right-4 z-30 flex justify-center">
           <button
             type="button"
             disabled={ordering}
             onClick={() =>
               void submitOrderToWhatsApp(cartItems.map((it) => ({ product_id: it.product.id, quantity: it.qty })))
             }
-            className="w-full max-w-md h-14 px-5 rounded-2xl text-white font-black text-sm shadow-2xl flex items-center justify-between gap-3"
+            className="w-full max-w-md h-15 px-5 rounded-2xl text-white font-black text-sm shadow-2xl shadow-slate-900/30 flex items-center justify-between gap-3 transition-transform active:scale-[0.99] ring-1 ring-white/20"
             style={{ backgroundColor: theme }}
           >
-            <span className="flex items-center gap-2">
-              <MessageCircle size={19} />
-              {ordering ? "A preparar..." : `Pedir no WhatsApp (${cartItems.reduce((a, b) => a + b.qty, 0)})`}
+            <span className="flex items-center gap-2.5">
+              <span className="h-7 min-w-[28px] px-1.5 rounded-xl bg-white/20 flex items-center justify-center text-xs font-black">
+                {cartItems.reduce((a, b) => a + b.qty, 0)}
+              </span>
+              <MessageCircle size={18} />
+              {ordering ? "A preparar..." : "Pedir no WhatsApp"}
             </span>
-            <span>{fmtPrice(cartTotal)}</span>
+            <span className="text-base font-black">{fmtPrice(cartTotal)}</span>
           </button>
         </div>
       )}
