@@ -25,7 +25,7 @@ import posRoutes from "./backend/routes/pos.ts";
 import receiptsRoutes from "./backend/routes/receipts.ts";
 import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import teamRoutes from "./backend/routes/team.ts";
-import plansRoutes, { handleGetPlanCatalog, handleGetAddonCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler, adminListAddonsHandler, adminUpdateAddonHandler } from "./backend/routes/plans.ts";
+import plansRoutes, { fetchPlanCatalog, handleGetPlanCatalog, handleGetAddonCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler, adminListAddonsHandler, adminUpdateAddonHandler } from "./backend/routes/plans.ts";
 import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
@@ -124,20 +124,21 @@ async function startServer() {
   app.use("/api/leads", authenticate, leadRoutes);
   app.use("/api/auth", authRoutes);
   
-  // Public Plans Route
-  app.get("/api/plans", async (req, res) => {
+  // Public Plans Route (backed by plan_catalog with safe fallback)
+  app.get("/api/plans", async (_req, res) => {
     try {
-      if (!supabaseAdmin) throw new Error("Database not connected");
-      const { data, error } = await supabaseAdmin
-        .from("plans")
-        .select("*")
-        .order("price", { ascending: true });
-        
-      if (error) throw error;
+      const catalog = await fetchPlanCatalog(true);
+      const data = catalog.map((row) => ({
+        ...row,
+        // Legacy aliases for backward compatibility
+        price: row.monthly_price_mt ?? 0,
+        price_mt: row.monthly_price_mt,
+        duration_days: 30,
+      }));
       res.json({ success: true, data });
     } catch (err: any) {
-      console.error("Failed to fetch plans:", err);
-      res.status(500).json({ success: false, error: err.message });
+      console.error("Failed to fetch plans from plan_catalog:", err);
+      res.status(500).json({ success: false, error: err?.message || "Erro ao carregar planos." });
     }
   });
   
@@ -270,8 +271,13 @@ async function startServer() {
           html = `${envScript}\n${html}`;
         }
 
+        const origin = (process.env.APP_URL || `${req.protocol}://${req.get("host") || ""}`).replace(/\/+$/, "");
+        const canonicalPath = req.path === "/" ? "/" : req.path.replace(/\/+$/, "");
+        const canonicalUrl = `${origin}${canonicalPath}`.replace(/"/g, "&quot;");
+        const canonicalTag = `<link rel="canonical" href="${canonicalUrl}" />`;
+        html = html.replace(/<link\s+rel=["']canonical["'][^>]*>/gi, "").replace("</head>", `    ${canonicalTag}\n  </head>`);
+
         if (req.path.startsWith("/loja/")) {
-          const origin = (process.env.APP_URL || `${req.protocol}://${req.get("host") || ""}`).replace(/\/+$/, "");
           const ogTags = await buildStoreOgTags(req.path, origin);
           if (ogTags) {
             html = html.replace(/<title>.*?<\/title>/i, "").replace("</head>", `    ${ogTags}\n  </head>`);

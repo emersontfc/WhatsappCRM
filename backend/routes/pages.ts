@@ -136,7 +136,7 @@ pagesRouter.get("/settings", async (req: AuthRequest, res) => {
     const [{ data: store, error }, { data: company }, { data: userRow }, access] = await Promise.all([
       supabaseAdmin.from("store_pages").select("*").eq("user_id", userId).maybeSingle(),
       supabaseAdmin.from("company_profile").select("name, settings").eq("user_id", userId).maybeSingle(),
-      supabaseAdmin.from("users").select("phone, full_name").eq("id", userId).maybeSingle(),
+      supabaseAdmin.from("users").select("phone, name").eq("id", userId).maybeSingle(),
       canUsePlanFeature(userId, "pages", req.user?.email).catch(() => ({
         allowed: false,
         expired: false,
@@ -153,7 +153,7 @@ pagesRouter.get("/settings", async (req: AuthRequest, res) => {
           hasAccess: access.allowed,
           data: null,
           defaults: {
-            display_name: company?.name || userRow?.full_name || "Minha Loja",
+            display_name: company?.name || userRow?.name || "Minha Loja",
             logo_url: (company?.settings as any)?.logo_url || "",
             whatsapp_phone: userRow?.phone || "",
           },
@@ -168,7 +168,7 @@ pagesRouter.get("/settings", async (req: AuthRequest, res) => {
       hasAccess: access.allowed,
       data: store ?? null,
       defaults: {
-        display_name: company?.name || userRow?.full_name || "Minha Loja",
+        display_name: company?.name || userRow?.name || "Minha Loja",
         logo_url: (company?.settings as any)?.logo_url || "",
         whatsapp_phone: userRow?.phone || "",
       },
@@ -480,7 +480,7 @@ pagesRouter.get("/preview", async (req: AuthRequest, res) => {
       await Promise.all([
         supabaseAdmin.from("store_pages").select("*").eq("user_id", userId).maybeSingle(),
         supabaseAdmin.from("company_profile").select("name, settings").eq("user_id", userId).maybeSingle(),
-        supabaseAdmin.from("users").select("phone, full_name").eq("id", userId).maybeSingle(),
+        supabaseAdmin.from("users").select("phone, name").eq("id", userId).maybeSingle(),
         supabaseAdmin
           .from("products")
           .select("id, name, description, price, currency, category, stock, track_stock, image_url")
@@ -493,7 +493,7 @@ pagesRouter.get("/preview", async (req: AuthRequest, res) => {
           .eq("user_id", userId),
       ]);
 
-    const fallbackName = company?.name || userRow?.full_name || "Minha Loja";
+    const fallbackName = company?.name || userRow?.name || "Minha Loja";
     const s = (!error && store)
       ? store
       : {

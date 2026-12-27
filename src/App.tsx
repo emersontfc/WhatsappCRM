@@ -1,4 +1,21 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from "react-router-dom";
+
+function CanonicalUpdater() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const origin = window.location.origin;
+    const cleanPath = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+    const href = `${origin}${cleanPath}`;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "canonical";
+      document.head.appendChild(link);
+    }
+    link.href = href;
+  }, [pathname]);
+  return null;
+}
 import { lazy, Suspense, useState, useEffect } from "react";
 import { Toaster } from "sonner";
 import { supabase, supabaseConfigured } from "./supabase";
@@ -83,6 +100,7 @@ export default function App() {
 
   return (
     <Router>
+      <CanonicalUpdater />
       <Toaster position="top-right" richColors />
       <ConfirmDialogHost />
       <IdleSessionGuard user={user} />

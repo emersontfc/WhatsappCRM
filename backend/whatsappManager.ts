@@ -975,21 +975,29 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
       let savedMsg = null;
       try {
-        const { data: inserted, error: insertError } = await supabaseAdmin.from("messages").insert({
-          user_id: userId,
-          contact_id: contactId,
-          text: text,
-          type: msg.key.fromMe ? "outbound" : "inbound",
-          timestamp: validTimestamp,
-          msg_id: msgId || `gen-${Date.now()}-${Math.random().toString(36).substring(7)}`,
-          media_url: mediaUrl || null,
-          media_type: mediaType || null,
-          media_mimetype: mediaMimetype || null,
-          media_filename: mediaFilename || null,
-          ...(options.liveIngress && { agentx_live_ingress: true }),
-          ...(options.replyToMessageId && { reply_to_message_id: options.replyToMessageId }),
-          is_read: msg.key.fromMe ? true : false
-        }).select().maybeSingle();
+        const finalMsgId = msgId || `gen-${Date.now()}-${Math.random().toString(36).substring(7)}`;
+        const { data: inserted, error: insertError } = await supabaseAdmin
+          .from("messages")
+          .upsert(
+            {
+              user_id: userId,
+              contact_id: contactId,
+              text: text,
+              type: msg.key.fromMe ? "outbound" : "inbound",
+              timestamp: validTimestamp,
+              msg_id: finalMsgId,
+              media_url: mediaUrl || null,
+              media_type: mediaType || null,
+              media_mimetype: mediaMimetype || null,
+              media_filename: mediaFilename || null,
+              ...(options.liveIngress && { agentx_live_ingress: true }),
+              ...(options.replyToMessageId && { reply_to_message_id: options.replyToMessageId }),
+              is_read: msg.key.fromMe ? true : false,
+            },
+            { onConflict: "user_id,msg_id", ignoreDuplicates: true }
+          )
+          .select()
+          .maybeSingle();
 
         if (insertError) {
           if (insertError.code === "23505" && msgId) {
@@ -997,8 +1005,11 @@ export class WhatsAppManager implements IWhatsAppTransport {
             if (existing) return existing;
           }
           console.error(`[WhatsApp] Error persisting message for user ${userId}, msg_id ${msgId}:`, insertError.message);
-        } else {
+        } else if (inserted) {
           savedMsg = inserted;
+        } else if (msgId) {
+          // Row already existed (ignoreDuplicates: true)
+          savedMsg = await findExisting();
         }
       } catch (err: any) {
         console.error(`[WhatsApp] Database insert exception for msg ${msgId}:`, err.message);
@@ -1114,6 +1125,14 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
   getSession(userId: string) {
     return this.sessions.get(userId);
+  }
+
+  getTotalConnectedSessionsCount(): number {
+    let count = 0;
+    for (const session of this.sessions.values()) {
+      if (session.status === "connected") count += 1;
+    }
+    return count;
   }
 
   normalizePairingPhone(rawPhone: string): string {

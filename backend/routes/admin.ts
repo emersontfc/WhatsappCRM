@@ -2,6 +2,7 @@ import express from "express";
 import { statfs } from "node:fs/promises";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authorizeAdmin, AuthRequest } from "../middleware/auth.ts";
+import { whatsappManager } from "../whatsappManager.ts";
 
 const router = express.Router();
 
@@ -688,14 +689,14 @@ router.get("/health", async (_req, res) => {
       usersPlanRes,
       pendingUpgradesRes,
     ] = await Promise.all([
-      supabaseAdmin.from("whatsapp_sessions").select("status"),
+      supabaseAdmin.from("whatsapp_sessions").select("user_id"),
       supabaseAdmin.from("scheduled_messages").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabaseAdmin.from("scheduled_status").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabaseAdmin.from("scheduled_messages").select("id", { count: "exact", head: true }).eq("status", "failed"),
       supabaseAdmin.from("scheduled_status").select("id", { count: "exact", head: true }).eq("status", "failed"),
       supabaseAdmin.from("niche_report_logs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("sent_at", todayStart.toISOString()),
       supabaseAdmin.from("logs").select("id, category, message, created_at").eq("level", "error").order("created_at", { ascending: false }).limit(15),
-      supabaseAdmin.from("users").select("id, email, full_name, role, plan, expires_at"),
+      supabaseAdmin.from("users").select("id, email, name, role, plan, expires_at"),
       supabaseAdmin.from("plan_upgrade_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     ]);
 
@@ -713,7 +714,7 @@ router.get("/health", async (_req, res) => {
     for (const u of (usersPlanRes.data ?? []) as Array<{
       id?: string;
       email?: string;
-      full_name?: string;
+      name?: string;
       role?: string;
       plan?: string;
       expires_at?: string | null;
@@ -725,7 +726,7 @@ router.get("/health", async (_req, res) => {
       const expired = Boolean(isPaidTier && Number.isFinite(expMs) && expMs < nowMs);
 
       if (isPaidTier && Number.isFinite(expMs) && u.id) {
-        const displayName = (u.full_name && u.full_name.trim()) || (u.email || "").split("@")[0] || "Cliente";
+        const displayName = (u.name && u.name.trim()) || (u.email || "").split("@")[0] || "Cliente";
         if (expired && nowMs - expMs <= 30 * DAY_MS) {
           retention.recentlyExpired.push({
             id: String(u.id),
@@ -772,9 +773,9 @@ router.get("/health", async (_req, res) => {
     retention.recentlyExpired = retention.recentlyExpired.slice(0, 20);
     revenue.pendingUpgrades = pendingUpgradesRes.count ?? 0;
 
-    const sessions = (sessionsRes.data ?? []) as Array<{ status?: string }>;
+    const sessions = (sessionsRes.data ?? []) as Array<{ user_id?: string }>;
     totalSessions = sessions.length;
-    connected = sessions.filter((s) => String(s.status || "").toLowerCase() === "connected").length;
+    connected = whatsappManager.getTotalConnectedSessionsCount();
     scheduledPending = (pendingMsgRes.count ?? 0) + (pendingStatusRes.count ?? 0);
     scheduledFailed = (failedMsgRes.count ?? 0) + (failedStatusRes.count ?? 0);
     reportsFailedToday = reportsFailRes.count ?? 0;

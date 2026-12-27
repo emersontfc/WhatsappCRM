@@ -81,7 +81,7 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
     const [companyRes, sellerRes] = await Promise.all([
       supabaseAdmin
         .from("company_profile")
-        .select("business_name, niche, business_hours, address, delivery_info, description, faq, timezone")
+        .select("name, type, description, timezone, settings")
         .eq("user_id", userId)
         .maybeSingle(),
       supabaseAdmin
@@ -92,7 +92,8 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
     ]);
 
     const company = companyRes.data;
-    activeNiche = company?.niche || undefined;
+    const settings = (company?.settings && typeof company.settings === "object" ? company.settings : {}) as Record<string, any>;
+    activeNiche = company?.type || undefined;
     const seller = sellerRes.data;
     const activeMethods = seller?.payment_destinations
       ? Object.keys(seller.payment_destinations).filter((k) => Boolean(seller.payment_destinations[k]?.recipient))
@@ -100,13 +101,13 @@ export async function buildAgentBusinessAndCustomerContext(input: AgentContextIn
 
     if (company || activeMethods.length > 0) {
       const companyInfo = {
-        empresa: company?.business_name || undefined,
-        segmento: company?.niche || undefined,
-        horario: company?.business_hours || undefined,
-        localizacao: company?.address || undefined,
-        entregas: company?.delivery_info || undefined,
+        empresa: company?.name || undefined,
+        segmento: company?.type || undefined,
+        horario: settings.business_hours || settings.opening_hours || undefined,
+        localizacao: settings.address || settings.location || undefined,
+        entregas: settings.delivery_info || undefined,
         sobre: company?.description || undefined,
-        faq: company?.faq || undefined,
+        faq: settings.faq || undefined,
         metodos_pagamento_ativos: activeMethods.length > 0 ? activeMethods : undefined,
       };
       sections.push(`DADOS DA EMPRESA:\n${JSON.stringify(companyInfo)}`);
