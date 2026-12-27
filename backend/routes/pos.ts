@@ -2,6 +2,8 @@ import express from "express";
 import { randomBytes } from "node:crypto";
 import { loadCommerceScope, requireCommerceRole, type CommerceRequest } from "../middleware/commerceScope.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { normalizeContactPhone } from "../../shared/contactPhone.ts";
+import { sendOrderReceiptViaWhatsApp } from "./receipts.ts";
 
 const router = express.Router();
 router.use(loadCommerceScope);
@@ -210,7 +212,162 @@ async function executePosSaleItem(params: {
   };
 }
 
-// POST /api/pos/sales — Regista venda de balcão paga (1 item ou lista de itens)
+async function executePosMultiItemSale(params: {
+  accountId: string;
+  actorId: string;
+  items: PosItemInput[];
+  paymentMethod: string;
+  posNote: string | null;
+  customerPhone: string | null;
+  allowNegative: boolean;
+}) {
+  const { accountId, actorId, items, paymentMethod, posNote, customerPhone, allowNegative } = params;
+
+  // Consolidate duplicate product IDs
+  const qtyByProduct = new Map<string, number>();
+  for (const it of items) {
+    qtyByProduct.set(it.product_id, (qtyByProduct.get(it.product_id) ?? 0) + it.quantity);
+  }
+  const productIds = [...qtyByProduct.keys()];
+
+  const { data: products, error: prodErr } = await supabaseAdmin
+    .from("products")
+    .select("id, name, price, currency, stock, unit_cost, track_stock")
+    .eq("user_id", accountId)
+    .in("id", productIds);
+
+  if (prodErr) throw prodErr;
+  const prodMap = new Map<string, any>();
+  for (const p of products ?? []) prodMap.set(String((p as any).id), p);
+
+  // Validate ALL items before writing anything
+  const plan: Array<{
+    product: any;
+    quantity: number;
+    previousStock: number;
+    newStock: number;
+    unitPrice: number;
+    lineTotal: number;
+    trackStock: boolean;
+  }> = [];
+
+  for (const [productId, quantity] of qtyByProduct.entries()) {
+    const product = prodMap.get(productId);
+    if (!product) {
+      const err = new Error("Um dos produtos selecionados não foi encontrado.");
+      (err as any).status = 404;
+      throw err;
+    }
+    const trackStock = product.track_stock !== false;
+    const previousStock = Number(product.stock ?? 0);
+    const newStock = trackStock ? previousStock - quantity : previousStock;
+    if (trackStock && !allowNegative && newStock < 0) {
+      const err = new Error(
+        `Stock insuficiente para "${product.name}". Disponível: ${previousStock} un.`
+      );
+      (err as any).status = 409;
+      throw err;
+    }
+    const unitPrice = Number(product.price ?? 0);
+    plan.push({
+      product,
+      quantity,
+      previousStock,
+      newStock,
+      unitPrice,
+      lineTotal: Number((unitPrice * quantity).toFixed(2)),
+      trackStock,
+    });
+  }
+
+  const totalAmount = Number(plan.reduce((acc, row) => acc + row.lineTotal, 0).toFixed(2));
+  const currency = String(plan[0]?.product?.currency || "MT");
+  const orderNumber = `PDV-${randomBytes(4).toString("hex").toUpperCase()}`;
+
+  // Deduct stock per item
+  const nowIso = new Date().toISOString();
+  for (const row of plan) {
+    if (!row.trackStock) continue;
+    const { error: updErr } = await supabaseAdmin
+      .from("products")
+      .update({ stock: row.newStock, updated_at: nowIso })
+      .eq("id", row.product.id)
+      .eq("user_id", accountId);
+    if (updErr) throw updErr;
+  }
+
+  // Create 1 consolidated order so 1 PDF receipt lists ALL items
+  const { data: order, error: ordErr } = await supabaseAdmin
+    .from("orders")
+    .insert({
+      user_id: accountId,
+      order_number: orderNumber,
+      customer_name: "Cliente de balcão",
+      customer_phone: customerPhone || "",
+      total_amount: totalAmount,
+      currency,
+      status: "paid",
+      channel: "pos",
+      payment_method: paymentMethod,
+      payment_status: "paid",
+      pos_note: posNote,
+      recorded_by: actorId,
+      created_at: nowIso,
+      updated_at: nowIso,
+    })
+    .select("id, order_number")
+    .single();
+  if (ordErr || !order) throw ordErr || new Error("Falha ao criar pedido PDV.");
+
+  await supabaseAdmin.from("order_items").insert(
+    plan.map((row) => ({
+      order_id: order.id,
+      product_id: row.product.id,
+      product_name: row.product.name,
+      quantity: row.quantity,
+      unit_price: row.unitPrice,
+      total_price: row.lineTotal,
+    }))
+  );
+
+  for (const row of plan) {
+    if (!row.trackStock) continue;
+    await supabaseAdmin.from("stock_movements").insert({
+      user_id: accountId,
+      product_id: row.product.id,
+      movement_type: "pos_sale",
+      quantity_delta: -row.quantity,
+      previous_stock: row.previousStock,
+      new_stock: row.newStock,
+      unit_cost: row.product.unit_cost ?? null,
+      unit_price: row.unitPrice,
+      order_id: order.id,
+      note: posNote || `Venda de balcão ${order.order_number}`,
+      created_by: actorId,
+    });
+  }
+
+  return {
+    order_id: String(order.id),
+    order_number: String(order.order_number),
+    total_amount: totalAmount,
+    currency,
+    payment_method: paymentMethod,
+    payment_status: "paid",
+    channel: "pos",
+    items: plan.map((row) => ({
+      product_id: String(row.product.id),
+      product_name: String(row.product.name),
+      quantity: row.quantity,
+      unit_price: row.unitPrice,
+      total_amount: row.lineTotal,
+      previous_stock: row.previousStock,
+      new_stock: row.newStock,
+    })),
+  };
+}
+
+// POST /api/pos/sales — Regista venda de balcão paga (1 item ou carrinho multi-item consolidado)
 router.post(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId, actorId } = req.commerce!;
   const body = req.body ?? {};
@@ -219,6 +376,9 @@ router.post(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, re
   const paymentMethod = VALID_PAYMENT_METHODS.has(paymentMethodRaw) ? paymentMethodRaw : "cash";
   const posNote = typeof body.pos_note === "string" && body.pos_note.trim() ? body.pos_note.trim().slice(0, 500) : null;
   const allowNegative = body.allow_negative === true;
+  const rawPhone = typeof body.customer_phone === "string" ? body.customer_phone.trim() : "";
+  const customerPhone = rawPhone ? normalizeContactPhone(rawPhone) || null : null;
+  const sendWhatsAppReceipt = body.send_whatsapp_receipt === true;
 
   let items: PosItemInput[] = [];
   if (Array.isArray(body.items) && body.items.length > 0) {
@@ -248,30 +408,76 @@ router.post(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, re
   }
 
   try {
-    const results: PosSaleResult[] = [];
-    for (const item of items) {
+    let orderId = "";
+    let responsePayload: any;
+    let totalAmount = 0;
+
+    if (items.length === 1) {
       const r = await executePosSaleItem({
         accountId,
         actorId,
-        productId: item.product_id,
-        quantity: item.quantity,
+        productId: items[0].product_id,
+        quantity: items[0].quantity,
         paymentMethod,
         posNote,
         allowNegative,
       });
-      results.push(r);
+      orderId = r.order_id;
+      totalAmount = r.total_amount;
+      if (customerPhone && orderId) {
+        await supabaseAdmin
+          .from("orders")
+          .update({ customer_phone: customerPhone })
+          .eq("id", orderId)
+          .eq("user_id", accountId);
+      }
+      responsePayload = {
+        ...r,
+        items: [
+          {
+            product_id: r.product_id,
+            product_name: r.product_name,
+            quantity: r.quantity,
+            unit_price: r.unit_price,
+            total_amount: r.total_amount,
+            previous_stock: r.previous_stock,
+            new_stock: r.new_stock,
+          },
+        ],
+      };
+    } else {
+      const consolidated = await executePosMultiItemSale({
+        accountId,
+        actorId,
+        items,
+        paymentMethod,
+        posNote,
+        customerPhone,
+        allowNegative,
+      });
+      orderId = consolidated.order_id;
+      totalAmount = consolidated.total_amount;
+      responsePayload = consolidated;
     }
 
-    const totalAmount = Number(results.reduce((acc, r) => acc + r.total_amount, 0).toFixed(2));
+    let receiptSent = false;
+    if (customerPhone && orderId && sendWhatsAppReceipt) {
+      const sentRes = await sendOrderReceiptViaWhatsApp(accountId, orderId, customerPhone, "a4").catch(() => ({
+        sent: false,
+      }));
+      receiptSent = Boolean(sentRes?.sent);
+    }
+
     return res.status(201).json({
       success: true,
-      data: results.length === 1 ? results[0] : results,
+      data: responsePayload,
       summary: {
-        count: results.length,
+        count: items.length,
         total_amount: totalAmount,
         payment_method: paymentMethod,
         payment_status: "paid",
         channel: "pos",
+        receipt_sent: receiptSent,
       },
     });
   } catch (err: any) {

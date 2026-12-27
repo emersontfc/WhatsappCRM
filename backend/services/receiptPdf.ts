@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import fs from "node:fs";
 import path from "node:path";
 
-export type ReceiptFormat = "a4" | "thermal";
+export type ReceiptFormat = "a4" | "thermal" | "thermal58";
 
 export interface ReceiptCompanyInfo {
   name: string;
@@ -314,22 +314,31 @@ function buildA4Receipt(doc: PDFKit.PDFDocument, data: ReceiptData, logoBuf: Buf
     });
 }
 
-function buildThermalReceipt(doc: PDFKit.PDFDocument, data: ReceiptData, logoBuf: Buffer | null) {
-  const W = doc.page.width; // 226.77pt = 80mm
-  const M = 14;
+function buildThermalReceipt(
+  doc: PDFKit.PDFDocument,
+  data: ReceiptData,
+  logoBuf: Buffer | null,
+  narrow = false
+) {
+  const W = doc.page.width; // 226.77pt = 80mm | 164.41pt = 58mm
+  const M = narrow ? 10 : 14;
   const cw = W - M * 2;
-  let y = 16;
+  const titleSize = narrow ? 10 : 12;
+  const bodySize = narrow ? 6.8 : 7.5;
+  const itemSize = narrow ? 7.2 : 8;
+  const logoSize = narrow ? 32 : 42;
+  let y = narrow ? 12 : 16;
 
   if (logoBuf) {
     try {
-      doc.image(logoBuf, (W - 42) / 2, y, { fit: [42, 42] });
-      y += 48;
+      doc.image(logoBuf, (W - logoSize) / 2, y, { fit: [logoSize, logoSize] });
+      y += logoSize + 6;
     } catch {}
   }
 
-  doc.font("Helvetica-Bold").fontSize(12).fillColor("#0f172a").text(data.company.name || "Empresa", M, y, { width: cw, align: "center" });
+  doc.font("Helvetica-Bold").fontSize(titleSize).fillColor("#0f172a").text(data.company.name || "Empresa", M, y, { width: cw, align: "center" });
   y = doc.y + 2;
-  doc.font("Helvetica").fontSize(7.5).fillColor("#475569");
+  doc.font("Helvetica").fontSize(bodySize).fillColor("#475569");
   if (data.company.nuit) {
     doc.text(`NUIT: ${data.company.nuit}`, M, y, { width: cw, align: "center" });
     y = doc.y + 1;
@@ -343,51 +352,51 @@ function buildThermalReceipt(doc: PDFKit.PDFDocument, data: ReceiptData, logoBuf
     y = doc.y + 1;
   }
 
-  y += 6;
+  y += 5;
   doc.moveTo(M, y).lineTo(W - M, y).dash(2, { space: 2 }).strokeColor("#cbd5e1").stroke().undash();
-  y += 7;
+  y += 6;
 
-  doc.font("Helvetica-Bold").fontSize(8.5).fillColor("#0f172a").text(`RECIBO ${data.receiptNumber}`, M, y, { width: cw, align: "center" });
+  doc.font("Helvetica-Bold").fontSize(itemSize).fillColor("#0f172a").text(`RECIBO ${data.receiptNumber}`, M, y, { width: cw, align: "center" });
   y = doc.y + 1;
-  doc.font("Helvetica").fontSize(7).fillColor("#475569").text(`${fmtDateMZ(data.issuedAt)} · Ref: ${data.orderNumber}`, M, y, { width: cw, align: "center" });
-  y = doc.y + 6;
+  doc.font("Helvetica").fontSize(narrow ? 6.3 : 7).fillColor("#475569").text(`${fmtDateMZ(data.issuedAt)} · ${data.orderNumber}`, M, y, { width: cw, align: "center" });
+  y = doc.y + 5;
   if (data.customerName) {
     doc.text(`Cliente: ${data.customerName}`, M, y, { width: cw });
     y = doc.y + 2;
   }
 
   doc.moveTo(M, y).lineTo(W - M, y).dash(2, { space: 2 }).strokeColor("#cbd5e1").stroke().undash();
-  y += 7;
+  y += 6;
 
   for (const it of data.items) {
-    doc.font("Helvetica-Bold").fontSize(8).fillColor("#0f172a").text(`${it.quantity}× ${it.name}`, M, y, { width: cw });
+    doc.font("Helvetica-Bold").fontSize(itemSize).fillColor("#0f172a").text(`${it.quantity}× ${it.name}`, M, y, { width: cw });
     y = doc.y + 1;
-    doc.font("Helvetica").fontSize(7.5).fillColor("#475569").text(fmtMT(it.totalPrice, data.currency), M, y, { width: cw, align: "right" });
-    y = doc.y + 4;
+    doc.font("Helvetica").fontSize(bodySize).fillColor("#475569").text(fmtMT(it.totalPrice, data.currency), M, y, { width: cw, align: "right" });
+    y = doc.y + 3;
   }
 
   doc.moveTo(M, y).lineTo(W - M, y).dash(2, { space: 2 }).strokeColor("#cbd5e1").stroke().undash();
-  y += 7;
+  y += 6;
 
-  doc.font("Helvetica-Bold").fontSize(11).fillColor("#0f172a").text("TOTAL", M, y, { continued: false });
+  doc.font("Helvetica-Bold").fontSize(narrow ? 9.5 : 11).fillColor("#0f172a").text("TOTAL", M, y, { continued: false });
   doc.text(fmtMT(data.totalAmount, data.currency), M, y, { width: cw, align: "right" });
   y = doc.y + 4;
-  doc.font("Helvetica").fontSize(7.5).fillColor("#059669").text(
-    `Pagamento: ${METHOD_LABEL[data.paymentMethod] || data.paymentMethod} (${data.paymentStatus === "paid" ? "PAGO" : "PENDENTE"})`,
+  doc.font("Helvetica").fontSize(bodySize).fillColor("#059669").text(
+    `${METHOD_LABEL[data.paymentMethod] || data.paymentMethod} (${data.paymentStatus === "paid" ? "PAGO" : "PENDENTE"})`,
     M,
     y,
     { width: cw, align: "center" }
   );
-  y = doc.y + 10;
+  y = doc.y + 9;
 
-  doc.font("Helvetica").fontSize(7).fillColor("#64748b").text(
+  doc.font("Helvetica").fontSize(narrow ? 6.3 : 7).fillColor("#64748b").text(
     data.company.footer || "Obrigado pela preferência!",
     M,
     y,
     { width: cw, align: "center" }
   );
   y = doc.y + 2;
-  doc.fontSize(6.5).fillColor("#94a3b8").text("AgentX 2.0 by Kazix", M, y, { width: cw, align: "center" });
+  doc.fontSize(narrow ? 5.8 : 6.5).fillColor("#94a3b8").text("AgentX 2.0 by Kazix", M, y, { width: cw, align: "center" });
 }
 
 export async function generateReceiptPdfBuffer(
@@ -397,10 +406,12 @@ export async function generateReceiptPdfBuffer(
   const logoBuf = await loadLogoBuffer(data.company.logoUrl);
 
   return new Promise<Buffer>((resolve, reject) => {
-    const isThermal = format === "thermal";
-    const thermalHeight = Math.max(360, 250 + data.items.length * 36);
+    const isThermal = format === "thermal" || format === "thermal58";
+    const isNarrow = format === "thermal58";
+    const pageWidth = isNarrow ? 164.41 : 226.77;
+    const thermalHeight = Math.max(320, 240 + data.items.length * (isNarrow ? 32 : 36));
     const doc = new PDFDocument({
-      size: isThermal ? [226.77, thermalHeight] : "A4",
+      size: isThermal ? [pageWidth, thermalHeight] : "A4",
       margin: 0,
       info: {
         Title: `Recibo ${data.receiptNumber}`,
@@ -414,7 +425,7 @@ export async function generateReceiptPdfBuffer(
     doc.on("error", reject);
 
     if (isThermal) {
-      buildThermalReceipt(doc, data, logoBuf);
+      buildThermalReceipt(doc, data, logoBuf, isNarrow);
     } else {
       buildA4Receipt(doc, data, logoBuf);
     }

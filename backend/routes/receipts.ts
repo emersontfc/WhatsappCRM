@@ -66,10 +66,16 @@ async function loadReceiptDataForOrder(accountId: string, orderId: string): Prom
   };
 }
 
-// GET /api/receipts/:orderId/pdf?format=a4|thermal
+function parseReceiptFormat(raw: unknown): ReceiptFormat {
+  if (raw === "thermal58") return "thermal58";
+  if (raw === "thermal") return "thermal";
+  return "a4";
+}
+
+// GET /api/receipts/:orderId/pdf?format=a4|thermal|thermal58
 router.get("/:orderId/pdf", salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
-  const format: ReceiptFormat = req.query.format === "thermal" ? "thermal" : "a4";
+  const format = parseReceiptFormat(req.query.format);
 
   try {
     const data = await loadReceiptDataForOrder(accountId, String(req.params.orderId));
@@ -126,7 +132,7 @@ export async function sendOrderReceiptViaWhatsApp(
 // POST /api/receipts/:orderId/send — Envia o recibo PDF pelo WhatsApp
 router.post("/:orderId/send", salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
-  const format: ReceiptFormat = req.body?.format === "thermal" ? "thermal" : "a4";
+  const format = parseReceiptFormat(req.body?.format);
 
   try {
     const result = await sendOrderReceiptViaWhatsApp(

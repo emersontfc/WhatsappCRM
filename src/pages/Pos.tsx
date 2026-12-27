@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   Search,
   ShoppingBag,
+  ShoppingCart,
   Plus,
   Minus,
   CheckCircle2,
@@ -18,6 +19,8 @@ import {
   FileDown,
   Printer,
   Send,
+  Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
@@ -39,9 +42,15 @@ interface PosProduct {
   image_url?: string | null;
 }
 
+interface CartItem {
+  product: PosProduct;
+  quantity: number;
+}
+
 interface PosSaleHistoryRow {
   id: string;
   order_number: string;
+  customer_phone?: string | null;
   total_amount: number;
   currency?: string;
   payment_method: string;
@@ -60,13 +69,11 @@ interface PosSaleHistoryRow {
 interface SaleConfirmation {
   order_id: string;
   order_number: string;
-  product_name: string;
-  quantity: number;
+  items_summary: string;
   total_amount: number;
   payment_method: string;
-  previous_stock: number;
-  new_stock: number;
   currency: string;
+  receipt_sent: boolean;
 }
 
 const PAYMENT_METHODS = [
@@ -110,50 +117,23 @@ function formatTimeMZ(iso: string) {
 export default function Pos() {
   const { hasFeature, loading: planLoading } = usePlanAccess();
   const hasPosAccess = hasFeature("pos");
+
   const [products, setProducts] = useState<PosProduct[]>([]);
   const [recentSales, setRecentSales] = useState<PosSaleHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [quantity, setQuantity] = useState(1);
+  const [cart, setCart] = useState<CartItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<string>("cash");
+  const [customerPhone, setCustomerPhone] = useState("");
   const [posNote, setPosNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<SaleConfirmation | null>(null);
+
+  // Clean inline WhatsApp receipt modal (no window.prompt!)
+  const [sendModalOrderId, setSendModalOrderId] = useState<string | null>(null);
+  const [sendModalPhone, setSendModalPhone] = useState("");
   const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
-
-  const openReceiptPdf = async (orderId: string, format: "a4" | "thermal" = "a4") => {
-    try {
-      const blob = await apiFetch(`/api/receipts/${encodeURIComponent(orderId)}/pdf?format=${format}`, {
-        responseType: "blob",
-      });
-      if (!(blob instanceof Blob)) throw new Error("PDF inválido");
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (err: any) {
-      toast.error(err?.message || "Não foi possível abrir o recibo PDF.");
-    }
-  };
-
-  const sendReceiptWhatsApp = async (orderId: string, format: "a4" | "thermal" = "a4") => {
-    const phone = window.prompt("Indica o número de WhatsApp do cliente (ex.: 258841234567):");
-    if (!phone || !phone.trim()) return;
-    setSendingReceiptId(orderId);
-    try {
-      const res = await apiFetch(`/api/receipts/${encodeURIComponent(orderId)}/send`, {
-        method: "POST",
-        body: JSON.stringify({ phone: phone.trim(), format }),
-      });
-      if (!res?.success) throw new Error(res?.error || "Erro ao enviar recibo.");
-      toast.success(`Recibo enviado no WhatsApp para ${res.sentTo}!`);
-    } catch (err: any) {
-      toast.error(err?.message || "Não foi possível enviar o recibo pelo WhatsApp.");
-    } finally {
-      setSendingReceiptId(null);
-    }
-  };
 
   async function loadData() {
     setLoading(true);
@@ -187,39 +167,114 @@ export default function Pos() {
     );
   }, [products, query]);
 
-  const selectedProduct = useMemo(
-    () => products.find((p) => p.id === selectedId) ?? null,
-    [products, selectedId]
+  const cartQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cart) map.set(item.product.id, item.quantity);
+    return map;
+  }, [cart]);
+
+  const cartTotal = useMemo(
+    () => cart.reduce((acc, it) => acc + Number(it.product.price || 0) * it.quantity, 0),
+    [cart]
   );
 
-  const selectProduct = (p: PosProduct) => {
+  const cartCurrency = cart[0]?.product.currency || "MT";
+
+  const addToCart = (p: PosProduct) => {
     const tracks = p.track_stock !== false;
-    if (tracks && Number(p.stock) <= 0) {
+    const stock = Number(p.stock ?? 0);
+    if (tracks && stock <= 0) {
       toast.error(`"${p.name}" está sem stock disponível.`);
       return;
     }
-    setSelectedId(p.id);
-    setQuantity(1);
     setConfirmation(null);
+    setCart((prev) => {
+      const idx = prev.findIndex((i) => i.product.id === p.id);
+      if (idx === -1) {
+        return [...prev, { product: p, quantity: 1 }];
+      }
+      const nextQty = prev[idx].quantity + 1;
+      if (tracks && nextQty > stock) {
+        toast.error(`Stock máximo atingido para "${p.name}" (${stock} un).`);
+        return prev;
+      }
+      return prev.map((i, k) => (k === idx ? { ...i, quantity: nextQty } : i));
+    });
+  };
+
+  const updateCartQty = (productId: string, nextQty: number) => {
+    setCart((prev) =>
+      prev
+        .map((it) => {
+          if (it.product.id !== productId) return it;
+          const tracks = it.product.track_stock !== false;
+          const max = tracks ? Math.max(0, Number(it.product.stock)) : 9999;
+          const clamped = Math.min(nextQty, max);
+          return clamped <= 0 ? null : { ...it, quantity: clamped };
+        })
+        .filter((x): x is CartItem => Boolean(x))
+    );
+  };
+
+  const removeFromCart = (productId: string) => {
+    setCart((prev) => prev.filter((it) => it.product.id !== productId));
+  };
+
+  const openReceiptPdf = async (orderId: string, format: "a4" | "thermal" | "thermal58" = "a4") => {
+    try {
+      const blob = await apiFetch(`/api/receipts/${encodeURIComponent(orderId)}/pdf?format=${format}`, {
+        responseType: "blob",
+      });
+      if (!(blob instanceof Blob)) throw new Error("PDF inválido");
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível abrir o recibo PDF.");
+    }
+  };
+
+  const openSendModal = (orderId: string, defaultPhone = "") => {
+    setSendModalOrderId(orderId);
+    setSendModalPhone(defaultPhone || customerPhone || "");
+  };
+
+  const submitSendReceipt = async () => {
+    if (!sendModalOrderId || !sendModalPhone.trim()) {
+      toast.error("Indica o número de WhatsApp do cliente.");
+      return;
+    }
+    setSendingReceiptId(sendModalOrderId);
+    try {
+      const res = await apiFetch(`/api/receipts/${encodeURIComponent(sendModalOrderId)}/send`, {
+        method: "POST",
+        body: JSON.stringify({ phone: sendModalPhone.trim(), format: "a4" }),
+      });
+      if (!res?.success) throw new Error(res?.error || "Erro ao enviar recibo.");
+      toast.success(`Recibo enviado no WhatsApp para ${res.sentTo}!`);
+      setSendModalOrderId(null);
+      setSendModalPhone("");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível enviar o recibo pelo WhatsApp.");
+    } finally {
+      setSendingReceiptId(null);
+    }
   };
 
   const handleRegisterSale = async () => {
-    if (!selectedProduct || submitting) return;
-    const tracks = selectedProduct.track_stock !== false;
-    if (tracks && quantity > Number(selectedProduct.stock)) {
-      toast.error(`Stock insuficiente. Disponível: ${selectedProduct.stock} un.`);
-      return;
-    }
+    if (!cart.length || submitting) return;
 
     setSubmitting(true);
     try {
+      const cleanPhone = customerPhone.trim();
       const res = await apiFetch("/api/pos/sales", {
         method: "POST",
         body: JSON.stringify({
-          product_id: selectedProduct.id,
-          quantity,
+          items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
           payment_method: paymentMethod,
           pos_note: posNote.trim() || undefined,
+          customer_phone: cleanPhone || undefined,
+          send_whatsapp_receipt: Boolean(cleanPhone),
           allow_negative: false,
         }),
       });
@@ -228,28 +283,38 @@ export default function Pos() {
       }
 
       const d = res.data;
-      const newStock = Number(d.new_stock ?? selectedProduct.stock - quantity);
-      setProducts((prev) =>
-        prev.map((p) => (p.id === selectedProduct.id ? { ...p, stock: newStock } : p))
-      );
+      const soldItems: Array<{ product_id: string; new_stock: number }> = Array.isArray(d.items)
+        ? d.items
+        : [];
+      if (soldItems.length > 0) {
+        const stockUpdates = new Map(soldItems.map((si) => [si.product_id, Number(si.new_stock)]));
+        setProducts((prev) =>
+          prev.map((p) => (stockUpdates.has(p.id) ? { ...p, stock: stockUpdates.get(p.id)! } : p))
+        );
+      }
+
+      const itemsSummary = cart.map((c) => `${c.quantity}× ${c.product.name}`).join(", ");
+      const receiptSent = Boolean(res.summary?.receipt_sent);
 
       setConfirmation({
         order_id: String(d.order_id || ""),
-        order_number: d.order_number,
-        product_name: selectedProduct.name,
-        quantity: Number(d.quantity ?? quantity),
-        total_amount: Number(d.total_amount ?? selectedProduct.price * quantity),
+        order_number: String(d.order_number || ""),
+        items_summary: itemsSummary,
+        total_amount: Number(d.total_amount ?? cartTotal),
         payment_method: d.payment_method ?? paymentMethod,
-        previous_stock: Number(d.previous_stock ?? selectedProduct.stock),
-        new_stock: newStock,
-        currency: selectedProduct.currency || "MT",
+        currency: d.currency || cartCurrency,
+        receipt_sent: receiptSent,
       });
 
-      setQuantity(1);
+      setCart([]);
       setPosNote("");
-      toast.success(`Venda ${d.order_number} registada!`);
+      setCustomerPhone("");
+      toast.success(
+        receiptSent
+          ? `Venda ${d.order_number} registada e recibo enviado no WhatsApp!`
+          : `Venda ${d.order_number} registada!`
+      );
 
-      // Refresh recent sales list
       void apiFetch("/api/pos/sales?limit=15")
         .then((s) => s?.success && setRecentSales(s.data ?? []))
         .catch(() => {});
@@ -259,10 +324,6 @@ export default function Pos() {
       setSubmitting(false);
     }
   };
-
-  const totalPreview = selectedProduct
-    ? Number(selectedProduct.price || 0) * quantity
-    : 0;
 
   if (!planLoading && !hasPosAccess) {
     return (
@@ -280,7 +341,7 @@ export default function Pos() {
                 PDV / Balcão &amp; Stock Inteligente
               </h1>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Regista vendas presenciais no balcão (Dinheiro, M-Pesa, e-Mola, Cartão e Transferência) com baixa automática de stock, alertas de rutura e relatórios diários unificados com o WhatsApp.
+                Regista vendas presenciais com carrinho multi-item (Dinheiro, M-Pesa, e-Mola, Cartão e Transferência), baixa automática de stock e recibos PDF em A4, 80mm e 58mm.
               </p>
             </div>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -317,7 +378,7 @@ export default function Pos() {
             PDV / Balcão
           </h1>
           <p className="text-sm text-slate-500">
-            Regista vendas presenciais em segundos com baixa automática de stock.
+            Toca nos produtos para montar o carrinho e emite o recibo em A4, 80mm ou 58mm.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -337,66 +398,73 @@ export default function Pos() {
 
       {/* Confirmation Banner */}
       {confirmation && (
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="text-emerald-600 shrink-0 mt-0.5" size={22} />
-            <div>
-              <p className="text-sm font-bold text-emerald-900">
-                Venda {confirmation.order_number} confirmada (Pago · {METHOD_LABEL[confirmation.payment_method] || confirmation.payment_method})
-              </p>
-              <p className="text-xs text-emerald-800 mt-0.5">
-                {confirmation.quantity}× {confirmation.product_name} ·{" "}
-                <strong>{formatMT(confirmation.total_amount, confirmation.currency)}</strong> ·{" "}
-                Stock atualizado: {confirmation.previous_stock} →{" "}
-                <strong>{confirmation.new_stock} un</strong>
-              </p>
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <CheckCircle2 className="text-emerald-600 shrink-0 mt-0.5" size={22} />
+              <div>
+                <p className="text-sm font-bold text-emerald-900">
+                  Venda {confirmation.order_number} confirmada (Pago · {METHOD_LABEL[confirmation.payment_method] || confirmation.payment_method})
+                </p>
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  {confirmation.items_summary} ·{" "}
+                  <strong>{formatMT(confirmation.total_amount, confirmation.currency)}</strong>
+                  {confirmation.receipt_sent ? " · Recibo enviado no WhatsApp!" : ""}
+                </p>
+              </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {confirmation.order_id && (
-              <>
-                <Button
-                  size="sm"
-                  onClick={() => void openReceiptPdf(confirmation.order_id, "a4")}
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
-                >
-                  <FileDown size={14} className="mr-1.5" />
-                  Recibo PDF
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void openReceiptPdf(confirmation.order_id, "thermal")}
-                  className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
-                >
-                  <Printer size={14} className="mr-1.5" />
-                  Talão 80mm
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void sendReceiptWhatsApp(confirmation.order_id, "a4")}
-                  disabled={sendingReceiptId === confirmation.order_id}
-                  className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
-                >
-                  <Send size={14} className="mr-1.5" />
-                  WhatsApp
-                </Button>
-              </>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
               onClick={() => setConfirmation(null)}
-              className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+              className="text-emerald-700 hover:text-emerald-900"
+              aria-label="Fechar"
             >
-              Fechar
-            </Button>
+              <X size={18} />
+            </button>
           </div>
+          {confirmation.order_id && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => void openReceiptPdf(confirmation.order_id, "a4")}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <FileDown size={14} className="mr-1.5" />
+                Recibo PDF (A4)
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void openReceiptPdf(confirmation.order_id, "thermal")}
+                className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+              >
+                <Printer size={14} className="mr-1.5" />
+                Talão 80mm
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void openReceiptPdf(confirmation.order_id, "thermal58")}
+                className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+              >
+                <Printer size={14} className="mr-1.5" />
+                Talão 58mm
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openSendModal(confirmation.order_id)}
+                className="rounded-xl border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+              >
+                <Send size={14} className="mr-1.5" />
+                Enviar WhatsApp
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* Main Layout: Product Grid + Checkout Panel */}
+      {/* Main Layout: Product Grid + Multi-item Cart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Search & Grid */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
@@ -437,28 +505,31 @@ export default function Pos() {
                 const minStock = Number(p.min_stock ?? 0);
                 const outOfStock = tracks && stock <= 0;
                 const isLow = tracks && stock > 0 && stock <= minStock;
-                const active = selectedId === p.id;
+                const inCartQty = cartQtyMap.get(p.id) ?? 0;
 
                 return (
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => selectProduct(p)}
+                    onClick={() => addToCart(p)}
                     disabled={outOfStock}
-                    className={`text-left rounded-2xl border p-3.5 transition-all flex flex-col justify-between min-h-[126px] ${
+                    className={`relative text-left rounded-2xl border p-3.5 transition-all flex flex-col justify-between min-h-[126px] ${
                       outOfStock
                         ? "bg-slate-50 border-slate-200 opacity-60 cursor-not-allowed"
-                        : active
+                        : inCartQty > 0
                           ? "bg-emerald-50/70 border-emerald-500 ring-2 ring-emerald-500/20 shadow-sm"
                           : "bg-white border-slate-200 hover:border-emerald-300 hover:shadow-xs"
                     }`}
                   >
+                    {inCartQty > 0 && (
+                      <span className="absolute -top-2 -right-2 h-6 min-w-6 px-1.5 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shadow-sm">
+                        ×{inCartQty}
+                      </span>
+                    )}
                     <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-sm font-bold text-slate-900 line-clamp-2 leading-snug">
-                          {p.name}
-                        </p>
-                      </div>
+                      <p className="text-sm font-bold text-slate-900 line-clamp-2 leading-snug pr-2">
+                        {p.name}
+                      </p>
                       {(p.sku || p.category) && (
                         <p className="text-[11px] text-slate-400 truncate">
                           {[p.sku, p.category].filter(Boolean).join(" · ")}
@@ -496,65 +567,74 @@ export default function Pos() {
           )}
         </div>
 
-        {/* Right: Checkout Card */}
+        {/* Right: Multi-item Cart & Checkout */}
         <div className="lg:col-span-5 xl:col-span-4">
           <Card className="border-slate-200 bg-white lg:sticky lg:top-20 shadow-sm">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="text-base text-slate-900">Checkout de Balcão</CardTitle>
-              <CardDescription>
-                {selectedProduct
-                  ? `Selecionado: ${selectedProduct.name}`
-                  : "Toca num produto ao lado para iniciar."}
-              </CardDescription>
+            <CardHeader className="pb-3 border-b border-slate-100 flex flex-row items-center justify-between gap-2">
+              <div>
+                <CardTitle className="text-base text-slate-900 flex items-center gap-2">
+                  <ShoppingCart size={17} className="text-emerald-600" />
+                  Carrinho ({cart.reduce((a, b) => a + b.quantity, 0)})
+                </CardTitle>
+                <CardDescription>
+                  {cart.length === 0 ? "Toca num produto para adicionar." : `${cart.length} item(ns) diferente(s)`}
+                </CardDescription>
+              </div>
+              {cart.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCart([])}
+                  className="text-xs font-semibold text-rose-600 hover:underline"
+                >
+                  Limpar
+                </button>
+              )}
             </CardHeader>
             <CardContent className="p-5 space-y-5">
-              {selectedProduct ? (
+              {cart.length > 0 ? (
                 <>
-                  {/* Quantity */}
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-xs font-semibold text-slate-600">
-                      <span>Quantidade</span>
-                      {selectedProduct.track_stock !== false && (
-                        <span>Disponível: {selectedProduct.stock} un</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-11 w-11 rounded-xl p-0"
-                        onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                  {/* Cart items list */}
+                  <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                    {cart.map(({ product, quantity }) => (
+                      <div
+                        key={product.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex items-center justify-between gap-2"
                       >
-                        <Minus size={18} />
-                      </Button>
-                      <Input
-                        type="number"
-                        min={1}
-                        max={selectedProduct.track_stock !== false ? Math.max(1, selectedProduct.stock) : 9999}
-                        value={quantity}
-                        onChange={(e) => {
-                          const v = Math.max(1, parseInt(e.target.value, 10) || 1);
-                          const max = selectedProduct.track_stock !== false ? selectedProduct.stock : 9999;
-                          setQuantity(Math.min(v, Math.max(1, max)));
-                        }}
-                        className="h-11 text-center text-lg font-black rounded-xl"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-11 w-11 rounded-xl p-0"
-                        onClick={() =>
-                          setQuantity((q) => {
-                            const max = selectedProduct.track_stock !== false ? selectedProduct.stock : 9999;
-                            return Math.min(max, q + 1);
-                          })
-                        }
-                      >
-                        <Plus size={18} />
-                      </Button>
-                    </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-slate-900 truncate">{product.name}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {formatMT(product.price * quantity, product.currency || "MT")}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(product.id, quantity - 1)}
+                            className="h-7 w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <span className="w-7 text-center text-xs font-black text-slate-900">
+                            {quantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => updateCartQty(product.id, quantity + 1)}
+                            className="h-7 w-7 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                          >
+                            <Plus size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(product.id)}
+                            className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 flex items-center justify-center ml-0.5"
+                            aria-label="Remover"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
 
                   {/* Payment method buttons */}
@@ -568,17 +648,30 @@ export default function Pos() {
                           key={id}
                           type="button"
                           onClick={() => setPaymentMethod(id)}
-                          className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
+                          className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 transition-all ${
                             paymentMethod === id
                               ? "border-emerald-600 bg-emerald-600 text-white shadow-sm"
                               : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                           }`}
                         >
-                          <Icon size={16} />
+                          <Icon size={15} />
                           {label}
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  {/* Optional WhatsApp for instant auto-send PDF receipt */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600 block">
+                      WhatsApp do cliente (opcional — envia recibo PDF)
+                    </label>
+                    <Input
+                      placeholder="Ex.: 258841234567"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      className="rounded-xl"
+                    />
                   </div>
 
                   {/* Note */}
@@ -597,9 +690,7 @@ export default function Pos() {
                   {/* Total & CTA */}
                   <div className="rounded-2xl bg-slate-900 text-white p-4 space-y-3">
                     <div className="flex items-center justify-between text-xs text-slate-300">
-                      <span>
-                        {quantity}× {formatMT(selectedProduct.price, selectedProduct.currency || "MT")}
-                      </span>
+                      <span>{cart.reduce((a, b) => a + b.quantity, 0)} unidade(s)</span>
                       <span>Pago na hora</span>
                     </div>
                     <div className="flex items-baseline justify-between">
@@ -607,7 +698,7 @@ export default function Pos() {
                         Total
                       </span>
                       <span className="text-2xl font-black text-emerald-400">
-                        {formatMT(totalPreview, selectedProduct.currency || "MT")}
+                        {formatMT(cartTotal, cartCurrency)}
                       </span>
                     </div>
                     <Button
@@ -622,9 +713,9 @@ export default function Pos() {
                 </>
               ) : (
                 <div className="py-10 text-center space-y-2 text-slate-400">
-                  <ShoppingBag className="mx-auto text-slate-300" size={32} />
+                  <ShoppingCart className="mx-auto text-slate-300" size={32} />
                   <p className="text-sm font-medium text-slate-500">
-                    Escolhe um produto na grelha para começar a venda.
+                    Adiciona 1 ou mais produtos na grelha para montar a venda.
                   </p>
                 </div>
               )}
@@ -661,29 +752,44 @@ export default function Pos() {
                       {s.pos_note ? ` · ${s.pos_note}` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
                       {METHOD_LABEL[s.payment_method] || s.payment_method}
                     </span>
-                    <span className="text-sm font-black text-emerald-700">
+                    <span className="text-sm font-black text-emerald-700 mr-1">
                       {formatMT(s.total_amount, s.currency || "MT")}
                     </span>
                     <button
                       type="button"
                       onClick={() => void openReceiptPdf(s.id, "a4")}
                       title="Recibo PDF (A4)"
-                      className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300"
+                      className="px-2 py-1 text-[10px] font-bold rounded-lg border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300"
                     >
-                      <FileDown size={14} />
+                      A4
                     </button>
                     <button
                       type="button"
-                      onClick={() => void sendReceiptWhatsApp(s.id, "a4")}
-                      disabled={sendingReceiptId === s.id}
+                      onClick={() => void openReceiptPdf(s.id, "thermal")}
+                      title="Talão térmico 80mm"
+                      className="px-2 py-1 text-[10px] font-bold rounded-lg border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300"
+                    >
+                      80mm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void openReceiptPdf(s.id, "thermal58")}
+                      title="Talão térmico 58mm"
+                      className="px-2 py-1 text-[10px] font-bold rounded-lg border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300"
+                    >
+                      58mm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openSendModal(s.id, s.customer_phone || "")}
                       title="Enviar recibo por WhatsApp"
                       className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-emerald-700 hover:border-emerald-300"
                     >
-                      <Send size={14} />
+                      <Send size={13} />
                     </button>
                   </div>
                 </div>
@@ -692,6 +798,56 @@ export default function Pos() {
           )}
         </CardContent>
       </Card>
+
+      {/* Clean inline modal for sending receipt on WhatsApp */}
+      {sendModalOrderId && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => !sendingReceiptId && setSendModalOrderId(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Enviar recibo PDF</h3>
+              <button
+                type="button"
+                onClick={() => setSendModalOrderId(null)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600 block">
+                Número de WhatsApp (com indicativo)
+              </label>
+              <Input
+                autoFocus
+                placeholder="Ex.: 258841234567"
+                value={sendModalPhone}
+                onChange={(e) => setSendModalPhone(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void submitSendReceipt()}
+                className="rounded-xl"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setSendModalOrderId(null)} className="rounded-xl">
+                Cancelar
+              </Button>
+              <Button
+                onClick={() => void submitSendReceipt()}
+                disabled={Boolean(sendingReceiptId)}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                <Send size={14} className="mr-1.5" />
+                {sendingReceiptId ? "A enviar..." : "Enviar"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
