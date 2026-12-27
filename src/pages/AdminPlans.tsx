@@ -34,6 +34,18 @@ interface EditableOrg {
   max_whatsapp_sessions: number;
   monthly_ai_limit: number | null;
   ai_replies_used: number;
+  feature_overrides: Record<string, boolean>;
+}
+
+interface EditableAddon {
+  id: string;
+  name: string;
+  description: string;
+  addon_type: string;
+  feature_key: string | null;
+  monthly_price_mt: number;
+  is_active: boolean;
+  sort_order: number;
 }
 
 const TIER_LABELS: Record<string, string> = {
@@ -69,7 +81,10 @@ const inputCls =
   "w-full rounded-lg border border-white/10 bg-[#030712] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none disabled:opacity-50";
 
 export default function AdminPlans() {
-  const [tab, setTab] = useState<"catalog" | "orgs" | "requests">("catalog");
+  const [tab, setTab] = useState<"catalog" | "addons" | "orgs" | "requests">("catalog");
+  const [addons, setAddons] = useState<EditableAddon[]>([]);
+  const [addonsLoading, setAddonsLoading] = useState(false);
+  const [savingAddonId, setSavingAddonId] = useState<string | null>(null);
   const [requests, setRequests] = useState<UpgradeRequestRow[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
@@ -136,11 +151,36 @@ export default function AdminPlans() {
         max_whatsapp_sessions: Number(o.max_whatsapp_sessions ?? 1),
         monthly_ai_limit: o.monthly_ai_limit == null ? null : Number(o.monthly_ai_limit),
         ai_replies_used: Number(o.ai_replies_used ?? 0),
+        feature_overrides: o.feature_overrides && typeof o.feature_overrides === "object" ? { ...o.feature_overrides } : {},
       })));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Não foi possível carregar as organizações.");
     } finally {
       setOrgsLoading(false);
+    }
+  }, []);
+
+  const loadAddons = useCallback(async () => {
+    setAddonsLoading(true);
+    try {
+      const res = await apiFetch("/api/admin/addons");
+      if (!res?.success || !Array.isArray(res.data)) throw new Error(res?.error || "Erro ao carregar add-ons.");
+      setAddons(
+        res.data.map((a: any) => ({
+          id: String(a.id),
+          name: String(a.name || ""),
+          description: String(a.description || ""),
+          addon_type: String(a.addon_type || "capacity"),
+          feature_key: a.feature_key ? String(a.feature_key) : null,
+          monthly_price_mt: Number(a.monthly_price_mt ?? 0),
+          is_active: a.is_active !== false,
+          sort_order: Number(a.sort_order ?? 0),
+        })),
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Não foi possível carregar o catálogo de add-ons.");
+    } finally {
+      setAddonsLoading(false);
     }
   }, []);
 
@@ -229,10 +269,11 @@ export default function AdminPlans() {
 
   useEffect(() => {
     void loadCatalog();
+    void loadAddons();
     void loadOrgs();
     void loadRequests();
     void loadPaymentConfig();
-  }, [loadCatalog, loadOrgs, loadRequests, loadPaymentConfig]);
+  }, [loadCatalog, loadAddons, loadOrgs, loadRequests, loadPaymentConfig]);
 
   const setOrgField = <K extends keyof EditableOrg>(id: string, field: K, value: EditableOrg[K]) => {
     setOrgs((prev) => prev.map((o) => (o.id === id ? { ...o, [field]: value } : o)));
@@ -247,6 +288,26 @@ export default function AdminPlans() {
     }));
   };
 
+  const setAddonField = <K extends keyof EditableAddon>(id: string, field: K, value: EditableAddon[K]) => {
+    setAddons((prev) => prev.map((a) => (a.id === id ? { ...a, [field]: value } : a)));
+  };
+
+  const handleSaveAddon = async (addon: EditableAddon) => {
+    setSavingAddonId(addon.id);
+    try {
+      const res = await apiFetch(`/api/admin/addons/${encodeURIComponent(addon.id)}`, {
+        method: "PUT",
+        body: JSON.stringify(addon),
+      });
+      if (res?.success) toast.success(res.message || `Add-on "${addon.name}" guardado!`);
+      else toast.error(res?.error || "Não foi possível guardar este add-on.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao guardar add-on.");
+    } finally {
+      setSavingAddonId(null);
+    }
+  };
+
   const handleSaveOrg = async (org: EditableOrg) => {
     setSavingOrgId(org.id);
     try {
@@ -257,6 +318,7 @@ export default function AdminPlans() {
           max_agents: org.max_agents,
           max_whatsapp_sessions: org.max_whatsapp_sessions,
           monthly_ai_limit: org.monthly_ai_limit,
+          feature_overrides: org.feature_overrides,
         }),
       });
       if (res?.success) toast.success(res.message || `Plano de ${org.name} atualizado!`);
@@ -321,13 +383,86 @@ export default function AdminPlans() {
         </Link>
       </header>
 
-      <div className="inline-flex rounded-xl border border-white/10 bg-[#08111e] p-1 text-xs font-semibold">
+      <div className="inline-flex flex-wrap rounded-xl border border-white/10 bg-[#08111e] p-1 text-xs font-semibold">
         <button type="button" onClick={() => setTab("catalog")} className={`rounded-lg px-4 py-2 transition ${tab === "catalog" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}>Catálogo de planos</button>
+        <button type="button" onClick={() => setTab("addons")} className={`rounded-lg px-4 py-2 transition ${tab === "addons" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}>Catálogo de add-ons ({addons.length})</button>
         <button type="button" onClick={() => setTab("orgs")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "orgs" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Users size={13} /> Contas & add-ons ({orgs.length})</button>
         <button type="button" onClick={() => setTab("requests")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "requests" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Clock size={13} /> Pedidos de upgrade ({requests.filter((r) => r.status === "pending").length})</button>
       </div>
 
-      {tab === "catalog" ? (
+      {tab === "addons" ? (
+        addonsLoading ? (
+          <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-300">
+            <Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> A carregar add-ons…
+          </div>
+        ) : addons.length === 0 ? (
+          <div className="rounded-2xl border border-white/10 bg-[#08111e] p-8 text-center text-sm text-slate-400">
+            Ainda não há add-ons cadastrados em <code className="text-emerald-300">addon_catalog</code>.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {addons.map((a) => (
+              <section key={a.id} className="space-y-4 rounded-2xl border border-white/10 bg-[#08111e] p-5">
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                      {a.id}{a.feature_key ? ` · feature: ${a.feature_key}` : ""}
+                    </p>
+                    <h2 className="text-base font-bold text-white">{a.name}</h2>
+                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={a.is_active}
+                      onChange={(e) => setAddonField(a.id, "is_active", e.target.checked)}
+                      className="h-4 w-4 accent-emerald-400"
+                    />
+                    Ativo
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                  <label className="space-y-1 sm:col-span-2">
+                    <span className="font-semibold text-slate-300">Nome</span>
+                    <input className={inputCls} value={a.name} onChange={(e) => setAddonField(a.id, "name", e.target.value)} />
+                  </label>
+                  <label className="space-y-1 sm:col-span-2">
+                    <span className="font-semibold text-slate-300">Descrição</span>
+                    <textarea rows={2} className={inputCls} value={a.description} onChange={(e) => setAddonField(a.id, "description", e.target.value)} />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-slate-300">Preço mensal (MT)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      className={inputCls}
+                      value={a.monthly_price_mt}
+                      onChange={(e) => setAddonField(a.id, "monthly_price_mt", Math.max(0, Number(e.target.value) || 0))}
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="font-semibold text-slate-300">Ordem</span>
+                    <input
+                      type="number"
+                      className={inputCls}
+                      value={a.sort_order}
+                      onChange={(e) => setAddonField(a.id, "sort_order", Number(e.target.value) || 0)}
+                    />
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingAddonId === a.id}
+                  onClick={() => void handleSaveAddon(a)}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+                >
+                  {savingAddonId === a.id ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                  {savingAddonId === a.id ? "A guardar…" : "Guardar add-on"}
+                </button>
+              </section>
+            ))}
+          </div>
+        )
+      ) : tab === "catalog" ? (
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {plans.map((p) => (
           <section key={p.id} className="space-y-4 rounded-2xl border border-white/10 bg-[#08111e] p-5">
@@ -635,6 +770,36 @@ export default function AdminPlans() {
                   <span className="font-semibold text-slate-300">Limite IA/mês (vazio = ilimitado)</span>
                   <input type="number" min={0} className={inputCls} value={o.monthly_ai_limit ?? ""} onChange={(e) => setOrgField(o.id, "monthly_ai_limit", e.target.value === "" ? null : Math.max(0, Number(e.target.value)))} />
                 </label>
+                <div className="sm:col-span-2 flex flex-wrap gap-3 pt-1">
+                  <label className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(o.feature_overrides?.pos || o.billing_tier === "enterprise")}
+                      onChange={(e) =>
+                        setOrgField(o.id, "feature_overrides", {
+                          ...(o.feature_overrides || {}),
+                          pos: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 accent-emerald-400"
+                    />
+                    <span className="font-semibold text-slate-200">PDV / Balcão</span>
+                  </label>
+                  <label className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(o.feature_overrides?.pages || o.billing_tier === "enterprise")}
+                      onChange={(e) =>
+                        setOrgField(o.id, "feature_overrides", {
+                          ...(o.feature_overrides || {}),
+                          pages: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 accent-emerald-400"
+                    />
+                    <span className="font-semibold text-slate-200">AgentX Pages</span>
+                  </label>
+                </div>
               </div>
               <button type="button" disabled={savingOrgId === o.id} onClick={() => void handleSaveOrg(o)} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60">
                 {savingOrgId === o.id ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}

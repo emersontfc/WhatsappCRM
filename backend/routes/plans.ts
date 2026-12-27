@@ -705,6 +705,26 @@ export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: 
     }
 
     const legacyPlan = billing_tier === "team" ? "team" : billing_tier === "enterprise" ? "enterprise" : "individual";
+    const allowedOverrideKeys = new Set([
+      "google_calendar",
+      "schedule_posts",
+      "groups",
+      "billing_subscriptions",
+      "team_inbox",
+      "multi_whatsapp",
+      "pos",
+      "pages",
+    ]);
+    let nextOverrides: Record<string, boolean> | undefined;
+    if (req.body?.feature_overrides && typeof req.body.feature_overrides === "object") {
+      nextOverrides = {};
+      for (const [k, v] of Object.entries(req.body.feature_overrides as Record<string, unknown>)) {
+        if (allowedOverrideKeys.has(k) && typeof v === "boolean") {
+          nextOverrides[k] = v;
+        }
+      }
+    }
+
     const { data, error } = await supabaseAdmin
       .from("organizations")
       .update({
@@ -713,7 +733,11 @@ export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: 
         max_agents,
         max_whatsapp_sessions,
         monthly_ai_limit,
-        ...(billing_tier === "free" ? { feature_overrides: {} } : {}),
+        ...(nextOverrides !== undefined
+          ? { feature_overrides: nextOverrides }
+          : billing_tier === "free"
+            ? { feature_overrides: {} }
+            : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("id", orgId)
@@ -745,5 +769,57 @@ export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: 
   } catch (err) {
     console.error("[AdminPlans] update org error:", err);
     return res.status(500).json({ success: false, error: "Não foi possível atualizar a organização." });
+  }
+}
+
+export async function adminListAddonsHandler(req: AuthRequest, res: Response) {
+  try {
+    if (!isPlatformAdmin(req.user)) return res.status(403).json({ success: false, error: "Acesso reservado ao Super-Admin." });
+    const data = await fetchAddonCatalog(false);
+    return res.json({ success: true, data });
+  } catch (err) {
+    console.error("[AdminPlans] list addons error:", err);
+    return res.status(500).json({ success: false, error: "Não foi possível carregar o catálogo de add-ons." });
+  }
+}
+
+export async function adminUpdateAddonHandler(req: AuthRequest, res: Response) {
+  try {
+    if (!isPlatformAdmin(req.user)) return res.status(403).json({ success: false, error: "Acesso reservado ao Super-Admin." });
+    if (!supabaseAdmin) return res.status(503).json({ success: false, error: "Base de dados indisponível." });
+
+    const id = String(req.params.id || "").trim();
+    if (!id) return res.status(400).json({ success: false, error: "ID de add-on inválido." });
+
+    const body = req.body ?? {};
+    const name = String(body.name || "").trim().slice(0, 120);
+    if (!name) return res.status(400).json({ success: false, error: "Indica o nome do add-on." });
+
+    const monthly_price_mt = Math.max(0, Number(body.monthly_price_mt ?? 0));
+    if (!Number.isFinite(monthly_price_mt)) {
+      return res.status(400).json({ success: false, error: "Preço mensal inválido." });
+    }
+
+    const sort_order = Math.floor(Number(body.sort_order ?? 0)) || 0;
+    const { data, error } = await supabaseAdmin
+      .from("addon_catalog")
+      .update({
+        name,
+        description: typeof body.description === "string" ? body.description.trim().slice(0, 400) : "",
+        monthly_price_mt,
+        is_active: body.is_active !== false,
+        sort_order,
+      })
+      .eq("id", id)
+      .select("*")
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return res.status(404).json({ success: false, error: "Add-on não encontrado." });
+
+    return res.json({ success: true, message: `Add-on "${data.name}" atualizado!`, data });
+  } catch (err) {
+    console.error("[AdminPlans] update addon error:", err);
+    return res.status(500).json({ success: false, error: "Não foi possível atualizar o add-on." });
   }
 }

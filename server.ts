@@ -25,7 +25,7 @@ import posRoutes from "./backend/routes/pos.ts";
 import receiptsRoutes from "./backend/routes/receipts.ts";
 import sellerTeamRoutes from "./backend/routes/sellerTeam.ts";
 import teamRoutes from "./backend/routes/team.ts";
-import plansRoutes, { handleGetPlanCatalog, handleGetAddonCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler } from "./backend/routes/plans.ts";
+import plansRoutes, { handleGetPlanCatalog, handleGetAddonCatalog, handleAdminUpdatePlan, adminListOrganizationsHandler, adminUpdateOrganizationPlanHandler, adminListAddonsHandler, adminUpdateAddonHandler } from "./backend/routes/plans.ts";
 import catalogCampaignRoutes from "./backend/routes/catalogCampaigns.ts";
 import v2CommerceRoutes from "./backend/routes/v2Commerce.ts";
 import companyRoutes from "./backend/routes/company.ts";
@@ -147,6 +147,8 @@ async function startServer() {
   app.use("/api/ai", authenticate, aiRoutes);
   app.get("/api/plans/catalog", handleGetPlanCatalog);
   app.get("/api/plans/addons", handleGetAddonCatalog);
+  app.get("/api/admin/addons", authenticate, adminListAddonsHandler);
+  app.put("/api/admin/addons/:id", authenticate, adminUpdateAddonHandler);
   app.put("/api/admin/plans/:id", authenticate, handleAdminUpdatePlan);
   app.get("/api/admin/organizations", authenticate, adminListOrganizationsHandler);
   app.put("/api/admin/organizations/:id/plan", authenticate, adminUpdateOrganizationPlanHandler);
