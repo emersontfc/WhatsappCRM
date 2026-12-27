@@ -89,13 +89,14 @@ export async function processWhatsAppDisconnectAlerts(): Promise<void> {
   if (!process.env.RESEND_API_KEY?.trim()) return;
   const { data: sessions, error } = await supabaseAdmin
     .from("whatsapp_sessions")
-    .select("user_id, status");
+    .select("user_id");
 
   if (error || !sessions?.length) return;
-  for (const s of sessions as Array<{ user_id: string; status: string }>) {
+  const { whatsappManager } = await import("../whatsappManager.ts");
+  for (const s of sessions as Array<{ user_id: string }>) {
     const uid = String(s.user_id || "");
     if (!uid) continue;
-    const st = String(s.status || "").toLowerCase();
+    const st = String(whatsappManager.getSessionStatus(uid) || "").toLowerCase();
     if (st === "connected") {
       clearDisconnectAlert(uid);
     } else if (st === "disconnected" || st === "close" || st === "logged_out" || st === "error") {
