@@ -13,7 +13,7 @@ import {
   Sparkles,
   Store,
 } from "lucide-react";
-import { resolveApiUrl } from "../lib/api";
+import { apiFetch, resolveApiUrl } from "../lib/api";
 
 interface PublicStore {
   slug: string;
@@ -57,7 +57,7 @@ function normalizeImage(url: string | null): string | null {
   return resolveApiUrl(url.startsWith("/") ? url : `/${url}`);
 }
 
-export default function PublicStorePage() {
+export default function PublicStorePage({ preview = false }: { preview?: boolean }) {
   const { slug = "", productSlug } = useParams<{ slug: string; productSlug?: string }>();
   const [store, setStore] = useState<PublicStore | null>(null);
   const [products, setProducts] = useState<PublicProduct[]>([]);
@@ -75,12 +75,17 @@ export default function PublicStorePage() {
     let active = true;
     setLoading(true);
     setError(null);
-    const endpoint = productSlug
-      ? `/api/public/pages/${encodeURIComponent(slug)}/${encodeURIComponent(productSlug)}`
-      : `/api/public/pages/${encodeURIComponent(slug)}`;
+    const loader = preview
+      ? apiFetch("/api/pages/preview")
+      : fetch(
+          resolveApiUrl(
+            productSlug
+              ? `/api/public/pages/${encodeURIComponent(slug)}/${encodeURIComponent(productSlug)}`
+              : `/api/public/pages/${encodeURIComponent(slug)}`
+          )
+        ).then((r) => r.json());
 
-    fetch(resolveApiUrl(endpoint))
-      .then((r) => r.json())
+    loader
       .then((json) => {
         if (!active) return;
         if (!json?.success || !json?.data) {
@@ -103,7 +108,7 @@ export default function PublicStorePage() {
     return () => {
       active = false;
     };
-  }, [slug, productSlug]);
+  }, [slug, productSlug, preview]);
 
   const categories = useMemo(() => {
     const set = new Set<string>(["Todas"]);
@@ -162,6 +167,10 @@ export default function PublicStorePage() {
 
   const submitOrderToWhatsApp = async (items: Array<{ product_id: string; quantity: number }>) => {
     if (!store || !items.length || ordering) return;
+    if (preview) {
+      alert("Modo pré-visualização: publica a loja em AgentX Pages para ativar os pedidos reais pelo WhatsApp.");
+      return;
+    }
     setOrdering(true);
     try {
       const res = await fetch(resolveApiUrl(`/api/public/pages/${encodeURIComponent(store.slug)}/orders`), {
@@ -337,6 +346,11 @@ export default function PublicStorePage() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-28">
+      {preview && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs font-bold text-amber-900">
+          Modo Pré-visualização (Rascunho) — apenas tu vês esta página antes de publicar.
+        </div>
+      )}
       {/* Header */}
       <header className="bg-white border-b border-slate-200">
         <div className="max-w-4xl mx-auto px-4 py-5 flex items-center gap-4">
@@ -472,9 +486,13 @@ export default function PublicStorePage() {
                           </div>
                         )}
                         <div className="min-w-0 flex-1">
-                          <Link to={`/loja/${store.slug}/${p.slug}`} className="text-sm font-bold text-slate-900 hover:underline line-clamp-1">
-                            {p.name}
-                          </Link>
+                          {preview ? (
+                            <span className="text-sm font-bold text-slate-900 line-clamp-1">{p.name}</span>
+                          ) : (
+                            <Link to={`/loja/${store.slug}/${p.slug}`} className="text-sm font-bold text-slate-900 hover:underline line-clamp-1">
+                              {p.name}
+                            </Link>
+                          )}
                           {p.description && <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{p.description}</p>}
                           <p className="text-sm font-black mt-1" style={{ color: theme }}>
                             {fmtPrice(p.price, p.currency)}
@@ -518,23 +536,42 @@ export default function PublicStorePage() {
               const qty = cart[p.id] ?? 0;
               return (
                 <div key={p.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col">
-                  <Link to={`/loja/${store.slug}/${p.slug}`} className="block relative">
-                    {img ? (
-                      <img src={img} alt={p.name} className="w-full h-36 sm:h-44 object-cover bg-slate-100" />
-                    ) : (
-                      <div className="w-full h-36 sm:h-44 bg-slate-100 flex items-center justify-center text-slate-300">
-                        <ShoppingBag size={28} />
+                  {preview ? (
+                    <div className="block relative">
+                      {img ? (
+                        <img src={img} alt={p.name} className="w-full h-36 sm:h-44 object-cover bg-slate-100" />
+                      ) : (
+                        <div className="w-full h-36 sm:h-44 bg-slate-100 flex items-center justify-center text-slate-300">
+                          <ShoppingBag size={28} />
+                        </div>
+                      )}
+                      <div className="absolute top-2 left-2">
+                        <StockBadge p={p} />
                       </div>
-                    )}
-                    <div className="absolute top-2 left-2">
-                      <StockBadge p={p} />
                     </div>
-                  </Link>
+                  ) : (
+                    <Link to={`/loja/${store.slug}/${p.slug}`} className="block relative">
+                      {img ? (
+                        <img src={img} alt={p.name} className="w-full h-36 sm:h-44 object-cover bg-slate-100" />
+                      ) : (
+                        <div className="w-full h-36 sm:h-44 bg-slate-100 flex items-center justify-center text-slate-300">
+                          <ShoppingBag size={28} />
+                        </div>
+                      )}
+                      <div className="absolute top-2 left-2">
+                        <StockBadge p={p} />
+                      </div>
+                    </Link>
+                  )}
                   <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                     <div>
-                      <Link to={`/loja/${store.slug}/${p.slug}`} className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:underline">
-                        {p.name}
-                      </Link>
+                      {preview ? (
+                        <span className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2">{p.name}</span>
+                      ) : (
+                        <Link to={`/loja/${store.slug}/${p.slug}`} className="text-xs sm:text-sm font-bold text-slate-900 line-clamp-2 hover:underline">
+                          {p.name}
+                        </Link>
+                      )}
                       <p className="text-sm sm:text-base font-black mt-1" style={{ color: theme }}>
                         {fmtPrice(p.price, p.currency)}
                       </p>

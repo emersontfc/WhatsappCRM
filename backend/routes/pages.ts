@@ -152,6 +152,7 @@ pagesRouter.put("/settings", async (req: AuthRequest, res) => {
   const body = req.body ?? {};
   const slug = normalizeSlug(body.slug);
   if (!SLUG_RE.test(slug)) {
+    console.warn("[Pages] PUT /settings rejected (invalid slug):", { userId, rawSlug: body.slug, slug });
     return res.status(400).json({
       success: false,
       error: "O slug deve ter entre 3 e 40 caracteres (apenas letras minúsculas, números e hífen).",
@@ -216,6 +217,7 @@ pagesRouter.put("/settings", async (req: AuthRequest, res) => {
       .single();
 
     if (error) {
+      console.warn("[Pages] PUT /settings supabase error:", { userId, code: error.code, message: error.message });
       if (isMissingTable(error)) {
         return res.status(503).json({
           success: false,
@@ -358,6 +360,88 @@ pagesRouter.put("/products/:productId", async (req: AuthRequest, res) => {
   } catch (err: any) {
     console.error("[Pages] PUT /products/:productId error:", err?.message || err);
     return res.status(500).json({ success: false, error: "Erro ao guardar página do produto." });
+  }
+});
+
+// GET /api/pages/preview — Pré-visualização autenticada do rascunho (mesmo com is_published = false)
+pagesRouter.get("/preview", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+
+  try {
+    const [{ data: store, error }, { data: company }, { data: userRow }, { data: products }, { data: ppRows }] =
+      await Promise.all([
+        supabaseAdmin.from("store_pages").select("*").eq("user_id", userId).maybeSingle(),
+        supabaseAdmin.from("company_profile").select("name, settings").eq("user_id", userId).maybeSingle(),
+        supabaseAdmin.from("users").select("phone, full_name").eq("id", userId).maybeSingle(),
+        supabaseAdmin
+          .from("products")
+          .select("id, name, description, price, currency, category, stock, track_stock, image_url")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .order("name", { ascending: true }),
+        supabaseAdmin
+          .from("product_pages")
+          .select("product_id, slug, headline, subheadline, benefits_json, cta_label, is_published")
+          .eq("user_id", userId),
+      ]);
+
+    const fallbackName = company?.name || userRow?.full_name || "Minha Loja";
+    const s = (!error && store)
+      ? store
+      : {
+          slug: normalizeSlug(fallbackName) || "minha-loja",
+          display_name: fallbackName,
+          tagline: null,
+          template: "store",
+          theme_color: "#10b981",
+          logo_url: (company?.settings as any)?.logo_url || null,
+          whatsapp_phone: userRow?.phone || null,
+          location_text: null,
+          is_published: false,
+          show_stock_badge: true,
+          accepts_mpesa: true,
+          accepts_emola: true,
+          accepts_cash: true,
+        };
+
+    const ppMap = new Map<string, any>();
+    for (const pp of (ppRows ?? []) as any[]) {
+      ppMap.set(String(pp.product_id), pp);
+    }
+
+    const publicProducts = (products ?? []).map((p: any) => {
+      const pp = ppMap.get(String(p.id));
+      const stockInfo = publicStockLabel(p);
+      return {
+        id: p.id,
+        slug: pp?.slug || normalizeSlug(p.name) || p.id,
+        name: p.name,
+        description: p.description || "",
+        price: Number(p.price ?? 0),
+        currency: p.currency || "MT",
+        category: p.category || "Geral",
+        image_url: resolveProductImage(p),
+        headline: pp?.headline || null,
+        subheadline: pp?.subheadline || null,
+        benefits: Array.isArray(pp?.benefits_json) ? pp.benefits_json : [],
+        cta_label: pp?.cta_label || "Pedir no WhatsApp",
+        ...stockInfo,
+      };
+    });
+
+    const { user_id: _omit, ...publicStore } = s as any;
+    return res.json({
+      success: true,
+      data: {
+        store: publicStore,
+        products: publicProducts,
+        preview: true,
+      },
+    });
+  } catch (err: any) {
+    console.error("[Pages] GET /preview error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao gerar pré-visualização." });
   }
 });
 

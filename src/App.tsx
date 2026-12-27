@@ -146,6 +146,10 @@ export default function App() {
             element={user ? <Layout user={user} pageTitle="AgentX Pages"><PagesManager key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
+            path="/pages/preview"
+            element={user ? <PublicStorePage preview /> : <Navigate to="/login" replace />}
+          />
+          <Route
             path="/subscriptions"
             element={user ? <Layout user={user} pageTitle="Cobranças e subscrições"><BillingSubscriptions key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />

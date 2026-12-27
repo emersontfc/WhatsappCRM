@@ -213,23 +213,36 @@ export default function PagesManager() {
     }
   };
 
-  const handleSaveSettings = async () => {
+  const handleSaveSettings = async (publishOverride?: boolean) => {
     if (!form.display_name.trim() || !form.slug.trim()) {
       toast.error("Preenche o nome da loja e o slug.");
       return;
     }
+    const targetPublished = typeof publishOverride === "boolean" ? publishOverride : form.is_published;
+    if (targetPublished && !canPublish) {
+      toast.error("Ativa o Add-on AgentX Pages (390 MT/mês) ou o plano Enterprise em Planos para publicar a loja.");
+      return;
+    }
     setSaving(true);
     try {
+      const payload = { ...form, is_published: targetPublished };
       const res = await apiFetch("/api/pages/settings", {
         method: "PUT",
-        body: JSON.stringify(form),
+        body: JSON.stringify(payload),
       });
       if (!res?.success) throw new Error(res?.error || "Erro ao guardar loja.");
       setMigrationPending(false);
-      toast.success(form.is_published ? "Loja guardada e publicada!" : "Rascunho da loja guardado!");
-      if (res.data) {
-        setForm((prev) => ({ ...prev, slug: res.data.slug, is_published: Boolean(res.data.is_published) }));
-      }
+      const savedPublished = Boolean(res.data?.is_published ?? targetPublished);
+      setForm((prev) => ({
+        ...prev,
+        slug: res.data?.slug || prev.slug,
+        is_published: savedPublished,
+      }));
+      toast.success(
+        savedPublished
+          ? "Loja publicada! Já está disponível no link público."
+          : "Rascunho da loja guardado!"
+      );
     } catch (err: any) {
       toast.error(err?.message || "Não foi possível guardar as configurações.");
     } finally {
@@ -284,10 +297,21 @@ export default function PagesManager() {
     <div className="space-y-6 pb-24 max-w-6xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
+        <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
             <Globe className="text-emerald-600" size={25} />
             AgentX Pages
           </h1>
+          <span
+            className={`text-[11px] font-black uppercase tracking-wide px-2.5 py-1 rounded-full ${
+              form.is_published
+                ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                : "bg-amber-100 text-amber-800 border border-amber-200"
+            }`}
+          >
+            {form.is_published ? "Publicada" : "Rascunho"}
+          </span>
+        </div>
           <p className="text-sm text-slate-500">
             Cria a tua loja online e páginas de venda por produto com pedido direto no WhatsApp.
           </p>
@@ -577,15 +601,41 @@ export default function PagesManager() {
             </label>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+            {form.is_published && (
+              <Button
+                variant="outline"
+                onClick={() => void handleSaveSettings(false)}
+                disabled={saving || loading}
+                className="rounded-xl text-slate-700 font-bold"
+              >
+                Voltar a Rascunho
+              </Button>
+            )}
             <Button
+              variant={form.is_published ? "default" : "outline"}
               onClick={() => void handleSaveSettings()}
               disabled={saving || loading}
-              className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6"
+              className={`rounded-xl font-bold px-5 ${
+                form.is_published
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : "border-slate-300 text-slate-800"
+              }`}
             >
               <Save size={15} className="mr-1.5" />
-              {saving ? "A guardar..." : "Guardar Configurações"}
+              {saving ? "A guardar..." : form.is_published ? "Guardar Alterações" : "Guardar Rascunho"}
             </Button>
+            {!form.is_published && (
+              <Button
+                onClick={() => void handleSaveSettings(true)}
+                disabled={saving || loading || (!canPublish && !planLoading)}
+                title={!canPublish ? "Ativa o Add-on AgentX Pages ou o plano Enterprise em Planos" : undefined}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-6 disabled:opacity-50"
+              >
+                <Globe size={15} className="mr-1.5" />
+                {saving ? "A publicar..." : "Publicar Loja Agora"}
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
