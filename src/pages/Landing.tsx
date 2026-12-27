@@ -2,65 +2,96 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import {
-  ArrowRight, BarChart3, BellRing, BookOpen, Bot, CalendarCheck, Check, CheckCircle2, Clock3, ContactRound, FileCheck2, FileText,
-  Image as ImageIcon, MailWarning, Menu, MessageCircle, PackageCheck, ShieldCheck, ShoppingBag, Sparkles, Terminal, UsersRound, X
+  ArrowRight, BarChart3, BellRing, BookOpen, Bot, CalendarCheck, Check, CheckCircle2, ChevronDown, Clock3, ContactRound, FileCheck2, FileText,
+  Globe, Image as ImageIcon, Menu, MessageCircle, Mic, PackageCheck, ShieldCheck, ShoppingBag, Sparkles, Terminal, UsersRound, X
 } from "lucide-react";
 import AgentXLogo from "../components/AgentXLogo";
 import { LandingNicheShowcase } from "../components/LandingNicheShowcase";
 import { resolveApiUrl } from "../lib/api";
 
 const navItems = [
-  { href: "#ai-agent", label: "Vendas" },
-  { href: "#modes", label: "Modos" },
   { href: "#highlights", label: "Recursos" },
-  { href: "#pricing", label: "Planos" }
+  { href: "#modes", label: "Modos" },
+  { href: "#ai-agent", label: "Como funciona" },
+  { href: "#pricing", label: "Planos" },
+  { href: "#faq", label: "FAQ" }
 ];
 
 const heroHighlights = [
   {
+    icon: Mic,
+    title: "IA que ouve áudios do WhatsApp",
+    detail: "O cliente manda nota de voz em português, o AgentX transcreve automaticamente, guarda o áudio no painel e responde ao que foi pedido.",
+  },
+  {
+    icon: Globe,
+    title: "AgentX Pages (Loja Online & QR Code)",
+    detail: "Cria a tua loja pública e páginas de venda por produto com capa, horários, mini-checkout e pedido direto no WhatsApp — com QR Code para imprimir.",
+  },
+  {
     icon: ShoppingBag,
     title: "PDV / Balcão e Stock Inteligente",
-    detail: "Regista vendas presenciais (Dinheiro, M-Pesa, e-Mola, Cartão) com baixa automática de stock, alertas de rutura e previsão de dias.",
+    detail: "Regista vendas presenciais (Dinheiro, M-Pesa, e-Mola, Cartão) com baixa automática de stock, fecho de caixa diário e alertas de rutura.",
   },
   {
     icon: FileText,
-    title: "Recibos Digitais PDF (A4 e 80mm)",
-    detail: "Emite recibos profissionais com a tua logo, NUIT opcional e endereço — prontos para impressora térmica ou envio automático no WhatsApp.",
+    title: "Recibos PDF (A4, 58mm e 80mm)",
+    detail: "Emite recibos profissionais com a tua logo, NUIT opcional e endereço — prontos para maquininha térmica ou envio automático no WhatsApp.",
   },
   {
     icon: BarChart3,
     title: "Relatórios automáticos por nicho",
-    detail: "Recebe todos os dias, semanas ou meses no teu WhatsApp: faturação, WhatsApp vs. balcão, Top 5, stock crítico e horários de pico.",
+    detail: "Recebe no teu WhatsApp: faturação, WhatsApp vs. balcão, Top 5 produtos, stock crítico e horários de pico.",
   },
   {
     icon: Bot,
-    title: "IA humana + Base de Conhecimento",
-    detail: "Pesquisa semântica em FAQs e políticas da tua empresa, agrupamento de rajadas (debounce) e transferência automática para humanos (G1–G4).",
+    title: "Base de Conhecimento + Handoff",
+    detail: "Pesquisa semântica em FAQs da tua empresa, agrupamento de rajadas (debounce) e passagem automática para humanos quando preciso.",
   },
   {
     icon: ImageIcon,
     title: "Catálogo com fotos no WhatsApp",
-    detail: "Sobe a foto uma vez, vê a pré-visualização exata da bolha e o cliente recebe imagem, preço e stock real mesmo sem IA ativa.",
+    detail: "Sobe a foto uma vez e o cliente recebe imagem, preço e stock real automaticamente — mesmo sem IA ligada.",
   },
   {
     icon: ShieldCheck,
     title: "M-Pesa / e-Mola sob controlo",
-    detail: "Reserva de stock automática, revisão humana de comprovativos e envio imediato do recibo PDF após aprovação.",
+    detail: "Reserva de stock automática, revisão privada de comprovativos e envio imediato do recibo PDF após aprovação.",
   },
   {
     icon: BellRing,
-    title: "Anti-ban, opt-out e Radar de Leads",
-    detail: "Bloqueio imediato em PARAR/STOP, ritmo inteligente de envios e painel de leads frios para não perderes vendas.",
+    title: "Anti-ban, alertas e Radar de Leads",
+    detail: "Opt-out imediato em PARAR/STOP, aviso se o WhatsApp cair, lembretes de plano e painel de leads frios para recuperar vendas.",
+  },
+];
+
+const landingStats = [
+  { value: "24/7", label: "Atendimento instantâneo no WhatsApp" },
+  { value: "Áudio + Texto", label: "Transcrição automática com Gemini" },
+  { value: "M-Pesa & e-Mola", label: "Reserva de stock e comprovativos" },
+  { value: "A4 · 58 · 80mm", label: "Recibos PDF e talões térmicos" },
+];
+
+const faqs = [
+  {
+    q: "Preciso de saber programar para usar o AgentX?",
+    a: "Não. Ligas o teu WhatsApp por QR Code, adicionas produtos/serviços e o sistema começa a atender em minutos. Podes também usar os pacotes prontos por nicho."
   },
   {
-    icon: MailWarning,
-    title: "Alertas por email e WhatsApp",
-    detail: "Aviso imediato se o WhatsApp cair, lembretes de expiração de plano e emails profissionais com a logo oficial do AgentX.",
+    q: "O que acontece quando um cliente envia um áudio?",
+    a: "O áudio fica guardado no painel para ouvires e, ao mesmo tempo, a IA transcreve o que foi dito em português para responder com o preço, stock ou informação certa."
   },
   {
-    icon: Terminal,
-    title: "Comandos do administrador",
-    detail: "Envia 'resumo', 'vendas da semana', 'stock baixo' ou 'desligar ia' diretamente do teu WhatsApp autorizado.",
+    q: "Posso usar na minha loja física além do WhatsApp?",
+    a: "Sim. Com o add-on PDV / Balcão & Stock Inteligente (390 MT/mês) registas vendas presenciais, imprimes talão 58mm/80mm ou recibo A4 e o stock baixa automaticamente no WhatsApp."
+  },
+  {
+    q: "Como funciona a loja online AgentX Pages?",
+    a: "Ativas em /pages, escolhes o template (Loja, Oferta ou Menu), personalizas cores e logo, e recebes um link público + QR Code onde os clientes fazem mini-checkout direto para o teu WhatsApp."
+  },
+  {
+    q: "Como faço o pagamento dos planos ou add-ons?",
+    a: "Podes começar no plano Gratuito sem cartão. Quando quiseres evoluir, escolhes o plano ou add-on em /plans e pagas via M-Pesa ou e-Mola — a confirmação é feita dentro do próprio painel."
   },
 ];
 
@@ -125,35 +156,52 @@ const secondaryLink = "inline-flex min-h-12 items-center justify-center gap-2 ro
 
 function SalePreview() {
   return (
-    <figure className="min-w-0 overflow-hidden rounded-3xl border border-emerald-300/20 bg-[#081522] shadow-2xl shadow-emerald-950/40">
-      <figcaption className="flex items-center gap-3 border-b border-white/10 px-4 py-4 sm:px-6">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-400/15 text-emerald-300">
-          <MessageCircle size={19} aria-hidden="true" />
-        </span>
-        <div>
-          <p className="font-semibold text-white">Venda pelo WhatsApp</p>
-          <p className="text-xs text-slate-400">Exemplo de conversa</p>
-        </div>
-      </figcaption>
-      <div className="space-y-3 px-4 py-5 sm:px-6 sm:py-6">
-        <p className="w-fit max-w-[88%] rounded-xl rounded-tl-sm bg-slate-800 px-3 py-2 text-sm leading-relaxed text-slate-100">
-          Têm a mochila preta?
-        </p>
-        <p className="ml-auto w-fit max-w-[90%] rounded-xl rounded-tr-sm border border-emerald-400/20 bg-emerald-400/10 px-3 py-2 text-sm leading-relaxed text-emerald-50">
-          Sim. Custa 950 MT e está disponível. Queres reservar uma?
-        </p>
-        <p className="w-fit max-w-[88%] rounded-xl rounded-tl-sm bg-slate-800 px-3 py-2 text-sm leading-relaxed text-slate-100">
-          Peço 1.
-        </p>
-        <div className="ml-auto w-fit max-w-[90%] rounded-xl rounded-tr-sm border border-emerald-400/20 bg-emerald-400/10 px-3 py-2">
-          <p className="text-sm font-semibold text-emerald-200">Pedido reservado · 950 MT</p>
-          <p className="mt-1 text-sm leading-relaxed text-emerald-50">Segue a referência e os dados de pagamento do teu pedido.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-white/10 pt-4 sm:mt-5">
-          <span className="inline-flex items-center gap-2 text-sm text-slate-100">
-            <FileText size={16} aria-hidden="true" className="shrink-0 text-emerald-300" /> Comprovativo.pdf
+    <figure className="relative min-w-0 overflow-hidden rounded-[2rem] border border-emerald-400/30 bg-[#081522]/95 shadow-2xl shadow-emerald-950/60 backdrop-blur-xl">
+      <div aria-hidden="true" className="pointer-events-none absolute -top-20 -right-20 h-44 w-44 rounded-full bg-emerald-400/20 blur-3xl" />
+      <figcaption className="relative flex items-center justify-between gap-3 border-b border-white/10 px-4 py-4 sm:px-6">
+        <div className="flex items-center gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30">
+            <MessageCircle size={19} aria-hidden="true" />
           </span>
-          <span className="text-xs font-semibold text-amber-200">Aguarda revisão</span>
+          <div>
+            <p className="font-bold text-white text-sm">AgentX Vendas · Maputo</p>
+            <p className="flex items-center gap-1.5 text-[11px] text-emerald-300 font-medium">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Online agora · IA + Catálogo
+            </p>
+          </div>
+        </div>
+        <span className="hidden sm:inline-flex rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-300">
+          Ao vivo
+        </span>
+      </figcaption>
+      <div className="relative space-y-3 px-4 py-5 sm:px-6 sm:py-6">
+        <div className="w-fit max-w-[90%] rounded-2xl rounded-tl-sm bg-slate-800/95 px-3.5 py-2.5 border border-white/5">
+          <p className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-300">
+            <Mic size={13} /> Áudio transcrito automaticamente
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-slate-100">
+            “Ainda têm o iPhone 11 Pro? Quanto custa entregar na Polana?”
+          </p>
+        </div>
+        <p className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-tr-sm border border-emerald-400/25 bg-emerald-400/12 px-3.5 py-2.5 text-sm leading-relaxed text-emerald-50">
+          Sim! Custa <strong>15 000 MT</strong> (256GB Dual Sim, em stock). Entrega na Polana hoje por <strong>150 MT</strong>. Queres reservar?
+        </p>
+        <p className="w-fit max-w-[85%] rounded-2xl rounded-tl-sm bg-slate-800/95 px-3.5 py-2 text-sm leading-relaxed text-slate-100 border border-white/5">
+          Sim, quero 1 por M-Pesa.
+        </p>
+        <div className="ml-auto w-fit max-w-[92%] rounded-2xl rounded-tr-sm border border-emerald-400/30 bg-emerald-400/15 px-3.5 py-2.5">
+          <p className="text-sm font-bold text-emerald-200">Pedido #AGX-408 reservado · 15 150 MT</p>
+          <p className="mt-1 text-xs leading-relaxed text-emerald-50/90">Stock reservado automaticamente. Envia o comprovativo para receberes o recibo PDF.</p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3.5 mt-4">
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-100">
+            <FileText size={15} aria-hidden="true" className="shrink-0 text-emerald-300" />
+            Recibo_AGX-408.pdf
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300">
+            <CheckCircle2 size={12} /> Pago &amp; enviado
+          </span>
         </div>
       </div>
     </figure>
@@ -256,6 +304,8 @@ const AGENTX_PLANS: LandingPlan[] = [
 ];
 
 const PLAN_ADDONS = [
+  { price: "+390 MT", label: "PDV / Balcão" },
+  { price: "+390 MT", label: "AgentX Pages" },
   { price: "+590 MT", label: "WhatsApp extra" },
   { price: "+390 MT", label: "lugar extra" },
   { price: "+450 MT", label: "+2 000 respostas IA" }
@@ -438,6 +488,7 @@ function Pricing() {
 
 export default function Landing() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   return (
     <div className="min-h-[100dvh] bg-[#030712] font-sans text-white selection:bg-emerald-400 selection:text-slate-950">
@@ -473,7 +524,10 @@ export default function Landing() {
               <a key={href} href={href} onClick={() => setMenuOpen(false)} className={"block rounded-lg px-2 py-3 text-sm font-medium text-slate-200 " + focus}>{label}</a>
             ))}
             <Link to="/docs" onClick={() => setMenuOpen(false)} className={"block rounded-lg px-2 py-3 text-sm font-semibold text-emerald-300 " + focus}>Documentação</Link>
-            <Link to="/login" onClick={() => setMenuOpen(false)} className={"block rounded-lg px-2 py-3 text-sm font-semibold text-slate-200 " + focus}>Entrar</Link>
+            <div className="mt-2 flex flex-col gap-2 border-t border-white/10 pt-3 pb-1">
+              <Link to="/login" onClick={() => setMenuOpen(false)} className={secondaryLink + " w-full"}>Entrar</Link>
+              <Link to="/login" onClick={() => setMenuOpen(false)} className={primaryLink + " w-full"}>Começar grátis <ArrowRight size={16} /></Link>
+            </div>
           </div>
         </nav>
       </header>
@@ -501,7 +555,11 @@ export default function Landing() {
                 <Link to="/login" className={primaryLink}>Começar grátis <ArrowRight size={17} aria-hidden="true" /></Link>
                 <a href="#modes" className={secondaryLink}>Ver os 9 modos em ação</a>
               </div>
-              <p className="mt-4 text-sm text-slate-400">Funciona com IA ligada ou desligada · Alerta automático se o WhatsApp desconectar.</p>
+              <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-400">
+                <span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} className="text-emerald-400" /> Sem cartão necessário</span>
+                <span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} className="text-emerald-400" /> Ouve áudios e texto</span>
+                <span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} className="text-emerald-400" /> Pronto em 5 minutos</span>
+              </p>
             </motion.div>
             <motion.div
               initial={{ opacity: 0, y: 24, scale: 0.97 }}
@@ -511,6 +569,16 @@ export default function Landing() {
             >
               <SalePreview />
             </motion.div>
+          </div>
+          <div className={container + " mt-12 sm:mt-16"}>
+            <div className="grid grid-cols-2 gap-3 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-6 lg:grid-cols-4 backdrop-blur-sm">
+              {landingStats.map((s) => (
+                <div key={s.value} className="px-2 py-1 text-center lg:text-left">
+                  <p className="text-lg sm:text-2xl font-black tracking-tight text-emerald-300">{s.value}</p>
+                  <p className="mt-1 text-xs sm:text-sm text-slate-300">{s.label}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -631,6 +699,38 @@ export default function Landing() {
         </section>
 
         <Pricing />
+
+        <section id="faq" aria-labelledby="landing-faq" className="scroll-mt-24 border-b border-white/10 py-14 sm:py-20">
+          <div className={container + " max-w-4xl"}>
+            <div className="mb-8 text-center">
+              <h2 id="landing-faq" className="text-3xl font-black tracking-tight sm:text-4xl">Perguntas frequentes</h2>
+              <p className="mt-2 text-sm text-slate-300 sm:text-base">Tudo o que precisas saber antes de ligar o teu número.</p>
+            </div>
+            <div className="space-y-3">
+              {faqs.map((item, i) => {
+                const isOpen = openFaq === i;
+                return (
+                  <div key={item.q} className="overflow-hidden rounded-2xl border border-white/10 bg-[#08111e]">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenFaq(isOpen ? null : i)}
+                      className={"flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-bold text-white sm:text-base hover:bg-white/[0.03] " + focus}
+                    >
+                      <span>{item.q}</span>
+                      <ChevronDown size={18} className={`shrink-0 text-emerald-300 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                    </button>
+                    {isOpen && (
+                      <div className="border-t border-white/10 px-5 py-4 text-sm leading-relaxed text-slate-300">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
 
         <section aria-labelledby="landing-start" className="bg-[radial-gradient(ellipse_at_center,rgba(16,185,129,0.12),transparent_75%)] py-14 sm:py-20">
           <div className={container + " text-center"}>
