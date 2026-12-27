@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Check,
   Copy,
   ExternalLink,
   Globe,
+  ImagePlus,
   LayoutGrid,
   Lock,
   Save,
@@ -85,6 +86,9 @@ export default function PagesManager() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<StoreSettingsForm>({
     slug: "",
@@ -125,6 +129,7 @@ export default function PagesManager() {
         const d = sRes.data;
         const defs = sRes.defaults ?? {};
         const fallbackName = defs.display_name || "Minha Loja";
+        setSlugTouched(Boolean(d?.slug));
         setForm({
           slug: d?.slug || slugify(fallbackName),
           display_name: d?.display_name || fallbackName,
@@ -159,6 +164,37 @@ export default function PagesManager() {
 
   const canPublish = hasAccess || hasFeature("pages");
   const publicUrl = `${window.location.origin}/loja/${form.slug || "minha-loja"}`;
+
+  const handleLogoUpload = async (file: File) => {
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      toast.error("Usa uma imagem PNG, JPEG ou WebP.");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error("A imagem da logo deve ter no máximo 3 MB.");
+      return;
+    }
+    setUploadingLogo(true);
+    try {
+      const fd = new FormData();
+      fd.append("logo", file);
+      const res = await apiFetch("/api/company/logo", {
+        method: "POST",
+        body: fd,
+      });
+      const url = res?.url || res?.data?.logo_url || res?.logo_url;
+      if (!res?.success || !url) {
+        throw new Error(res?.error || "Não foi possível enviar a logo.");
+      }
+      setForm((prev) => ({ ...prev, logo_url: url }));
+      toast.success("Logo carregada! Clica em Guardar Configurações.");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao carregar logo.");
+    } finally {
+      setUploadingLogo(false);
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    }
+  };
 
   const handleCopyLink = async () => {
     try {
@@ -347,16 +383,38 @@ export default function PagesManager() {
               <label className="text-xs font-semibold text-slate-600 block">Nome da loja</label>
               <Input
                 value={form.display_name}
-                onChange={(e) => setForm((p) => ({ ...p, display_name: e.target.value }))}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setForm((p) => ({
+                    ...p,
+                    display_name: name,
+                    ...(slugTouched ? {} : { slug: slugify(name) }),
+                  }));
+                }}
                 placeholder="Ex.: Boutique Kazix"
                 className="rounded-xl"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600 block">Slug do endereço</label>
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-600 block">Slug do endereço</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSlugTouched(false);
+                    setForm((p) => ({ ...p, slug: slugify(p.display_name) }));
+                  }}
+                  className="text-[11px] font-bold text-emerald-600 hover:underline"
+                >
+                  Gerar do nome
+                </button>
+              </div>
               <Input
                 value={form.slug}
-                onChange={(e) => setForm((p) => ({ ...p, slug: slugify(e.target.value) }))}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setForm((p) => ({ ...p, slug: slugify(e.target.value) }));
+                }}
                 placeholder="boutique-kazix"
                 className="rounded-xl font-mono"
               />
@@ -388,14 +446,52 @@ export default function PagesManager() {
                 className="rounded-xl"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600 block">URL do logótipo (opcional)</label>
-              <Input
-                value={form.logo_url}
-                onChange={(e) => setForm((p) => ({ ...p, logo_url: e.target.value }))}
-                placeholder="https://..."
-                className="rounded-xl"
-              />
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600 block">Logótipo da loja</label>
+              <div className="flex items-center gap-3">
+                {form.logo_url ? (
+                  <img
+                    src={form.logo_url}
+                    alt="Logo"
+                    className="h-11 w-11 rounded-xl object-cover border border-slate-200 bg-white shrink-0"
+                  />
+                ) : (
+                  <div className="h-11 w-11 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-slate-400 shrink-0">
+                    <ImagePlus size={18} />
+                  </div>
+                )}
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleLogoUpload(f);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingLogo}
+                  onClick={() => logoInputRef.current?.click()}
+                  className="rounded-xl text-xs font-bold"
+                >
+                  <ImagePlus size={14} className="mr-1.5" />
+                  {uploadingLogo ? "A enviar..." : form.logo_url ? "Trocar logo" : "Enviar logo"}
+                </Button>
+                {form.logo_url && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((p) => ({ ...p, logo_url: "" }))}
+                    className="text-xs font-semibold text-rose-600 hover:underline"
+                  >
+                    Remover
+                  </button>
+                )}
+              </div>
+              <p className="text-[10px] text-slate-400">PNG, JPEG ou WebP até 3 MB.</p>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-600 block">Cor principal</label>
