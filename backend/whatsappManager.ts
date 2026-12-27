@@ -29,6 +29,7 @@ import type { IWhatsAppTransport, StoredWhatsAppQuote } from "./lib/whatsappTran
 import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { saveContactIdentity } from "./services/contactIdentity.ts";
 import { detectOptOut, OPT_OUT_REPLY_MZ } from "./services/optOutDetection.ts";
+import { transcribeVoiceNote } from "./services/audioTranscription.ts";
 import { clearDisconnectAlert, notifyWhatsAppDisconnected } from "./services/disconnectAlertEmail.ts";
 import { messageDebounce } from "./services/messageDebounce.ts";
 import { evaluateHandoffGates, recordHandoffGateEvent } from "./services/handoffGates.ts";
@@ -539,6 +540,33 @@ export class WhatsAppManager implements IWhatsAppTransport {
         // Track last activity on matching leads (non-fatal)
         if (!isMe && saved.contact_id && !isGroupJid(jid)) {
           void touchLeadActivity(userId, saved.contact_id);
+        }
+
+        // Voice-note transcription: converte áudios recebidos em texto para a IA e automações
+        if (
+          !isMe &&
+          !isGroupJid(jid) &&
+          saved.media_type === "audio" &&
+          saved.media_url &&
+          (!text || text === "🎵 Áudio")
+        ) {
+          const transcript = await transcribeVoiceNote(userId, saved.media_url, saved.media_mimetype);
+          if (transcript) {
+            text = transcript;
+            console.log(`[AudioTranscribe] Áudio transcrito (${userId}): "${transcript.slice(0, 80)}${transcript.length > 80 ? "..." : ""}"`);
+            void supabaseAdmin
+              .from("messages")
+              .update({ text: `🎤 ${transcript}` })
+              .eq("id", saved.id)
+              .eq("user_id", userId);
+            if (saved.contact_id) {
+              void supabaseAdmin
+                .from("contacts")
+                .update({ last_message_text: `🎤 ${transcript}`.slice(0, 100) })
+                .eq("id", saved.contact_id)
+                .eq("user_id", userId);
+            }
+          }
         }
 
         // Opt-out detection (runs right after admin commands and BEFORE automations, appointments, sales, and AI)
