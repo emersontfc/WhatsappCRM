@@ -104,6 +104,8 @@ function ScheduleUnlocked() {
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [listView, setListView] = useState<"active" | "sent">("active");
+  const [clearingSent, setClearingSent] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const { isActivated, planDetails, plan, loading: activationLoading } = useActivation();
@@ -778,17 +780,103 @@ function ScheduleUnlocked() {
       )}
 
       <div className="grid grid-cols-1 gap-4">
-        {messages.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-slate-200 text-slate-400 space-y-4">
-            <CalendarIcon size={48} strokeWidth={1} />
-            <div className="text-center">
-              <p className="font-medium">Nenhum agendamento</p>
-              <p className="text-sm">Programe mensagens para enviar depois.</p>
+        {messages.length > 0 && (() => {
+          const activeCount = messages.filter((m) => m.status !== "sent").length;
+          const sentCount = messages.filter((m) => m.status === "sent").length;
+          const handleClearSent = async () => {
+            if (clearingSent || sentCount === 0) return;
+            if (!window.confirm(`Queres apagar permanentemente ${sentCount} envio(s) concluído(s)?`)) return;
+            setClearingSent(true);
+            try {
+              const sentItems = messages.filter((m) => m.status === "sent");
+              const msgIds = sentItems.filter((m) => m.source_table === "scheduled_messages").map((m) => m.id);
+              const statusIds = sentItems.filter((m) => m.source_table === "scheduled_status").map((m) => m.id);
+              if (msgIds.length) {
+                await supabase.from("scheduled_messages").delete().in("id", msgIds);
+              }
+              if (statusIds.length) {
+                await supabase.from("scheduled_status").delete().in("id", statusIds);
+              }
+              setMessages((prev) => prev.filter((m) => m.status !== "sent"));
+              setListView("active");
+              toast.success(`${sentCount} envio(s) apagado(s)!`);
+            } catch {
+              toast.error("Não foi possível limpar os envios concluídos.");
+            } finally {
+              setClearingSent(false);
+            }
+          };
+
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setListView("active")}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all",
+                    listView === "active"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  Pendentes ({activeCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setListView("sent")}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all",
+                    listView === "sent"
+                      ? "bg-white text-emerald-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  Enviados ({sentCount})
+                </button>
+              </div>
+              {listView === "sent" && sentCount > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={clearingSent}
+                  onClick={() => void handleClearSent()}
+                  className="rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold"
+                >
+                  <Trash2 size={14} className="mr-1.5" />
+                  {clearingSent ? "A limpar..." : "Limpar enviados"}
+                </Button>
+              )}
             </div>
-            <Button variant="outline" onClick={() => setIsAdding(true)}>Agendar Envio</Button>
-          </div>
-        ) : (
-          messages.map((msg) => (
+          );
+        })()}
+
+        {(() => {
+          const visibleMessages = messages.filter((m) =>
+            listView === "active" ? m.status !== "sent" : m.status === "sent"
+          );
+          if (visibleMessages.length === 0) {
+            return (
+              <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-slate-200 text-slate-400 space-y-4">
+                <CalendarIcon size={48} strokeWidth={1} />
+                <div className="text-center">
+                  <p className="font-medium">
+                    {listView === "active" ? "Nenhum agendamento pendente" : "Nenhum envio no histórico"}
+                  </p>
+                  <p className="text-sm">
+                    {listView === "active"
+                      ? "Posts publicados saem automaticamente desta lista."
+                      : "Os envios concluídos aparecem aqui até serem limpos."}
+                  </p>
+                </div>
+                {listView === "active" && (
+                  <Button variant="outline" onClick={() => setIsAdding(true)}>Agendar Envio</Button>
+                )}
+              </div>
+            );
+          }
+          return visibleMessages.map((msg) => (
             <Card key={msg.id} className={cn("transition-all", msg.status !== 'pending' && "opacity-60")}>
               <CardContent className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -892,8 +980,8 @@ function ScheduleUnlocked() {
                 </div>
               </CardContent>
             </Card>
-          ))
-        )}
+          ));
+        })()}
       </div>
     </div>
   );
