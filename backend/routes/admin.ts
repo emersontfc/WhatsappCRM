@@ -636,6 +636,12 @@ router.get("/health", async (_req, res) => {
   let scheduledFailed = 0;
   let reportsFailedToday = 0;
   let recentErrors: Array<{ id: string; category: string; message: string; created_at: string }> = [];
+  let revenue = {
+    estimatedMrrMt: 0,
+    activePaidUsers: 0,
+    pendingUpgrades: 0,
+    byTier: { free: 0, essential: 0, growth: 0, team: 0, enterprise: 0 } as Record<string, number>,
+  };
 
   try {
     const start = Date.now();
@@ -655,6 +661,8 @@ router.get("/health", async (_req, res) => {
       failedStatusRes,
       reportsFailRes,
       errorsRes,
+      usersPlanRes,
+      pendingUpgradesRes,
     ] = await Promise.all([
       supabaseAdmin.from("whatsapp_sessions").select("status"),
       supabaseAdmin.from("scheduled_messages").select("id", { count: "exact", head: true }).eq("status", "pending"),
@@ -663,7 +671,44 @@ router.get("/health", async (_req, res) => {
       supabaseAdmin.from("scheduled_status").select("id", { count: "exact", head: true }).eq("status", "failed"),
       supabaseAdmin.from("niche_report_logs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("sent_at", todayStart.toISOString()),
       supabaseAdmin.from("logs").select("id, category, message, created_at").eq("level", "error").order("created_at", { ascending: false }).limit(15),
+      supabaseAdmin.from("users").select("role, plan, expires_at"),
+      supabaseAdmin.from("plan_upgrade_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     ]);
+
+    const TIER_PRICES: Record<string, number> = {
+      essential: 790,
+      starter: 790,
+      growth: 1490,
+      pro: 1490,
+      team: 2990,
+      premium: 2990,
+      enterprise: 0,
+    };
+    const nowMs = Date.now();
+    for (const u of (usersPlanRes.data ?? []) as Array<{ role?: string; plan?: string; expires_at?: string | null }>) {
+      if (u.role === "admin" || u.role === "superadmin") continue;
+      const raw = String(u.plan || "free").trim().toLowerCase();
+      const expired = Boolean(u.expires_at && raw !== "free" && raw !== "gratuito" && new Date(String(u.expires_at)).getTime() < nowMs);
+      if (raw === "free" || raw === "gratuito" || expired) {
+        revenue.byTier.free++;
+      } else if (raw === "essential" || raw === "starter") {
+        revenue.byTier.essential++;
+        revenue.activePaidUsers++;
+        revenue.estimatedMrrMt += TIER_PRICES[raw] || 0;
+      } else if (raw === "growth" || raw === "pro") {
+        revenue.byTier.growth++;
+        revenue.activePaidUsers++;
+        revenue.estimatedMrrMt += TIER_PRICES[raw] || 0;
+      } else if (raw === "team" || raw === "premium") {
+        revenue.byTier.team++;
+        revenue.activePaidUsers++;
+        revenue.estimatedMrrMt += TIER_PRICES[raw] || 0;
+      } else if (raw === "enterprise") {
+        revenue.byTier.enterprise++;
+        revenue.activePaidUsers++;
+      }
+    }
+    revenue.pendingUpgrades = pendingUpgradesRes.count ?? 0;
 
     const sessions = (sessionsRes.data ?? []) as Array<{ status?: string }>;
     totalSessions = sessions.length;
@@ -706,6 +751,7 @@ router.get("/health", async (_req, res) => {
         scheduledFailed,
         reportsFailedToday,
       },
+      revenue,
       recentErrors,
     },
   });

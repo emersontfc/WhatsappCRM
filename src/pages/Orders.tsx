@@ -679,6 +679,20 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     }
   };
 
+  const openOrderReceiptPdf = async (orderId: string, format: "a4" | "thermal" | "thermal58" = "a4") => {
+    try {
+      const blob = await apiFetch(`/api/receipts/${encodeURIComponent(orderId)}/pdf?format=${format}`, {
+        responseType: "blob",
+      });
+      if (!(blob instanceof Blob)) throw new Error("PDF inválido");
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível abrir o recibo PDF.");
+    }
+  };
+
   function reviewProof(proof: Verification) {
     const orderId = proof.order_id;
     const current = proof.orders ?? orders.find((item) => item.id === orderId);
@@ -1116,6 +1130,18 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                                 setCancellationError(null);
                                 setCancellation(order);
                               }}>Cancelar pedido</Button>}
+                            {(order.status === "paid" || order.status === "fulfilled") && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="whitespace-nowrap text-xs"
+                                onClick={() => void openOrderReceiptPdf(order.id, "a4")}
+                                title="Abrir Recibo PDF (A4)"
+                              >
+                                <FileText size={13} className="mr-1" />
+                                Recibo PDF
+                              </Button>
+                            )}
                             {role === "owner" && (() => {
                               const locked = ["paid", "fulfilled", "completed", "delivered"].includes(order.status);
                               return (

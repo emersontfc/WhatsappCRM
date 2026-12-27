@@ -136,6 +136,19 @@ export default function Pos() {
   const [sendModalPhone, setSendModalPhone] = useState("");
   const [sendingReceiptId, setSendingReceiptId] = useState<string | null>(null);
   const [deletingSaleId, setDeletingSaleId] = useState<string | null>(null);
+  const [todaySummary, setTodaySummary] = useState<{
+    date: string;
+    sales_count: number;
+    total_amount: number;
+    by_method: Record<string, number>;
+  } | null>(null);
+
+  const loadTodaySummary = async () => {
+    try {
+      const res = await apiFetch("/api/pos/today-summary");
+      if (res?.success && res?.data) setTodaySummary(res.data);
+    } catch {}
+  };
 
   const handleDeleteSale = async (sale: PosSaleHistoryRow) => {
     const ok = await confirmAction({
@@ -163,6 +176,7 @@ export default function Pos() {
         );
       }
       toast.success(`Venda ${sale.order_number} apagada e stock reposto!`);
+      void loadTodaySummary();
     } catch (err: any) {
       toast.error(err?.message || "Não foi possível apagar a venda.");
     } finally {
@@ -173,12 +187,14 @@ export default function Pos() {
   async function loadData() {
     setLoading(true);
     try {
-      const [prodJson, salesJson] = await Promise.all([
+      const [prodJson, salesJson, sumJson] = await Promise.all([
         apiFetch("/api/commerce/products"),
         apiFetch("/api/pos/sales?limit=15").catch(() => ({ success: false, data: [] })),
+        apiFetch("/api/pos/today-summary").catch(() => ({ success: false, data: null })),
       ]);
       if (prodJson?.success) setProducts(prodJson.data ?? []);
       if (salesJson?.success) setRecentSales(salesJson.data ?? []);
+      if (sumJson?.success && sumJson?.data) setTodaySummary(sumJson.data);
     } catch (err: any) {
       toast.error(err?.message || "Não foi possível carregar os produtos.");
     } finally {
@@ -353,6 +369,7 @@ export default function Pos() {
       void apiFetch("/api/pos/sales?limit=15")
         .then((s) => s?.success && setRecentSales(s.data ?? []))
         .catch(() => {});
+      void loadTodaySummary();
     } catch (err: any) {
       toast.error(err?.message || "Erro ao registar venda de balcão.");
     } finally {
@@ -430,6 +447,36 @@ export default function Pos() {
           </Link>
         </div>
       </div>
+
+      {/* Fecho de caixa do dia */}
+      {todaySummary && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Fecho de Caixa — Hoje ({todaySummary.sales_count} venda{todaySummary.sales_count === 1 ? "" : "s"})
+            </p>
+            <p className="text-lg font-black text-emerald-700">
+              Total: {formatMT(todaySummary.total_amount)}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+            {[
+              { key: "cash", label: "Dinheiro" },
+              { key: "mpesa", label: "M-Pesa" },
+              { key: "emola", label: "e-Mola" },
+              { key: "card", label: "Cartão" },
+              { key: "transfer", label: "Transferência" },
+            ].map((m) => (
+              <div key={m.key} className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
+                <p className="text-[10px] font-semibold text-slate-400 uppercase">{m.label}</p>
+                <p className="font-bold text-slate-800 mt-0.5">
+                  {formatMT(todaySummary.by_method?.[m.key] ?? 0)}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Confirmation Banner */}
       {confirmation && (

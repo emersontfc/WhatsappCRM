@@ -41,6 +41,12 @@ interface HealthPayload {
     scheduledFailed: number;
     reportsFailedToday: number;
   };
+  revenue?: {
+    estimatedMrrMt: number;
+    activePaidUsers: number;
+    pendingUpgrades: number;
+    byTier: Record<string, number>;
+  };
   recentErrors: Array<{
     id: string;
     category: string;
@@ -192,6 +198,60 @@ export default function AdminHealth() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Revenue & Plans Overview (Admin) */}
+      {data?.revenue && (
+        <Card className="border-emerald-200 bg-white">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base text-slate-900">
+              Receita Recorrente (MRR) &amp; Clientes por Plano
+            </CardTitle>
+            <CardDescription>
+              Estimativa mensal com base nas contas pagas ativas (não expiradas).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3.5">
+                <p className="text-[11px] font-bold uppercase text-emerald-700">MRR Estimado</p>
+                <p className="text-2xl font-black text-emerald-900 mt-1">
+                  {data.revenue.estimatedMrrMt.toLocaleString("pt-MZ")} MT
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                <p className="text-[11px] font-bold uppercase text-slate-500">Clientes pagos ativos</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">
+                  {data.revenue.activePaidUsers}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
+                <p className="text-[11px] font-bold uppercase text-slate-500">Pedidos de upgrade pendentes</p>
+                <p
+                  className={`text-2xl font-black mt-1 ${
+                    data.revenue.pendingUpgrades > 0 ? "text-amber-600" : "text-slate-900"
+                  }`}
+                >
+                  {data.revenue.pendingUpgrades}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+              {[
+                { key: "free", label: "Gratuito" },
+                { key: "essential", label: "Essencial" },
+                { key: "growth", label: "Crescimento" },
+                { key: "team", label: "Coletivo" },
+                { key: "enterprise", label: "Enterprise" },
+              ].map((t) => (
+                <div key={t.key} className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 flex items-center justify-between">
+                  <span className="text-slate-600 font-medium">{t.label}</span>
+                  <span className="font-black text-slate-900">{data.revenue?.byTier?.[t.key] ?? 0}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Runtime & Queues */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

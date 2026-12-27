@@ -511,6 +511,62 @@ router.get(["/pos/sales", "/sales"], salesTeam, async (req: CommerceRequest, res
   }
 });
 
+// GET /api/pos/today-summary — Fecho de caixa do dia (hora de Maputo)
+router.get(["/pos/today-summary", "/today-summary"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  try {
+    // Compute start of today in Africa/Maputo (+02:00)
+    const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Maputo" }).format(new Date());
+    const startOfTodayIso = new Date(`${todayStr}T00:00:00+02:00`).toISOString();
+
+    const { data, error } = await supabaseAdmin
+      .from("orders")
+      .select("total_amount, payment_method, payment_status, status")
+      .eq("user_id", accountId)
+      .eq("channel", "pos")
+      .gte("created_at", startOfTodayIso);
+
+    if (error) throw error;
+
+    const byMethod: Record<string, number> = {
+      cash: 0,
+      mpesa: 0,
+      emola: 0,
+      card: 0,
+      transfer: 0,
+      other: 0,
+    };
+    let totalAmount = 0;
+    let salesCount = 0;
+
+    for (const row of data ?? []) {
+      const r = row as any;
+      if (r.status === "cancelled") continue;
+      const amt = Number(r.total_amount ?? 0);
+      totalAmount += amt;
+      salesCount++;
+      const pm = String(r.payment_method || "other").toLowerCase();
+      if (pm in byMethod) byMethod[pm] += amt;
+      else byMethod.other += amt;
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        date: todayStr,
+        sales_count: salesCount,
+        total_amount: Number(totalAmount.toFixed(2)),
+        by_method: Object.fromEntries(
+          Object.entries(byMethod).map(([k, v]) => [k, Number(v.toFixed(2))])
+        ),
+      },
+    });
+  } catch (err: any) {
+    console.error("[POS] GET /today-summary error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao calcular fecho de caixa." });
+  }
+});
+
 // DELETE /api/pos/sales/:id — Apaga uma venda de balcão e repõe o stock dos itens
 router.delete(["/pos/sales/:id", "/sales/:id"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
