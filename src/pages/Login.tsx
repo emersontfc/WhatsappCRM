@@ -15,7 +15,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Bot,
-  MessageCircle,
   TrendingUp,
   ArrowRight,
   CheckCheck,
@@ -60,7 +59,7 @@ function FuturisticHeroShowcase() {
   }, []);
 
   return (
-    <div className="hidden lg:flex lg:w-[52%] relative flex-col justify-between overflow-hidden bg-slate-950 text-white p-10 xl:p-14">
+    <div className="hidden lg:flex lg:w-[50%] xl:w-[52%] lg:sticky lg:top-0 lg:h-[100dvh] relative flex-col justify-between overflow-hidden bg-slate-950 text-white p-7 xl:p-11">
       {/* Animated futuristic grid */}
       <div
         aria-hidden="true"
@@ -103,66 +102,52 @@ function FuturisticHeroShowcase() {
       </div>
 
       {/* Center copy + animated WhatsApp AI simulation */}
-      <div className="relative z-10 my-auto space-y-8 py-8 max-w-xl">
+      <div className="relative z-10 my-auto space-y-5 py-4 max-w-lg xl:max-w-xl">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45 }}
-          className="space-y-4"
+          className="space-y-3"
         >
           <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-semibold text-emerald-300 backdrop-blur-md">
             <Sparkles size={13} />
             Plataforma de Vendas, IA & CRM para WhatsApp
           </div>
-          <h2 className="text-4xl xl:text-5xl font-black tracking-tight leading-[1.06]">
+          <h2 className="text-3xl xl:text-4xl font-black tracking-tight leading-[1.08]">
             Transforma o teu{" "}
             <span className="bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-300 bg-clip-text text-transparent">
               WhatsApp
             </span>{" "}
             numa máquina de vendas.
           </h2>
-          <p className="text-base text-slate-300/90 leading-relaxed max-w-md">
-            Atende clientes com inteligência artificial, gere pedidos, marcações e pagamentos M-Pesa/e-Mola num único painel feito para Moçambique.
+          <p className="text-sm text-slate-300/90 leading-relaxed max-w-md">
+            Atende clientes com IA, gere pedidos, marcações e pagamentos M-Pesa/e-Mola num único painel feito para Moçambique.
           </p>
         </motion.div>
 
         {/* Live animated WhatsApp chat mock */}
         <div className="relative">
-          {/* Floating metric pill (top right) */}
-          <motion.div
-            animate={{ y: [0, -6, 0] }}
-            transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
-            className="hidden xl:flex items-center gap-2.5 absolute -top-5 -right-4 z-20 rounded-2xl border border-emerald-400/25 bg-slate-900/90 px-4 py-2.5 shadow-2xl shadow-emerald-950/60 backdrop-blur-xl"
-          >
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-300">
-              <TrendingUp size={16} />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Conversão IA
-              </p>
-              <p className="text-sm font-black text-emerald-300">+3.4× mais vendas</p>
-            </div>
-          </motion.div>
-
-          <div className="rounded-3xl border border-white/10 bg-white/[0.04] p-4 sm:p-5 backdrop-blur-xl shadow-2xl shadow-black/40">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/30">
-                  <Bot size={18} className="text-white" />
+          <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-xl shadow-2xl shadow-black/40">
+            <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-white/10 gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 shadow-lg shadow-emerald-500/30">
+                  <Bot size={16} className="text-white" />
                 </div>
-                <div>
-                  <p className="text-xs font-bold text-white">Agente AgentX 2.0</p>
-                  <p className="text-[11px] text-emerald-300/90 flex items-center gap-1">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white truncate">Agente AgentX 2.0</p>
+                  <p className="text-[10px] text-emerald-300/90 flex items-center gap-1">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 inline-block" />
                     A responder automaticamente
                   </p>
                 </div>
               </div>
-              <MessageCircle size={16} className="text-slate-400" />
+              <div className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                <TrendingUp size={12} />
+                +3.4× vendas
+              </div>
             </div>
 
-            <div className="space-y-2.5 min-h-[196px]">
+            <div className="space-y-2 min-h-[156px]">
               <AnimatePresence initial={false}>
                 {DEMO_CONVERSATION.slice(0, visibleCount).map((msg) => (
                   <motion.div
@@ -418,23 +403,23 @@ export default function Login() {
           </span>
         </div>
 
-        <div className="relative z-10 flex-1 flex items-center justify-center p-5 sm:p-10">
+        <div className="relative z-10 flex-1 flex items-center justify-center px-4 py-5 sm:p-6 lg:px-8 lg:py-6 overflow-y-auto">
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35 }}
-            className="w-full max-w-[440px]"
+            className="w-full max-w-[420px]"
           >
             {/* Segmented mode switcher (Login / Criar Conta) */}
             {(mode === "login" || mode === "register") && (
-              <div className="mb-6 grid grid-cols-2 rounded-2xl bg-slate-200/70 p-1 backdrop-blur-sm">
+              <div className="mb-4 grid grid-cols-2 rounded-2xl bg-slate-200/70 p-1 backdrop-blur-sm">
                 <button
                   type="button"
                   onClick={() => {
                     setError(null);
                     setMode("login");
                   }}
-                  className={`relative rounded-xl py-2.5 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                  className={`relative rounded-xl py-2 text-xs font-extrabold uppercase tracking-wider transition-all ${
                     mode === "login"
                       ? "bg-white text-slate-900 shadow-sm"
                       : "text-slate-500 hover:text-slate-800"
@@ -448,7 +433,7 @@ export default function Login() {
                     setError(null);
                     setMode("register");
                   }}
-                  className={`relative rounded-xl py-2.5 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                  className={`relative rounded-xl py-2 text-xs font-extrabold uppercase tracking-wider transition-all ${
                     mode === "register"
                       ? "bg-white text-emerald-700 shadow-sm"
                       : "text-slate-500 hover:text-slate-800"
@@ -460,9 +445,9 @@ export default function Login() {
             )}
 
             {/* Glass card container */}
-            <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-6 sm:p-8 shadow-xl shadow-slate-200/60 backdrop-blur-md space-y-6">
-              <div className="space-y-1.5">
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900">
+            <div className="rounded-3xl border border-slate-200/90 bg-white/95 p-5 sm:p-7 shadow-xl shadow-slate-200/60 backdrop-blur-md space-y-4">
+              <div className="space-y-1">
+                <h1 className="text-2xl font-black tracking-tight text-slate-900">
                   {mode === "register"
                     ? "Cria a tua conta"
                     : mode === "forgot"
@@ -580,7 +565,7 @@ export default function Login() {
                           type="email"
                           required
                           autoComplete="email"
-                          className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
+                          className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
                           placeholder="teu@email.com"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
@@ -615,7 +600,7 @@ export default function Login() {
                     exit={{ opacity: 0, x: mode === "register" ? -14 : 14 }}
                     transition={{ duration: 0.22 }}
                     onSubmit={handleAuth}
-                    className="space-y-4"
+                    className="space-y-3.5"
                   >
                     {error && (
                       <motion.div
@@ -639,7 +624,7 @@ export default function Login() {
                             type="text"
                             required
                             autoComplete="name"
-                            className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
+                            className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
                             placeholder="O teu nome"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
@@ -658,7 +643,7 @@ export default function Login() {
                           type="email"
                           required
                           autoComplete="email"
-                          className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
+                          className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
                           placeholder="teu@email.com"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
@@ -690,7 +675,7 @@ export default function Login() {
                           type={showPassword ? "text" : "password"}
                           required
                           autoComplete={isRegistering ? "new-password" : "current-password"}
-                          className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-11 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
+                          className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-11 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
                           placeholder="••••••••"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
@@ -731,7 +716,7 @@ export default function Login() {
                             type={showPassword ? "text" : "password"}
                             required
                             autoComplete="new-password"
-                            className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
+                            className="w-full bg-slate-50/70 border border-slate-200 rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-500 transition-all"
                             placeholder="••••••••"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
@@ -743,7 +728,7 @@ export default function Login() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white h-13 text-sm font-extrabold uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/25 transition-all mt-2"
+                      className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white h-11 text-sm font-extrabold uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/25 transition-all mt-1"
                     >
                       <span className="flex items-center justify-center gap-2.5">
                         {loading ? (
