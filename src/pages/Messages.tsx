@@ -30,7 +30,8 @@ import {
   Paperclip,
   ChevronDown,
   Reply,
-  CalendarClock
+  CalendarClock,
+  Users
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
@@ -269,6 +270,14 @@ export default function Messages() {
   const [scheduleDraft, setScheduleDraft] = useState<(ConversationDraft & { quote?: DraftQuote })>();
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<ConversationFilter>("all");
+  const [sidebarTab, setSidebarTab] = useState<"direct" | "groups">("direct");
+  const [groups, setGroups] = useState<Array<{ id: string; subject: string; size?: number }>>([]);
+  const [groupsLoading, setGroupsLoading] = useState(false);
+  const [groupsError, setGroupsError] = useState<string | null>(null);
+  const [selectedGroup, setSelectedGroup] = useState<{ id: string; subject: string; size?: number } | null>(null);
+  const [groupDraft, setGroupDraft] = useState("");
+  const [sendingGroup, setSendingGroup] = useState(false);
+  const [sentGroupMsgs, setSentGroupMsgs] = useState<Record<string, Array<{ id: string; text: string; time: string }>>>({});
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const inConversation = (item?: ConversationDraft) => item?.userId === userId && item?.contactId === contactId;
@@ -975,19 +984,69 @@ export default function Messages() {
         "w-full lg:w-64 2xl:w-80 shrink-0 flex flex-col overflow-hidden transition-all duration-300 border-slate-100 shadow-sm bg-white h-full",
         showChatOnMobile ? "hidden lg:flex" : "flex"
       )}>
+        {/* Segmented Tab: Conversas | Grupos */}
+        <div className="px-3 pt-3">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab("direct");
+                setSelectedGroup(null);
+              }}
+              className={cn(
+                "rounded-lg py-1.5 transition-all flex items-center justify-center gap-1.5",
+                sidebarTab === "direct" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              <MessageSquare size={12} />
+              Conversas
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarTab("groups");
+                setSelectedContact(null);
+                if (groups.length === 0 && !groupsLoading) {
+                  setGroupsLoading(true);
+                  setGroupsError(null);
+                  void apiFetch("/api/whatsapp/groups")
+                    .then((res) => {
+                      if (res?.success && Array.isArray(res.groups)) {
+                        setGroups(res.groups);
+                      } else {
+                        setGroupsError(res?.error || "Não foi possível carregar os grupos.");
+                      }
+                    })
+                    .catch((err) => {
+                      setGroupsError(err?.message || "Erro ao carregar grupos.");
+                    })
+                    .finally(() => setGroupsLoading(false));
+                }
+              }}
+              className={cn(
+                "rounded-lg py-1.5 transition-all flex items-center justify-center gap-1.5",
+                sidebarTab === "groups" ? "bg-white text-emerald-700 shadow-sm" : "text-slate-500 hover:text-slate-800"
+              )}
+            >
+              <Users size={12} />
+              Grupos {groups.length > 0 ? `(${groups.length})` : ""}
+            </button>
+          </div>
+        </div>
+
         {/* Search Header */}
         <div className="p-3 border-b border-slate-100 space-y-2.5">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
             <Input
-              placeholder="Procurar conversa..."
+              placeholder={sidebarTab === "groups" ? "Procurar grupo..." : "Procurar conversa..."}
               className="pl-9 h-9 text-xs rounded-xl bg-slate-50 border-slate-100 focus:bg-white transition-all"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
 
-          {/* Filter Pills */}
+          {sidebarTab === "direct" && (
           <div className="flex items-center gap-1 overflow-x-auto pb-1 custom-scrollbar text-[11px]">
             <button
               onClick={() => setActiveFilter("all")}
@@ -1029,10 +1088,75 @@ export default function Messages() {
               IA Ativa
             </button>
           </div>
+          )}
         </div>
 
-        {/* Conversation List */}
+        {/* Conversation / Groups List */}
         <div className="flex-1 overflow-y-auto min-h-0 space-y-1 p-2 custom-scrollbar">
+          {sidebarTab === "groups" ? (
+            groupsLoading ? (
+              <div className="p-6 text-center text-xs text-slate-400">A carregar grupos do WhatsApp…</div>
+            ) : groupsError ? (
+              <div className="p-4 text-center space-y-2">
+                <p className="text-xs text-amber-800">{groupsError}</p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-xs rounded-xl"
+                  onClick={() => navigate("/groups")}
+                >
+                  Abrir módulo Grupos
+                </Button>
+              </div>
+            ) : (
+              (() => {
+                const term = search.toLowerCase().trim();
+                const visibleGroups = groups.filter((g) => !term || (g.subject || "").toLowerCase().includes(term));
+                if (visibleGroups.length === 0) {
+                  return (
+                    <div className="p-6 text-center space-y-2 text-xs text-slate-400">
+                      <Users size={24} className="mx-auto text-slate-300" />
+                      <p>Nenhum grupo encontrado.</p>
+                    </div>
+                  );
+                }
+                return visibleGroups.map((g) => {
+                  const isSel = selectedGroup?.id === g.id;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedContact(null);
+                        setSelectedGroup(g);
+                        setShowChatOnMobile(true);
+                      }}
+                      className={cn(
+                        "w-full flex items-center gap-3 p-3 rounded-2xl transition-all text-left",
+                        isSel
+                          ? "bg-emerald-50 text-emerald-950 ring-1 ring-emerald-300 shadow-sm"
+                          : "hover:bg-slate-50 text-slate-700"
+                      )}
+                    >
+                      <div className={cn(
+                        "h-10 w-10 rounded-2xl flex items-center justify-center shrink-0",
+                        isSel ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600"
+                      )}>
+                        <Users size={18} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold truncate">{g.subject || "Grupo sem nome"}</p>
+                        <p className="text-[11px] text-slate-400">
+                          {typeof g.size === "number" ? `${g.size} membros` : "Grupo WhatsApp"}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                });
+              })()
+            )
+          ) : (
+            <>
           {contactsError && <p className="p-2 text-sm text-amber-800" role="status">{contactsError}</p>}
           {filteredContacts.length > 0 ? (
             filteredContacts.map((contact) => {
@@ -1116,6 +1240,8 @@ export default function Messages() {
                 {search ? "Tente outro termo de busca." : "As mensagens recebidas no WhatsApp aparecerão aqui."}
               </p>
             </div>
+          )}
+            </>
           )}
         </div>
       </Card>
@@ -1559,6 +1685,105 @@ export default function Messages() {
                   toast.success("Mensagem guardada na Agenda.", { action: { label: "Abrir Agenda", onClick: () => navigate("/schedule") } });
                 }} />
             )}
+          </>
+        ) : selectedGroup ? (
+          <>
+            <div className="p-3 sm:p-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-white shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="lg:hidden -ml-1 h-8 w-8 rounded-xl shrink-0"
+                  aria-label="Voltar aos grupos"
+                  onClick={() => setShowChatOnMobile(false)}
+                >
+                  <ChevronLeft size={18} />
+                </Button>
+                <div className="h-10 w-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <Users size={19} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900 truncate">{selectedGroup.subject || "Grupo WhatsApp"}</p>
+                  <p className="text-[11px] text-slate-500">
+                    {typeof selectedGroup.size === "number" ? `${selectedGroup.size} membros` : "Grupo ativo"}
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl text-xs font-bold shrink-0"
+                onClick={() => navigate("/groups")}
+              >
+                <ExternalLink size={13} className="mr-1.5" />
+                Gerir regras
+              </Button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60">
+              <div className="mx-auto max-w-md rounded-2xl border border-emerald-100 bg-white p-3 text-center text-xs text-slate-600 shadow-xs">
+                Envia mensagens diretamente para <strong>{selectedGroup.subject}</strong>. Para regras de moderação, sorteios ou promoções recorrentes, usa <strong>Gerir regras</strong>.
+              </div>
+              {(sentGroupMsgs[selectedGroup.id] ?? []).map((m) => (
+                <div key={m.id} className="flex justify-end">
+                  <div className="max-w-[80%] rounded-2xl rounded-tr-sm bg-emerald-600 px-3.5 py-2 text-xs text-white shadow-sm">
+                    <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                    <p className="mt-1 text-right text-[9px] text-emerald-100">{m.time}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const text = groupDraft.trim();
+                if (!text || sendingGroup) return;
+                setSendingGroup(true);
+                try {
+                  const res = await apiFetch("/api/whatsapp/send", {
+                    method: "POST",
+                    body: JSON.stringify({ jid: selectedGroup.id, text }),
+                  });
+                  if (!res?.success) throw new Error(res?.error || "Não foi possível enviar para o grupo.");
+                  const gid = selectedGroup.id;
+                  setSentGroupMsgs((prev) => ({
+                    ...prev,
+                    [gid]: [
+                      ...(prev[gid] ?? []),
+                      {
+                        id: `${Date.now()}`,
+                        text,
+                        time: new Date().toLocaleTimeString("pt-MZ", { hour: "2-digit", minute: "2-digit" }),
+                      },
+                    ],
+                  }));
+                  setGroupDraft("");
+                  toast.success("Mensagem enviada para o grupo!");
+                } catch (err: any) {
+                  toast.error(err?.message || "Erro ao enviar mensagem para o grupo.");
+                } finally {
+                  setSendingGroup(false);
+                }
+              }}
+              className="p-3 border-t border-slate-100 bg-white flex items-center gap-2 shrink-0"
+            >
+              <Input
+                value={groupDraft}
+                onChange={(e) => setGroupDraft(e.target.value)}
+                placeholder={`Escreve uma mensagem para ${selectedGroup.subject || "o grupo"}...`}
+                className="flex-1 rounded-xl text-sm"
+                disabled={sendingGroup}
+              />
+              <Button
+                type="submit"
+                disabled={sendingGroup || !groupDraft.trim()}
+                className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4"
+              >
+                <Send size={15} className="mr-1.5" />
+                {sendingGroup ? "A enviar…" : "Enviar"}
+              </Button>
+            </form>
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-slate-400 space-y-4 p-8 text-center">
