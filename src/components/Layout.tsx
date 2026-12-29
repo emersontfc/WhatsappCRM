@@ -51,6 +51,11 @@ interface LayoutProps {
   pageTitle?: string;
 }
 
+// Lightweight module-level cache so route changes don't refetch subscription/niche every click
+const LAYOUT_CACHE_TTL_MS = 60_000;
+let cachedSubscription: { userId: string; plan: string; isAdmin: boolean; expiresAt: number } | null = null;
+let cachedNiche: { userId: string; type: CanonicalBusinessType; expiresAt: number } | null = null;
+
 export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -58,8 +63,16 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const rawName = user.user_metadata?.full_name;
   const userName = (typeof rawName === "string" && rawName.trim()) || userEmail.split("@")[0] || "Utilizador";
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [subscription, setSubscription] = useState<{ userId: string; plan: string; isAdmin: boolean }>();
-  const [niche, setNiche] = useState<{ userId: string; type: CanonicalBusinessType }>();
+  const [subscription, setSubscription] = useState<{ userId: string; plan: string; isAdmin: boolean } | undefined>(() =>
+    cachedSubscription && cachedSubscription.userId === userId && Date.now() < cachedSubscription.expiresAt
+      ? { userId: cachedSubscription.userId, plan: cachedSubscription.plan, isAdmin: cachedSubscription.isAdmin }
+      : undefined
+  );
+  const [niche, setNiche] = useState<{ userId: string; type: CanonicalBusinessType } | undefined>(() =>
+    cachedNiche && cachedNiche.userId === userId && Date.now() < cachedNiche.expiresAt
+      ? { userId: cachedNiche.userId, type: cachedNiche.type }
+      : undefined
+  );
   const [waDisconnected, setWaDisconnected] = useState(false);
   const [waBannerDismissed, setWaBannerDismissed] = useState(false);
   const currentSubscription = subscription?.userId === userId ? subscription : undefined;
@@ -70,36 +83,48 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    const options = { accountId: userId, signal, timeout: 8000 };
+    const options = { accountId: userId, signal, timeout: 15000 };
     let editedNiche = false;
     const handleNicheChange = (event: Event) => {
       const type = (event as CustomEvent<unknown>).detail;
       if (typeof type !== "string") return;
       editedNiche = true;
-      setNiche({ userId, type: toCanonicalNiche(type) });
+      const next = toCanonicalNiche(type);
+      cachedNiche = { userId, type: next, expiresAt: Date.now() + LAYOUT_CACHE_TTL_MS };
+      setNiche({ userId, type: next });
     };
     window.addEventListener("crm_niche_changed", handleNicheChange);
 
-    void apiFetch("/api/company/profile", options).then((response) => {
-      if (!signal.aborted && !editedNiche && response?.success && response.data?.userId === userId && typeof response.data.type === "string") {
-        setNiche({ userId, type: toCanonicalNiche(response.data.type) });
-      }
-    }).catch((error) => {
-      if (!signal.aborted) console.warn("Não foi possível consultar o perfil da empresa.", error);
-    });
-
-    void apiFetch("/api/ai/subscription", options).then((response) => {
-      if (signal.aborted || !response?.success || response.data?.id !== userId) return;
-      const { plan, subscription: details, role } = response.data;
-      const rawPlan = plan || details?.plan;
-      setSubscription({
-        userId,
-        plan: typeof rawPlan === "string" ? rawPlan : "Free",
-        isAdmin: role === "admin" || role === "superadmin"
+    const hasFreshNiche = Boolean(cachedNiche && cachedNiche.userId === userId && Date.now() < cachedNiche.expiresAt);
+    if (!hasFreshNiche) {
+      void apiFetch("/api/company/profile", options).then((response) => {
+        if (!signal.aborted && !editedNiche && response?.success && response.data?.userId === userId && typeof response.data.type === "string") {
+          const next = toCanonicalNiche(response.data.type);
+          cachedNiche = { userId, type: next, expiresAt: Date.now() + LAYOUT_CACHE_TTL_MS };
+          setNiche({ userId, type: next });
+        }
+      }).catch((error) => {
+        if (!signal.aborted) console.warn("Não foi possível consultar o perfil da empresa.", error);
       });
-    }).catch((error) => {
-      if (!signal.aborted) console.warn("Não foi possível consultar a subscrição.", error);
-    });
+    }
+
+    const hasFreshSub = Boolean(cachedSubscription && cachedSubscription.userId === userId && Date.now() < cachedSubscription.expiresAt);
+    if (!hasFreshSub) {
+      void apiFetch("/api/ai/subscription", options).then((response) => {
+        if (signal.aborted || !response?.success || response.data?.id !== userId) return;
+        const { plan, subscription: details, role } = response.data;
+        const rawPlan = plan || details?.plan;
+        const nextSub = {
+          userId,
+          plan: typeof rawPlan === "string" ? rawPlan : "Free",
+          isAdmin: role === "admin" || role === "superadmin"
+        };
+        cachedSubscription = { ...nextSub, expiresAt: Date.now() + LAYOUT_CACHE_TTL_MS };
+        setSubscription(nextSub);
+      }).catch((error) => {
+        if (!signal.aborted) console.warn("Não foi possível consultar a subscrição.", error);
+      });
+    }
 
     return () => {
       controller.abort();
@@ -136,6 +161,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
 
   const handleLogout = async () => {
     try {
+      cachedSubscription = null;
+      cachedNiche = null;
       await supabase.auth.signOut();
       // Clear all local storage and session storage to prevent cache issues
       localStorage.clear();

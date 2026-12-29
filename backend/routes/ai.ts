@@ -178,7 +178,17 @@ router.get("/subscription", async (req: AuthRequest, res) => {
     const orgBillingTier = orgTierResult?.data?.billing_tier ? String(orgTierResult.data.billing_tier).trim() : "";
     const profilePlan = profile.plan ? String(profile.plan).trim() : "";
     const subPlan = subscription?.plan ? String(subscription.plan).trim() : "";
-    const rawEffectivePlan = isAdmin ? "Admin" : (orgBillingTier || profilePlan || subPlan || "free");
+    const tierRank = (t: string): number => {
+      const k = t.trim().toLowerCase();
+      if (k === "enterprise") return 4;
+      if (k === "team" || k === "premium") return 3;
+      if (k === "growth" || k === "pro") return 2;
+      if (k === "essential" || k === "starter") return 1;
+      return 0;
+    };
+    const candidates = [orgBillingTier, profilePlan, subPlan].filter(Boolean);
+    const bestPlan = candidates.sort((a, b) => tierRank(b) - tierRank(a))[0] || "free";
+    const rawEffectivePlan = isAdmin ? "Admin" : bestPlan;
     const isFreeTier = !isAdmin && ["free", "gratuito"].includes(String(rawEffectivePlan).trim().toLowerCase());
     const rawExpiresAt = isAdmin || isFreeTier ? null : (subscription?.end_date || profile.expires_at || null);
     const isPaidExpired = Boolean(rawExpiresAt && !Number.isNaN(Date.parse(rawExpiresAt)) && Date.parse(rawExpiresAt) <= Date.now());
