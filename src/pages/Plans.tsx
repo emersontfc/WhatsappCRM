@@ -62,6 +62,8 @@ interface PlansPayload {
   };
   memberRole: "owner" | "supervisor" | "agent";
   billing_tier: BillingTier;
+  expiresAt?: string | null;
+  isExpired?: boolean;
   limits: {
     tier: BillingTier;
     planName: string;
@@ -478,8 +480,14 @@ export default function Plans({ accountId }: { accountId: string }) {
 
               <div className="mt-6 pt-2">
                 {(() => {
+                  const expMs = data.expiresAt ? Date.parse(data.expiresAt) : NaN;
+                  const daysLeft = Number.isFinite(expMs)
+                    ? Math.ceil((expMs - Date.now()) / (24 * 60 * 60 * 1000))
+                    : null;
+                  const isNearExpiry = Boolean(data.isExpired || (daysLeft !== null && daysLeft <= 7));
                   const canRenewCurrent =
                     isCurrent &&
+                    isNearExpiry &&
                     plan.id !== "free" &&
                     plan.id !== "enterprise" &&
                     plan.monthlyPriceMt !== null;

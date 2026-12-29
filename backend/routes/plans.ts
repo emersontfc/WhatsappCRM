@@ -86,6 +86,8 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
         },
         memberRole: ctx.memberRole,
         billing_tier: limits.tier,
+        expiresAt: effective.expiresAt,
+        isExpired: effective.isExpired,
         limits,
         features: limits.features,
         usage: {
