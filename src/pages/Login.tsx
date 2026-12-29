@@ -233,8 +233,38 @@ export default function Login() {
   const [verifiedBanner, setVerifiedBanner] = useState(false);
   const [resending, setResending] = useState(false);
   const verifiedOnce = useRef(false);
+  const trialParam = (searchParams.get("trial") || "").trim();
+  const [trialInfo, setTrialInfo] = useState<{
+    checked: boolean;
+    linkEnabled: boolean;
+    trialPlanName?: string;
+    durationDays?: number;
+  }>({ checked: false, linkEnabled: false });
 
   const pwStrength = getPasswordStrength(password);
+
+  useEffect(() => {
+    if (!trialParam) return;
+    setMode("register");
+    let active = true;
+    apiFetch("/api/public/trial-campaign", { authenticate: false })
+      .then((res) => {
+        if (!active) return;
+        const d = res?.data;
+        setTrialInfo({
+          checked: true,
+          linkEnabled: Boolean(d?.linkEnabled),
+          trialPlanName: d?.trialPlanName || "Crescimento",
+          durationDays: Number(d?.durationDays || 7),
+        });
+      })
+      .catch(() => {
+        if (active) setTrialInfo({ checked: true, linkEnabled: false });
+      });
+    return () => {
+      active = false;
+    };
+  }, [trialParam]);
 
   useEffect(() => {
     const tokenHash = searchParams.get("token_hash");
@@ -340,7 +370,12 @@ export default function Login() {
           method: "POST",
           authenticate: false,
           timeout: 15_000,
-          body: JSON.stringify({ email: email.trim(), password, name: name.trim() }),
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            name: name.trim(),
+            ...(trialParam ? { trial: trialParam } : {}),
+          }),
         });
         if (res?.requiresEmailConfirmation) {
           setMode("verify_sent");
@@ -476,6 +511,22 @@ export default function Login() {
                   <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                   Email confirmado! Já podes iniciar sessão abaixo.
                 </div>
+              )}
+
+              {trialParam && mode === "register" && trialInfo.checked && (
+                trialInfo.linkEnabled ? (
+                  <div className="p-3 rounded-xl bg-emerald-50 text-emerald-900 text-xs font-semibold border border-emerald-200 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>
+                      Teste grátis ativo: <strong>{trialInfo.durationDays} dias</strong> do plano{" "}
+                      <strong>{trialInfo.trialPlanName}</strong> ao criar a tua conta!
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-3 rounded-xl bg-amber-50 text-amber-900 text-xs font-semibold border border-amber-200">
+                    Esta campanha de teste grátis já encerrou — podes criar a tua conta no plano Gratuito.
+                  </div>
+                )
               )}
 
               <AnimatePresence mode="wait">

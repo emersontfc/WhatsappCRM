@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Clock, Loader2, Save, Sparkles, Trash2, Users, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, Copy, Gift, Loader2, Save, Sparkles, Trash2, Users, XCircle } from "lucide-react";
 
 interface UpgradeRequestRow {
   id: string;
@@ -81,10 +81,26 @@ const inputCls =
   "w-full rounded-lg border border-white/10 bg-[#030712] px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none disabled:opacity-50";
 
 export default function AdminPlans() {
-  const [tab, setTab] = useState<"catalog" | "addons" | "orgs" | "requests">("catalog");
+  const [tab, setTab] = useState<"catalog" | "addons" | "trial" | "orgs" | "requests">("catalog");
   const [addons, setAddons] = useState<EditableAddon[]>([]);
   const [addonsLoading, setAddonsLoading] = useState(false);
   const [savingAddonId, setSavingAddonId] = useState<string | null>(null);
+  const [trialCfg, setTrialCfg] = useState<{
+    linkEnabled: boolean;
+    botEnabled: boolean;
+    trialPlan: "essential" | "growth" | "team";
+    durationDays: number;
+    maxClaims: string;
+    claimsUsed: number;
+  }>({
+    linkEnabled: false,
+    botEnabled: false,
+    trialPlan: "growth",
+    durationDays: 7,
+    maxClaims: "",
+    claimsUsed: 0,
+  });
+  const [savingTrial, setSavingTrial] = useState(false);
   const [requests, setRequests] = useState<UpgradeRequestRow[]>([]);
   const [requestsLoading, setRequestsLoading] = useState(false);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
@@ -184,6 +200,24 @@ export default function AdminPlans() {
     }
   }, []);
 
+  const loadTrialCampaign = useCallback(async () => {
+    try {
+      const res = await apiFetch("/api/admin/trial-campaign");
+      if (res?.success && res.data) {
+        setTrialCfg({
+          linkEnabled: Boolean(res.data.linkEnabled),
+          botEnabled: Boolean(res.data.botEnabled),
+          trialPlan: (res.data.trialPlan || "growth") as "essential" | "growth" | "team",
+          durationDays: Number(res.data.durationDays || 7),
+          maxClaims: res.data.maxClaims == null ? "" : String(res.data.maxClaims),
+          claimsUsed: Number(res.data.claimsUsed || 0),
+        });
+      }
+    } catch {
+      // soft-fail
+    }
+  }, []);
+
   const loadPaymentConfig = useCallback(async () => {
     try {
       const res = await apiFetch("/api/plans/upgrade-config");
@@ -270,10 +304,11 @@ export default function AdminPlans() {
   useEffect(() => {
     void loadCatalog();
     void loadAddons();
+    void loadTrialCampaign();
     void loadOrgs();
     void loadRequests();
     void loadPaymentConfig();
-  }, [loadCatalog, loadAddons, loadOrgs, loadRequests, loadPaymentConfig]);
+  }, [loadCatalog, loadAddons, loadTrialCampaign, loadOrgs, loadRequests, loadPaymentConfig]);
 
   const setOrgField = <K extends keyof EditableOrg>(id: string, field: K, value: EditableOrg[K]) => {
     setOrgs((prev) => prev.map((o) => (o.id === id ? { ...o, [field]: value } : o)));
@@ -290,6 +325,34 @@ export default function AdminPlans() {
 
   const setAddonField = <K extends keyof EditableAddon>(id: string, field: K, value: EditableAddon[K]) => {
     setAddons((prev) => prev.map((a) => (a.id === id ? { ...a, [field]: value } : a)));
+  };
+
+  const handleSaveTrial = async () => {
+    setSavingTrial(true);
+    try {
+      const res = await apiFetch("/api/admin/trial-campaign", {
+        method: "PUT",
+        body: JSON.stringify({
+          linkEnabled: trialCfg.linkEnabled,
+          botEnabled: trialCfg.botEnabled,
+          trialPlan: trialCfg.trialPlan,
+          durationDays: trialCfg.durationDays,
+          maxClaims: trialCfg.maxClaims.trim() === "" ? null : Number(trialCfg.maxClaims),
+        }),
+      });
+      if (res?.success) {
+        toast.success(res.message || "Campanha de teste grátis guardada!");
+        if (res.data) {
+          setTrialCfg((p) => ({ ...p, claimsUsed: Number(res.data.claimsUsed ?? p.claimsUsed) }));
+        }
+      } else {
+        toast.error(res?.error || "Não foi possível guardar a campanha.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao guardar campanha.");
+    } finally {
+      setSavingTrial(false);
+    }
   };
 
   const handleSaveAddon = async (addon: EditableAddon) => {
@@ -386,11 +449,125 @@ export default function AdminPlans() {
       <div className="inline-flex flex-wrap rounded-xl border border-white/10 bg-[#08111e] p-1 text-xs font-semibold">
         <button type="button" onClick={() => setTab("catalog")} className={`rounded-lg px-4 py-2 transition ${tab === "catalog" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}>Catálogo de planos</button>
         <button type="button" onClick={() => setTab("addons")} className={`rounded-lg px-4 py-2 transition ${tab === "addons" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}>Catálogo de add-ons ({addons.length})</button>
+        <button type="button" onClick={() => setTab("trial")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "trial" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Gift size={13} /> Teste grátis ({trialCfg.linkEnabled || trialCfg.botEnabled ? "ON" : "OFF"})</button>
         <button type="button" onClick={() => setTab("orgs")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "orgs" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Users size={13} /> Contas & add-ons ({orgs.length})</button>
         <button type="button" onClick={() => setTab("requests")} className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 transition ${tab === "requests" ? "bg-emerald-400 text-slate-950" : "text-slate-300 hover:text-white"}`}><Clock size={13} /> Pedidos de upgrade ({requests.filter((r) => r.status === "pending").length})</button>
       </div>
 
-      {tab === "addons" ? (
+      {tab === "trial" ? (
+        <section className="max-w-2xl space-y-5 rounded-2xl border border-white/10 bg-[#08111e] p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+            <div>
+              <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                <Gift size={18} className="text-emerald-400" />
+                Campanha de Teste Grátis (7 dias)
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Liga ou desliga com 1 clique. Quando os dias acabam, o downgrade automático devolve a conta ao plano Gratuito.
+              </p>
+            </div>
+            <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-bold text-emerald-300">
+              {trialCfg.claimsUsed} ativações usadas
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            <label className="flex items-start justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 cursor-pointer">
+              <div>
+                <p className="text-sm font-bold text-white">Link direto de registo</p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Ativa automaticamente o teste ao criar conta através do link abaixo.
+                </p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <code className="rounded bg-slate-950 px-2 py-1 text-[11px] text-emerald-300">
+                    {`${window.location.origin}/login?trial=${trialCfg.trialPlan}${trialCfg.durationDays}`}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const url = `${window.location.origin}/login?trial=${trialCfg.trialPlan}${trialCfg.durationDays}`;
+                      void navigator.clipboard?.writeText(url);
+                      toast.success("Link de teste grátis copiado!");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-white/10"
+                  >
+                    <Copy size={11} /> Copiar link
+                  </button>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={trialCfg.linkEnabled}
+                onChange={(e) => setTrialCfg((p) => ({ ...p, linkEnabled: e.target.checked }))}
+                className="h-5 w-5 accent-emerald-400 shrink-0 mt-0.5"
+              />
+            </label>
+
+            <label className="flex items-start justify-between gap-4 rounded-xl border border-white/10 bg-white/[0.03] p-4 cursor-pointer">
+              <div>
+                <p className="text-sm font-bold text-white">Comando <code className="text-emerald-300">TESTE7</code> no WhatsApp do admin</p>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Quando um cliente envia <strong>TESTE7</strong> para o WhatsApp da tua conta admin, recebe um código único em <code className="text-slate-300">license_keys</code> para ativar em <code>/activate</code> (1 por número).
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={trialCfg.botEnabled}
+                onChange={(e) => setTrialCfg((p) => ({ ...p, botEnabled: e.target.checked }))}
+                className="h-5 w-5 accent-emerald-400 shrink-0 mt-0.5"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+            <label className="space-y-1">
+              <span className="font-semibold text-slate-300">Plano oferecido</span>
+              <select
+                className={inputCls}
+                value={trialCfg.trialPlan}
+                onChange={(e) => setTrialCfg((p) => ({ ...p, trialPlan: e.target.value as "essential" | "growth" | "team" }))}
+              >
+                <option value="growth">Crescimento (Growth)</option>
+                <option value="essential">Essencial</option>
+                <option value="team">Pacote Coletivo</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-slate-300">Duração (dias)</span>
+              <input
+                type="number"
+                min={1}
+                max={30}
+                className={inputCls}
+                value={trialCfg.durationDays}
+                onChange={(e) => setTrialCfg((p) => ({ ...p, durationDays: Math.max(1, Math.min(30, Number(e.target.value) || 7)) }))}
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="font-semibold text-slate-300">Limite de vagas (opcional)</span>
+              <input
+                type="number"
+                min={1}
+                placeholder="Ilimitado"
+                className={inputCls}
+                value={trialCfg.maxClaims}
+                onChange={(e) => setTrialCfg((p) => ({ ...p, maxClaims: e.target.value }))}
+              />
+            </label>
+          </div>
+
+          <button
+            type="button"
+            disabled={savingTrial}
+            onClick={() => void handleSaveTrial()}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-60"
+          >
+            {savingTrial ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+            {savingTrial ? "A guardar…" : "Guardar campanha de teste"}
+          </button>
+        </section>
+      ) : tab === "addons" ? (
         addonsLoading ? (
           <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-300">
             <Loader2 className="h-4 w-4 animate-spin text-emerald-400" /> A carregar add-ons…

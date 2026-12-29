@@ -43,6 +43,8 @@ import { startPlanExpiryScheduler } from "./backend/services/planExpiryAlerts.ts
 import { startAbandonedRecoveryScheduler } from "./backend/services/abandonedRecovery.ts";
 import recoveryRoutes from "./backend/routes/recovery.ts";
 import { pagesRouter, publicPagesRouter, buildStoreOgTags } from "./backend/routes/pages.ts";
+import { getTrialCampaignConfig, saveTrialCampaignConfig } from "./backend/services/trialCampaign.ts";
+import { PLAN_DEFINITIONS } from "./backend/config/plans.ts";
 import { authenticate } from "./backend/middleware/auth.ts";
 import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
@@ -150,6 +152,44 @@ async function startServer() {
   app.get("/api/plans/addons", handleGetAddonCatalog);
   app.get("/api/admin/addons", authenticate, adminListAddonsHandler);
   app.put("/api/admin/addons/:id", authenticate, adminUpdateAddonHandler);
+  app.get("/api/public/trial-campaign", async (_req, res) => {
+    try {
+      const cfg = await getTrialCampaignConfig();
+      const spotsLeft = cfg.maxClaims === null ? null : Math.max(0, cfg.maxClaims - cfg.claimsUsed);
+      res.json({
+        success: true,
+        data: {
+          linkEnabled: cfg.linkEnabled && (spotsLeft === null || spotsLeft > 0),
+          trialPlan: cfg.trialPlan,
+          trialPlanName: PLAN_DEFINITIONS[cfg.trialPlan]?.name || cfg.trialPlan,
+          durationDays: cfg.durationDays,
+          spotsLeft,
+        },
+      });
+    } catch {
+      res.json({ success: true, data: { linkEnabled: false } });
+    }
+  });
+  app.get("/api/admin/trial-campaign", authenticate, async (req: any, res) => {
+    const role = String(req.user?.role || "").toLowerCase();
+    if (role !== "admin" && role !== "superadmin") {
+      return res.status(403).json({ success: false, error: "Acesso reservado ao Super-Admin." });
+    }
+    const data = await getTrialCampaignConfig();
+    return res.json({ success: true, data });
+  });
+  app.put("/api/admin/trial-campaign", authenticate, async (req: any, res) => {
+    const role = String(req.user?.role || "").toLowerCase();
+    if (role !== "admin" && role !== "superadmin") {
+      return res.status(403).json({ success: false, error: "Acesso reservado ao Super-Admin." });
+    }
+    try {
+      const data = await saveTrialCampaignConfig(req.user.id, req.body ?? {});
+      return res.json({ success: true, message: "Campanha de teste grátis atualizada!", data });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Erro ao guardar campanha." });
+    }
+  });
   app.put("/api/admin/plans/:id", authenticate, handleAdminUpdatePlan);
   app.get("/api/admin/organizations", authenticate, adminListOrganizationsHandler);
   app.put("/api/admin/organizations/:id/plan", authenticate, adminUpdateOrganizationPlanHandler);

@@ -30,6 +30,7 @@ import { normalizeContactPhone } from "../shared/contactPhone.ts";
 import { saveContactIdentity } from "./services/contactIdentity.ts";
 import { detectOptOut, OPT_OUT_REPLY_MZ } from "./services/optOutDetection.ts";
 import { transcribeVoiceNote } from "./services/audioTranscription.ts";
+import { handleBotTrialRequest } from "./services/trialCampaign.ts";
 import { clearDisconnectAlert, notifyWhatsAppDisconnected } from "./services/disconnectAlertEmail.ts";
 import { messageDebounce } from "./services/messageDebounce.ts";
 import { evaluateHandoffGates, recordHandoffGateEvent } from "./services/handoffGates.ts";
@@ -540,6 +541,26 @@ export class WhatsAppManager implements IWhatsAppTransport {
         // Track last activity on matching leads (non-fatal)
         if (!isMe && saved.contact_id && !isGroupJid(jid)) {
           void touchLeadActivity(userId, saved.contact_id);
+        }
+
+        // Comando TESTE7 no WhatsApp do admin entrega código de 7 dias grátis (quando ativo em /admin/plans)
+        if (
+          !isMe &&
+          !isGroupJid(jid) &&
+          typeof text === "string" &&
+          text.trim().toLowerCase() === "teste7"
+        ) {
+          const { data: ownerRow } = await supabaseAdmin
+            .from("users")
+            .select("role")
+            .eq("id", userId)
+            .maybeSingle();
+          if (ownerRow?.role === "admin" || ownerRow?.role === "superadmin") {
+            const senderPhone = phoneFromJid(altJid) || phoneFromJid(jid) || jid.split("@")[0] || "";
+            const trialReply = await handleBotTrialRequest(userId, senderPhone);
+            await this.sendMessage(userId, jid, trialReply, undefined, undefined, undefined, undefined, undefined, saved.contact_id);
+            continue;
+          }
         }
 
         // Reação rápida para feedback visual ao receber áudio ou ficheiro

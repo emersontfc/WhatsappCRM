@@ -3,6 +3,7 @@ import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authenticate } from "../middleware/auth.ts";
 import { createStandardProfile } from "../services/publicProfile.ts";
 import { sendPasswordResetEmail, sendVerificationEmail } from "../services/emailService.ts";
+import { grantDirectTrial } from "../services/trialCampaign.ts";
 
 const router = express.Router();
 
@@ -32,7 +33,7 @@ router.get("/plans", async (req, res) => {
 });
 
 router.post("/register", async (req, res) => {
-  const { email, password, name } = req.body ?? {};
+  const { email, password, name, trial } = req.body ?? {};
   if (typeof email !== "string" || !email.trim() || typeof password !== "string" || !password ||
       typeof name !== "string" || !name.trim()) {
     return res.status(400).json({ error: "Preenche o e-mail, a palavra-passe e o nome." });
@@ -58,6 +59,9 @@ router.post("/register", async (req, res) => {
 
     try {
       await createStandardProfile(data.user.id, data.user.email ?? address, displayName);
+      if (trial) {
+        await grantDirectTrial(data.user.id, data.user.email ?? address);
+      }
     } catch (profileError) {
       console.warn("[Auth] Account profile could not be saved", (profileError as { code?: string })?.code);
     }
