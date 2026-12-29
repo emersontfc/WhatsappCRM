@@ -38,6 +38,13 @@ export function invalidatePlanAccessCache() {
   cached = null;
 }
 
+export function broadcastPlanUpdated() {
+  cached = null;
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("agentx_plan_updated"));
+  }
+}
+
 async function fetchPlanAccess(): Promise<PlanAccessState> {
   if (cached && Date.now() < cached.expiresAt) return cached.data;
   if (inFlight) return inFlight;
@@ -94,8 +101,29 @@ export function usePlanAccess() {
       setState(data);
       setLoading(false);
     });
+
+    const handlePlanUpdated = () => {
+      cached = null;
+      void fetchPlanAccess().then((data) => {
+        if (active) {
+          setState(data);
+          setLoading(false);
+        }
+      });
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      if (cached && Date.now() < cached.expiresAt - 40_000) return;
+      handlePlanUpdated();
+    };
+
+    window.addEventListener("agentx_plan_updated", handlePlanUpdated);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       active = false;
+      window.removeEventListener("agentx_plan_updated", handlePlanUpdated);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 

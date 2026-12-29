@@ -96,6 +96,27 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    const prefetch = () => {
+      void import("./pages/Dashboard");
+      void import("./pages/Messages");
+      void import("./pages/Contacts");
+      void import("./pages/Orders");
+      void import("./pages/Plans");
+      void import("./pages/Settings");
+      void import("./pages/Agent");
+      void import("./pages/Groups");
+    };
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    if (w.requestIdleCallback) {
+      const id = w.requestIdleCallback(prefetch, { timeout: 2500 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetch, 1200);
+    return () => window.clearTimeout(timer);
+  }, [user]);
+
   if (checkingSession) return <PageLoading label="A verificar a sessão…" />;
 
   return (

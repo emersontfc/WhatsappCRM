@@ -160,6 +160,16 @@ export default function Plans({ accountId }: { accountId: string }) {
   useEffect(() => {
     void loadMyRequests();
   }, [loadMyRequests]);
+
+  // Auto-reload plans and requests whenever the admin updates the user's plan live
+  useEffect(() => {
+    const onPlanUpdated = () => {
+      void loadPlans();
+      void loadMyRequests();
+    };
+    window.addEventListener("agentx_plan_updated", onPlanUpdated);
+    return () => window.removeEventListener("agentx_plan_updated", onPlanUpdated);
+  });
   const [catalogAddons, setCatalogAddons] = useState<PlanAddOn[]>([]);
 
   const loadPlans = useCallback(async () => {

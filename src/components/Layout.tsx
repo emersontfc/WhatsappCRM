@@ -42,7 +42,7 @@ import { apiFetch } from "../lib/api";
 import { Button } from "./ui/Button";
 import { AgentexCopilot } from "./AgentexCopilot";
 import { DEFAULT_NICHE, NICHE_CONFIGS, getStoredNiche, toCanonicalNiche, type CanonicalBusinessType } from "../lib/niches";
-import { usePlanAccess, type PlanFeature } from "../lib/usePlanAccess";
+import { usePlanAccess, broadcastPlanUpdated, type PlanFeature } from "../lib/usePlanAccess";
 
 import { getModeLabel, isSecondaryModePath } from '../config/businessModes';
 interface LayoutProps {
@@ -108,8 +108,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       });
     }
 
-    const hasFreshSub = Boolean(cachedSubscription && cachedSubscription.userId === userId && Date.now() < cachedSubscription.expiresAt);
-    if (!hasFreshSub) {
+    const refreshSubscription = () => {
+      cachedSubscription = null;
       void apiFetch("/api/ai/subscription", options).then((response) => {
         if (signal.aborted || !response?.success || response.data?.id !== userId) return;
         const { plan, subscription: details, role } = response.data;
@@ -124,11 +124,33 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       }).catch((error) => {
         if (!signal.aborted) console.warn("Não foi possível consultar a subscrição.", error);
       });
+    };
+
+    const hasFreshSub = Boolean(cachedSubscription && cachedSubscription.userId === userId && Date.now() < cachedSubscription.expiresAt);
+    if (!hasFreshSub) {
+      refreshSubscription();
     }
+
+    // Live sync: when admin changes plan/role/expiry in Supabase, refresh UI & menus immediately!
+    const channel = supabase
+      .channel(`plan-sync-${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "users", filter: `id=eq.${userId}` },
+        () => {
+          broadcastPlanUpdated();
+          refreshSubscription();
+        }
+      )
+      .subscribe();
+
+    window.addEventListener("agentx_plan_updated", refreshSubscription);
 
     return () => {
       controller.abort();
       window.removeEventListener("crm_niche_changed", handleNicheChange);
+      window.removeEventListener("agentx_plan_updated", refreshSubscription);
+      void supabase.removeChannel(channel);
     };
   }, [userId]);
 
