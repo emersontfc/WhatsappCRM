@@ -577,6 +577,17 @@ router.get("/groups", async (req: AuthRequest, res) => {
 
 router.use("/groups", groupAdministrationRoutes);
 
+router.get("/groups/:jid/messages", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  const { jid } = req.params;
+  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!jid || !isGroupJid(jid)) {
+    return res.status(400).json({ success: false, error: "Grupo inválido." });
+  }
+  const messages = whatsappManager.getGroupMessages(userId, jid);
+  return res.json({ success: true, messages });
+});
+
 router.get("/groups/:jid/rules", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
   const { jid } = req.params;

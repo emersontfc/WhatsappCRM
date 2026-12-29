@@ -277,7 +277,33 @@ export default function Messages() {
   const [selectedGroup, setSelectedGroup] = useState<{ id: string; subject: string; size?: number } | null>(null);
   const [groupDraft, setGroupDraft] = useState("");
   const [sendingGroup, setSendingGroup] = useState(false);
-  const [sentGroupMsgs, setSentGroupMsgs] = useState<Record<string, Array<{ id: string; text: string; time: string }>>>({});
+  const [groupMsgsLoading, setGroupMsgsLoading] = useState(false);
+  const [sentGroupMsgs, setSentGroupMsgs] = useState<Record<string, Array<{ id: string; text: string; type?: "inbound" | "outbound"; sender?: string; time: string }>>>({});
+
+  const loadGroupMessages = async (gid: string) => {
+    setGroupMsgsLoading(true);
+    try {
+      const res = await apiFetch(`/api/whatsapp/groups/${encodeURIComponent(gid)}/messages`);
+      if (res?.success && Array.isArray(res.messages)) {
+        setSentGroupMsgs((prev) => ({
+          ...prev,
+          [gid]: res.messages.map((m: any) => ({
+            id: String(m.id || `${Math.random()}`),
+            text: String(m.text || ""),
+            type: m.type === "inbound" ? "inbound" : "outbound",
+            sender: m.sender ? String(m.sender) : undefined,
+            time: m.timestamp
+              ? new Date(m.timestamp).toLocaleTimeString("pt-MZ", { hour: "2-digit", minute: "2-digit" })
+              : "",
+          })),
+        }));
+      }
+    } catch {
+      // soft-fail
+    } finally {
+      setGroupMsgsLoading(false);
+    }
+  };
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const inConversation = (item?: ConversationDraft) => item?.userId === userId && item?.contactId === contactId;
@@ -1130,6 +1156,7 @@ export default function Messages() {
                         setSelectedContact(null);
                         setSelectedGroup(g);
                         setShowChatOnMobile(true);
+                        void loadGroupMessages(g.id);
                       }}
                       className={cn(
                         "w-full flex items-center gap-3 p-3 rounded-2xl transition-all text-left",
@@ -1721,17 +1748,46 @@ export default function Messages() {
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60">
-              <div className="mx-auto max-w-md rounded-2xl border border-emerald-100 bg-white p-3 text-center text-xs text-slate-600 shadow-xs">
-                Envia mensagens diretamente para <strong>{selectedGroup.subject}</strong>. Para regras de moderação, sorteios ou promoções recorrentes, usa <strong>Gerir regras</strong>.
+              <div className="mx-auto max-w-md rounded-2xl border border-emerald-100 bg-white p-3 text-center text-xs text-slate-600 shadow-xs flex items-center justify-between gap-2">
+                <span className="text-left">
+                  Mensagens recentes recebidas e enviadas neste grupo.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void loadGroupMessages(selectedGroup.id)}
+                  className="text-[11px] font-bold text-emerald-700 hover:underline shrink-0"
+                >
+                  {groupMsgsLoading ? "A atualizar…" : "Atualizar"}
+                </button>
               </div>
-              {(sentGroupMsgs[selectedGroup.id] ?? []).map((m) => (
-                <div key={m.id} className="flex justify-end">
-                  <div className="max-w-[80%] rounded-2xl rounded-tr-sm bg-emerald-600 px-3.5 py-2 text-xs text-white shadow-sm">
-                    <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
-                    <p className="mt-1 text-right text-[9px] text-emerald-100">{m.time}</p>
+              {groupMsgsLoading && (sentGroupMsgs[selectedGroup.id] ?? []).length === 0 ? (
+                <p className="text-center text-xs text-slate-400 py-8">A carregar mensagens do grupo…</p>
+              ) : (sentGroupMsgs[selectedGroup.id] ?? []).length === 0 ? (
+                <p className="text-center text-xs text-slate-400 py-8">
+                  Ainda não há mensagens registadas desde que o servidor iniciou. Novas mensagens aparecem aqui automaticamente!
+                </p>
+              ) : (
+                (sentGroupMsgs[selectedGroup.id] ?? []).map((m) => (
+                  <div key={m.id} className={cn("flex", m.type === "inbound" ? "justify-start" : "justify-end")}>
+                    <div
+                      className={cn(
+                        "max-w-[80%] rounded-2xl px-3.5 py-2 text-xs shadow-sm",
+                        m.type === "inbound"
+                          ? "rounded-tl-sm bg-white border border-slate-200 text-slate-800"
+                          : "rounded-tr-sm bg-emerald-600 text-white"
+                      )}
+                    >
+                      {m.type === "inbound" && m.sender && (
+                        <p className="text-[10px] font-bold text-emerald-700 mb-0.5">{m.sender}</p>
+                      )}
+                      <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                      <p className={cn("mt-1 text-right text-[9px]", m.type === "inbound" ? "text-slate-400" : "text-emerald-100")}>
+                        {m.time}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
 
             <form
@@ -1754,6 +1810,8 @@ export default function Messages() {
                       {
                         id: `${Date.now()}`,
                         text,
+                        type: "outbound",
+                        sender: "Tu",
                         time: new Date().toLocaleTimeString("pt-MZ", { hour: "2-digit", minute: "2-digit" }),
                       },
                     ],

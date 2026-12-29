@@ -88,6 +88,21 @@ export function extractIncomingMessageText(rawMessage: any): string {
 export class WhatsAppManager implements IWhatsAppTransport {
   private sessions: Map<string, { socket: any; status: string; qr?: string; pairingCode?: string; createdAt?: number }> = new Map();
   private ephemeralExpirations = new Map<string, number>();
+  private groupMessageHistory = new Map<string, Array<{ id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }>>();
+
+  private recordGroupMessage(userId: string, jid: string, entry: { id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }) {
+    if (!entry.text) return;
+    const key = `${userId}:${jid}`;
+    const list = this.groupMessageHistory.get(key) ?? [];
+    if (list.some((m) => m.id === entry.id)) return;
+    list.push(entry);
+    if (list.length > 100) list.splice(0, list.length - 100);
+    this.groupMessageHistory.set(key, list);
+  }
+
+  public getGroupMessages(userId: string, jid: string) {
+    return this.groupMessageHistory.get(`${userId}:${jid}`) ?? [];
+  }
   private reconnectAttempts: Map<string, number> = new Map();
   private restartRequiredAttempts: Map<string, number> = new Map();
   private reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -1037,6 +1052,17 @@ export class WhatsAppManager implements IWhatsAppTransport {
       }
 
       if (!savedMsg) return null;
+
+      // Record group message in live in-memory history so /messages -> Grupos shows real chat messages
+      if (groupMessage) {
+        this.recordGroupMessage(userId, jid, {
+          id: savedMsg.id || msgId || `grp-${Date.now()}`,
+          text,
+          type: msg.key.fromMe ? "outbound" : "inbound",
+          sender: msg.key.fromMe ? "Tu" : (pushName || undefined),
+          timestamp: validTimestamp,
+        });
+      }
 
       // Update contact metadata after persisting the message.
       if (contactId) {
