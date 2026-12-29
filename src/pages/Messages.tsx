@@ -1803,20 +1803,9 @@ export default function Messages() {
                   });
                   if (!res?.success) throw new Error(res?.error || "Não foi possível enviar para o grupo.");
                   const gid = selectedGroup.id;
-                  setSentGroupMsgs((prev) => ({
-                    ...prev,
-                    [gid]: [
-                      ...(prev[gid] ?? []),
-                      {
-                        id: `${Date.now()}`,
-                        text,
-                        type: "outbound",
-                        sender: "Tu",
-                        time: new Date().toLocaleTimeString("pt-MZ", { hour: "2-digit", minute: "2-digit" }),
-                      },
-                    ],
-                  }));
                   setGroupDraft("");
+                  // Refresh from backend buffer (avoids optimistic duplicate vs WhatsApp echo)
+                  void loadGroupMessages(gid);
                   toast.success("Mensagem enviada para o grupo!");
                 } catch (err: any) {
                   toast.error(err?.message || "Erro ao enviar mensagem para o grupo.");

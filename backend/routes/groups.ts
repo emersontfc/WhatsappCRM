@@ -359,9 +359,18 @@ async function sendGroupText(res: Response, userId: string, jid: string, text: s
   return res.json({ success: true, status: "sent" });
 }
 
-groups.post("/:jid/announce", forGroupPost(async (req, res, { userId, jid }) => {
+groups.post("/:jid/announce", forGroupPost(async (req, res, { userId, jid, group, self }) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text || text.length > 4096) return res.status(400).json({ error: "Escreve um anúncio entre 1 e 4096 caracteres." });
+  const mentionAll = Boolean(req.body?.mentionAll);
+  if (mentionAll) {
+    const mentions = (group.participants ?? [])
+      .map((p) => String(p.id || ""))
+      .filter((id) => id && id !== self.id);
+    const result = await whatsappManager.sendGroupMentionAll(userId, jid, text, mentions);
+    if (!result?.key?.id) return res.status(502).json({ error: "Envio por confirmar. Consulta o grupo antes de repetir." });
+    return res.json({ success: true, status: "sent", mentioned: mentions.length });
+  }
   return sendGroupText(res, userId, jid, text);
 }));
 

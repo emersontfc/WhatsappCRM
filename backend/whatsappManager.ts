@@ -139,6 +139,18 @@ export class WhatsAppManager implements IWhatsAppTransport {
     const key = `${userId}:${jid}`;
     const list = this.groupMessageHistory.get(key) ?? [];
     if (list.some((m) => m.id === entry.id)) return;
+    // Also dedup identical outbound/inbound text arriving within 10s (echo vs direct send)
+    const entryMs = Date.parse(entry.timestamp) || Date.now();
+    if (
+      list.some(
+        (m) =>
+          m.type === entry.type &&
+          m.text === entry.text &&
+          Math.abs((Date.parse(m.timestamp) || 0) - entryMs) < 10_000
+      )
+    ) {
+      return;
+    }
     list.push(entry);
     list.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     if (list.length > 100) list.splice(0, list.length - 100);
@@ -1547,6 +1559,22 @@ export class WhatsAppManager implements IWhatsAppTransport {
     this.recordGroupMessage(userId, jid, {
       id: result?.key?.id || `poll-${Date.now()}`,
       text: `📊 Enquete: ${name} (${values.join(" | ")})`,
+      type: "outbound",
+      sender: "Tu",
+      timestamp: new Date().toISOString(),
+    });
+    return result;
+  }
+
+  async sendGroupMentionAll(userId: string, jid: string, text: string, mentions: string[]) {
+    const socket = await this.groupSocket(userId);
+    const result = await socket.sendMessage(jid, {
+      text,
+      mentions,
+    });
+    this.recordGroupMessage(userId, jid, {
+      id: result?.key?.id || `tagall-${Date.now()}`,
+      text,
       type: "outbound",
       sender: "Tu",
       timestamp: new Date().toISOString(),
