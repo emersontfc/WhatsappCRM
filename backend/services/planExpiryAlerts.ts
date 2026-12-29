@@ -92,6 +92,63 @@ async function markLoggedToday(userId: string, category: string, key: string, de
   } catch {}
 }
 
+export async function autoDowngradeExpiredUsers(): Promise<number> {
+  if (!supabaseAdmin) return 0;
+  const nowIso = new Date().toISOString();
+  const { data: users, error } = await supabaseAdmin
+    .from("users")
+    .select("id, role, plan, expires_at")
+    .not("expires_at", "is", null)
+    .lt("expires_at", nowIso);
+
+  if (error || !users?.length) return 0;
+
+  let downgraded = 0;
+  for (const u of users as Array<{ id?: string; role?: string; plan?: string; expires_at?: string | null }>) {
+    if (!u.id || u.role === "admin" || u.role === "superadmin") continue;
+    const planKey = String(u.plan || "free").trim().toLowerCase();
+    if (planKey === "free" || planKey === "gratuito") continue;
+
+    try {
+      const uid = String(u.id);
+      await Promise.all([
+        supabaseAdmin
+          .from("users")
+          .update({ plan: "free", expires_at: null })
+          .eq("id", uid),
+        supabaseAdmin
+          .from("subscriptions")
+          .update({ plan: "free", end_date: null, status: "expired" })
+          .eq("user_id", uid),
+        supabaseAdmin
+          .from("organizations")
+          .update({
+            plan: "individual",
+            billing_tier: "free",
+            max_agents: 1,
+            max_whatsapp_sessions: 1,
+            monthly_ai_limit: 100,
+            feature_overrides: {},
+            updated_at: nowIso,
+          })
+          .eq("owner_user_id", uid),
+      ]);
+      await supabaseAdmin.from("logs").insert({
+        user_id: uid,
+        level: "info",
+        category: "plan_auto_downgrade",
+        message: `Plano "${planKey}" expirado — conta revertida automaticamente para Gratuito.`,
+        metadata: { previous_plan: planKey, expired_at: u.expires_at },
+      });
+      downgraded++;
+      console.log(`[PlanExpiry] Auto-downgraded expired user ${uid} (${planKey} -> free)`);
+    } catch (err: any) {
+      console.warn(`[PlanExpiry] Auto-downgrade failed for user ${u.id}:`, err?.message || err);
+    }
+  }
+  return downgraded;
+}
+
 export async function processPlanExpiryAlerts(options: { force?: boolean } = {}): Promise<{
   emailsSent: number;
   adminNotified: boolean;
@@ -234,9 +291,11 @@ export async function processPlanExpiryAlerts(options: { force?: boolean } = {})
 export function startPlanExpiryScheduler() {
   // Check every 15 minutes (sends at most once per day at/after 09:00 Africa/Maputo)
   const timer = setInterval(() => {
-    void processPlanExpiryAlerts().catch((err) =>
-      console.warn("[PlanExpiry] Scheduler error:", (err as Error)?.message || err)
-    );
+    void autoDowngradeExpiredUsers()
+      .then(() => processPlanExpiryAlerts())
+      .catch((err) =>
+        console.warn("[PlanExpiry] Scheduler error:", (err as Error)?.message || err)
+      );
   }, 15 * 60_000);
   if (typeof timer.unref === "function") timer.unref();
   console.log("[PlanExpiry] Monitor diário de expiração de planos ativo (09:00 Africa/Maputo).");

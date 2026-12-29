@@ -657,44 +657,81 @@ export default function Settings() {
                     <CardDescription>Detalhes do seu plano atual.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    <div className="space-y-1">
-                      <p className="text-xs font-bold uppercase text-slate-500">Plano Atual</p>
-                      <div className={cn(
-                        "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase",
-                        (profile.role === "admin" || profile.role === "superadmin") ? "bg-emerald-100 text-emerald-700" : profile.plan === "Premium" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-700"
-                      )}>
-                        {agentxPlan?.name || ((profile.role === "admin" || profile.role === "superadmin") ? "Enterprise" : (PLAN_LABELS[String(profile.plan || "").trim().toLowerCase()] || profile.plan || "Gratuito"))}
-                      </div>
-                    </div>
+                    {(() => {
+                      const isAdminRole = profile.role === "admin" || profile.role === "superadmin";
+                      const rawPlanKey = String(profile.plan || "").trim().toLowerCase();
+                      const isFreePlan = !isAdminRole && (rawPlanKey === "" || rawPlanKey === "free" || rawPlanKey === "gratuito");
+                      const expMs = profile.expires_at ? new Date(profile.expires_at).getTime() : NaN;
+                      const isExpired = !isAdminRole && !isFreePlan && Number.isFinite(expMs) && expMs < Date.now();
+                      const effectivePlanName =
+                        agentxPlan?.name ||
+                        (isAdminRole ? "Enterprise" : PLAN_LABELS[rawPlanKey] || profile.plan || "Gratuito");
+                      const daysLeft = Number.isFinite(expMs)
+                        ? Math.max(0, Math.ceil((expMs - Date.now()) / (1000 * 60 * 60 * 24)))
+                        : null;
 
-                    <div className="space-y-1">
-                      <p className="text-xs font-bold uppercase text-slate-500">Status</p>
-                      <p className="text-sm font-medium">
-                        {(profile.role === "admin" || profile.role === "superadmin") ? (<span className="text-emerald-600">Ativo (Administrador)</span>) : profile.plan === "Free" ? (
-                          <span className="text-slate-600">Ativo (Plano Gratuito)</span>
-                        ) : (
-                          <span className="text-emerald-600">Ativo</span>
-                        )}
-                      </p>
-                    </div>
+                      return (
+                        <>
+                          <div className="space-y-1">
+                            <p className="text-xs font-bold uppercase text-slate-500">Plano Atual</p>
+                            <div
+                              className={cn(
+                                "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold uppercase",
+                                isAdminRole
+                                  ? "bg-emerald-100 text-emerald-700"
+                                  : isExpired
+                                    ? "bg-rose-100 text-rose-700"
+                                    : isFreePlan
+                                      ? "bg-slate-100 text-slate-700"
+                                      : "bg-amber-100 text-amber-700"
+                              )}
+                            >
+                              {effectivePlanName}
+                            </div>
+                          </div>
 
-                    <div className="space-y-1">
-                      <p className="text-xs font-bold uppercase text-slate-500">Data de Expiração</p>
-                      <p className="text-sm font-medium text-slate-900">
-                        {(profile.role === "admin" || profile.role === "superadmin" || profile.plan === "Free") ? "Perpétuo" : (profile.expires_at ? new Date(profile.expires_at).toLocaleDateString("pt-MZ", { day: "2-digit", month: "2-digit", year: "numeric" }) : "N/A")}
-                      </p>
-                      {profile.role !== "admin" && profile.role !== "superadmin" && profile.plan !== "Free" && profile.expires_at && (
-                        <p className="text-[10px] text-slate-500">
-                          {Math.max(0, Math.ceil((new Date(profile.expires_at).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)))} dias restantes
-                        </p>
-                      )}
-                    </div>
+                          <div className="space-y-1">
+                            <p className="text-xs font-bold uppercase text-slate-500">Status</p>
+                            <p className="text-sm font-medium">
+                              {isAdminRole ? (
+                                <span className="text-emerald-600">Ativo (Administrador)</span>
+                              ) : isExpired ? (
+                                <span className="text-rose-600">Expirado</span>
+                              ) : isFreePlan ? (
+                                <span className="text-slate-600">Ativo (Plano Gratuito)</span>
+                              ) : (
+                                <span className="text-emerald-600">Ativo</span>
+                              )}
+                            </p>
+                          </div>
 
-                    <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
-                      <p className="text-[11px] font-bold uppercase text-emerald-800">AgentX 2.0</p>
-                      <p className="text-sm font-semibold text-slate-900">
-                        Estás no plano {agentxPlan?.name || "Gratuito"}.
-                      </p>
+                          <div className="space-y-1">
+                            <p className="text-xs font-bold uppercase text-slate-500">Data de Expiração</p>
+                            <p className="text-sm font-medium text-slate-900">
+                              {isAdminRole || isFreePlan
+                                ? "Perpétuo"
+                                : profile.expires_at
+                                  ? new Date(profile.expires_at).toLocaleDateString("pt-MZ", {
+                                      day: "2-digit",
+                                      month: "2-digit",
+                                      year: "numeric",
+                                    })
+                                  : "N/A"}
+                            </p>
+                            {!isAdminRole && !isFreePlan && daysLeft !== null && (
+                              <p className={cn("text-[10px]", isExpired ? "text-rose-600 font-semibold" : "text-slate-500")}>
+                                {isExpired ? "Plano expirado — renova para reativar" : `${daysLeft} dias restantes`}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
+                            <p className="text-[11px] font-bold uppercase text-emerald-800">AgentX 2.0</p>
+                            <p className="text-sm font-semibold text-slate-900">
+                              {isExpired
+                                ? `O teu plano ${effectivePlanName} expirou.`
+                                : `Estás no plano ${effectivePlanName}.`}
+                            </p>
                       <div className="flex flex-col gap-2 pt-1">
                         <Button
                           type="button"
@@ -717,6 +754,9 @@ export default function Settings() {
                         )}
                       </div>
                     </div>
+                        </>
+                      );
+                    })()}
                 
                 <div className="pt-6 border-t border-slate-100">
                   <div className="space-y-1 mb-4">
