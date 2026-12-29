@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Check,
@@ -124,8 +125,25 @@ export default function Plans({ accountId }: { accountId: string }) {
   const [loading, setLoading] = useState(true);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [submittingTier, setSubmittingTier] = useState<BillingTier | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoRenewOpenedRef = useRef(false);
   const [upgradeModalPlan, setUpgradeModalPlan] = useState<PlanDefinition | null>(null);
   const [upgradeAddon, setUpgradeAddon] = useState<PlanAddOn | null>(null);
+
+  useEffect(() => {
+    if (autoRenewOpenedRef.current || !data) return;
+    if (searchParams.get("renew") !== "1") return;
+    const active = data.plans.find((p) => p.id === data.billing_tier);
+    if (active && active.id !== "free" && active.id !== "enterprise" && active.monthlyPriceMt !== null) {
+      autoRenewOpenedRef.current = true;
+      setUpgradeModalPlan(active);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("renew");
+        return next;
+      }, { replace: true });
+    }
+  }, [data, searchParams, setSearchParams]);
   const [myRequests, setMyRequests] = useState<MyUpgradeRequest[]>([]);
 
   const loadMyRequests = useCallback(async () => {
@@ -236,6 +254,7 @@ export default function Plans({ accountId }: { accountId: string }) {
 
   const discount = data.annualDiscountRate || 0.18;
   const discountPct = Math.round(discount * 100);
+
   const currentTier = data.billing_tier;
   const isOwner = data.memberRole === "owner";
 
@@ -458,36 +477,55 @@ export default function Plans({ accountId }: { accountId: string }) {
               </div>
 
               <div className="mt-6 pt-2">
-                <Button
-                  className="w-full"
-                  variant={isCurrent ? "outline" : plan.highlighted ? "primary" : "secondary"}
-                  disabled={isCurrent || !isOwner || submittingTier !== null}
-                  onClick={() => {
-                    if (plan.id !== "free" && plan.id !== "enterprise" && plan.monthlyPriceMt !== null) {
-                      setUpgradeModalPlan(plan);
-                      return;
-                    }
-                    void handlePlanAction(plan.id);
-                  }}
-                >
-                  {submittingTier === plan.id ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      A enviar…
-                    </>
-                  ) : isCurrent ? (
-                    "Plano atual"
-                  ) : plan.id === "enterprise" ? (
-                    <>
-                      Falar connosco
-                      <ArrowUpRight className="ml-1.5 h-4 w-4" />
-                    </>
-                  ) : data.canSelfSwitch ? (
-                    `Mudar para ${plan.name}`
-                  ) : (
-                    "Pedir upgrade"
-                  )}
-                </Button>
+                {(() => {
+                  const canRenewCurrent =
+                    isCurrent &&
+                    plan.id !== "free" &&
+                    plan.id !== "enterprise" &&
+                    plan.monthlyPriceMt !== null;
+                  return (
+                    <Button
+                      className="w-full"
+                      variant={
+                        canRenewCurrent
+                          ? "primary"
+                          : isCurrent
+                            ? "outline"
+                            : plan.highlighted
+                              ? "primary"
+                              : "secondary"
+                      }
+                      disabled={(isCurrent && !canRenewCurrent) || !isOwner || submittingTier !== null}
+                      onClick={() => {
+                        if (plan.id !== "free" && plan.id !== "enterprise" && plan.monthlyPriceMt !== null) {
+                          setUpgradeModalPlan(plan);
+                          return;
+                        }
+                        void handlePlanAction(plan.id);
+                      }}
+                    >
+                      {submittingTier === plan.id ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          A enviar…
+                        </>
+                      ) : canRenewCurrent ? (
+                        `Renovar ${plan.name}`
+                      ) : isCurrent ? (
+                        "Plano atual"
+                      ) : plan.id === "enterprise" ? (
+                        <>
+                          Falar connosco
+                          <ArrowUpRight className="ml-1.5 h-4 w-4" />
+                        </>
+                      ) : data.canSelfSwitch ? (
+                        `Mudar para ${plan.name}`
+                      ) : (
+                        "Pedir upgrade"
+                      )}
+                    </Button>
+                  );
+                })()}
               </div>
             </div>
           );

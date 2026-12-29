@@ -153,7 +153,7 @@ export function DashboardStatusWidgets({ whatsappConnected }: { whatsappConnecte
             </div>
           </div>
           <Link
-            to="/plans"
+            to="/plans?renew=1"
             className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-xs font-bold text-white shrink-0 ${
               isExpired ? "bg-rose-600 hover:bg-rose-700" : "bg-amber-600 hover:bg-amber-700"
             }`}
