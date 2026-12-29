@@ -76,6 +76,23 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+function defaultOrgSlug(name: string, userId: string): string {
+  const base = name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40) || "empresa";
+  return `${base}-${userId.replace(/-/g, "").slice(0, 8)}`;
+}
+
+function isMissingColError(err: { code?: string; message?: string } | null | undefined): boolean {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "");
+  return code === "42703" || code === "PGRST204" || /column .* does not exist|could not find .* column/i.test(msg);
+}
+
 export async function ensureOwnerOrganization(
   userId: string,
   email?: string | null,
@@ -92,24 +109,68 @@ export async function ensureOwnerOrganization(
     .maybeSingle<OrganizationRecord>();
 
   if (orgErr) {
+    console.error("[Organizations] Error loading org:", { userId, code: orgErr.code, message: orgErr.message });
     throw new OrgError(500, "Não foi possível carregar a organização.");
   }
 
   // 2. Create organization if missing
   if (!org) {
-    const { data: created, error: createErr } = await db
+    const orgName = defaultOrgName(email);
+    const orgSlug = defaultOrgSlug(orgName, userId);
+
+    const baseRow = {
+      name: orgName,
+      owner_user_id: userId,
+      plan: "individual",
+      max_agents: PLAN_DEFAULT_MAX_AGENTS.individual,
+      routing_mode: "manual",
+    };
+
+    const fullRow = {
+      ...baseRow,
+      slug: orgSlug,
+      billing_tier: "free",
+      max_whatsapp_sessions: 1,
+      monthly_ai_limit: 100,
+    };
+
+    let { data: created, error: createErr } = await db
       .from("organizations")
-      .insert({
-        name: defaultOrgName(email),
-        owner_user_id: userId,
-        plan: "individual",
-        max_agents: PLAN_DEFAULT_MAX_AGENTS.individual,
-        routing_mode: "manual",
-      })
+      .insert(fullRow)
       .select("*")
       .single<OrganizationRecord>();
 
+    // Fallback if some optional billing columns don't exist in this environment
+    if (createErr && isMissingColError(createErr)) {
+      console.warn("[Organizations] Retrying insert with slug only:", createErr.message);
+      const retrySlug = await db
+        .from("organizations")
+        .insert({ ...baseRow, slug: orgSlug })
+        .select("*")
+        .single<OrganizationRecord>();
+      created = retrySlug.data;
+      createErr = retrySlug.error;
+    }
+
+    if (createErr && isMissingColError(createErr)) {
+      console.warn("[Organizations] Retrying insert without slug:", createErr.message);
+      const retryBase = await db
+        .from("organizations")
+        .insert(baseRow)
+        .select("*")
+        .single<OrganizationRecord>();
+      created = retryBase.data;
+      createErr = retryBase.error;
+    }
+
     if (createErr) {
+      console.error("[Organizations] Failed to create organization:", {
+        userId,
+        code: createErr.code,
+        message: createErr.message,
+        details: (createErr as any).details,
+        hint: (createErr as any).hint,
+      });
       // Handle concurrent first-load race cleanly
       if (createErr.code === "23505") {
         const retry = await db
@@ -120,7 +181,7 @@ export async function ensureOwnerOrganization(
           .limit(1)
           .maybeSingle<OrganizationRecord>();
         if (retry.error || !retry.data) {
-          throw new OrgError(500, "Não foi possível criar a organização.");
+          throw new OrgError(500, `Não foi possível criar a organização. (${createErr.message})`);
         }
         org = retry.data;
       } else {
