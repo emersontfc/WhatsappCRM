@@ -22,6 +22,7 @@ import { GroupControls, type EditableGroup, type GroupPermissions } from '../com
 import { GroupModerationPanel, moderationActionLabels, moderationOutcomeLabels, moderationRuleLabels } from '../components/GroupModerationPanel';
 import { GroupPolicyPanel } from '../components/GroupPolicyPanel';
 import { GroupGrowthPanel } from '../components/GroupGrowthPanel';
+import { GroupProPanel } from '../components/GroupProPanel';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { usePlanAccess } from "../lib/usePlanAccess";
@@ -590,6 +591,11 @@ function GroupsUnlocked() {
                       .some((identity) => identity && normalizedMemberId(identity) === target));
                     return member?.name || member?.notify;
                   }}
+                />
+                <GroupProPanel
+                  key={`pro-${selectedGroup.id}`}
+                  groupJid={selectedGroup.id}
+                  groupName={selectedGroup.subject}
                 />
               </motion.div>
             ) : (

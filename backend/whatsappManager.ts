@@ -1537,13 +1537,21 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
   async sendGroupPoll(userId: string, jid: string, name: string, values: string[], selectableCount: number) {
     const socket = await this.groupSocket(userId);
-    return socket.sendMessage(jid, {
+    const result = await socket.sendMessage(jid, {
       poll: {
         name,
         values,
         selectableCount,
       },
     });
+    this.recordGroupMessage(userId, jid, {
+      id: result?.key?.id || `poll-${Date.now()}`,
+      text: `📊 Enquete: ${name} (${values.join(" | ")})`,
+      type: "outbound",
+      sender: "Tu",
+      timestamp: new Date().toISOString(),
+    });
+    return result;
   }
 
   async pauseSession(userId: string) {

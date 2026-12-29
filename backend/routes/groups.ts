@@ -8,6 +8,13 @@ import { readSellerAvailableStock } from "../services/sellerStock.ts";
 import { readContactPhone } from "../../shared/contactPhone.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
+import {
+  createGroupTemplate,
+  deleteGroupTemplate,
+  getGroupWelcomeConfig,
+  listGroupTemplates,
+  setGroupWelcomeConfig,
+} from "../services/groupProStore.ts";
 
 type GroupContext = { userId: string; jid: string; group: GroupMetadata; self: GroupParticipant };
 
@@ -42,6 +49,102 @@ function forGroup(adminOnly: boolean, handle: (req: AuthRequest, res: Response, 
     }
   };
 }
+
+// =============================================================================
+// AgentX Group Pro — Enquetes, Banco de Anúncios, Ranking e Boas-vindas com Loja
+// (Must be registered BEFORE "/:jid" so "pro" isn't treated as a group jid)
+// =============================================================================
+groups.get("/pro/templates", (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  return res.json({ success: true, templates: listGroupTemplates(userId) });
+});
+
+groups.post("/pro/templates", (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const title = String(req.body?.title || "").trim();
+  const text = String(req.body?.text || "").trim();
+  const price = req.body?.price ? String(req.body.price).trim() : null;
+  if (!title || !text) {
+    return res.status(400).json({ success: false, error: "Preenche o título e o texto do anúncio." });
+  }
+  const template = createGroupTemplate(userId, { title, text, price });
+  return res.status(201).json({ success: true, template });
+});
+
+groups.delete("/pro/templates/:id", (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const ok = deleteGroupTemplate(userId, String(req.params.id || ""));
+  if (!ok) return res.status(404).json({ success: false, error: "Template não encontrado." });
+  return res.json({ success: true });
+});
+
+groups.post("/:jid/poll", forGroup(false, async (req, res, { userId, jid }) => {
+  const question = String(req.body?.question || "").trim();
+  const rawOptions = Array.isArray(req.body?.options) ? req.body.options : [];
+  const options = rawOptions.map((o: unknown) => String(o || "").trim()).filter(Boolean).slice(0, 12);
+  const selectableCount = Math.max(1, Math.floor(Number(req.body?.selectableCount || 1)));
+  if (!question || options.length < 2) {
+    return res.status(400).json({ success: false, error: "Indica a pergunta e pelo menos 2 opções." });
+  }
+  try {
+    await whatsappManager.sendGroupPoll(userId, jid, question, options, selectableCount);
+    return res.json({ success: true, message: "Enquete enviada para o grupo!" });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err?.message || "Erro ao enviar enquete." });
+  }
+}));
+
+groups.get("/:jid/activity", forGroup(false, async (_req, res, { userId, jid }) => {
+  const msgs = whatsappManager.getGroupMessages(userId, jid);
+  const bySender = new Map<string, number>();
+  let inbound = 0;
+  let outbound = 0;
+  for (const m of msgs) {
+    if (m.type === "outbound") {
+      outbound += 1;
+    } else {
+      inbound += 1;
+      const key = (m.sender || "Membro").trim() || "Membro";
+      bySender.set(key, (bySender.get(key) ?? 0) + 1);
+    }
+  }
+  const ranking = [...bySender.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 10);
+  return res.json({ success: true, total: msgs.length, inbound, outbound, ranking });
+}));
+
+groups.get("/:jid/welcome-link", forGroup(false, async (_req, res, { userId, jid }) => {
+  const config = getGroupWelcomeConfig(userId, jid);
+  let storeUrl: string | null = null;
+  try {
+    const { data: store } = await supabaseAdmin
+      .from("store_pages")
+      .select("slug, is_published")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (store?.slug) {
+      const appUrl = (process.env.APP_URL || "https://agentx.kazix.site").replace(/\/+$/, "");
+      storeUrl = `${appUrl}/loja/${store.slug}`;
+    }
+  } catch {
+    // ignore
+  }
+  return res.json({ success: true, config, storeUrl });
+}));
+
+groups.put("/:jid/welcome-link", forGroup(false, async (req, res, { userId, jid }) => {
+  const config = setGroupWelcomeConfig(userId, jid, {
+    enabled: req.body?.enabled,
+    message: req.body?.message,
+    includeStoreLink: req.body?.includeStoreLink,
+  });
+  return res.json({ success: true, config, message: "Boas-vindas guardadas!" });
+}));
 
 groups.get("/:jid", forGroup(false, async (_req, res, { group, self }) => {
   const { id, subject, desc, announce, restrict, joinApprovalMode, participants } = group;
