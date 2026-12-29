@@ -7,6 +7,7 @@ import {
   resolveWorkspaceContext,
 } from "../services/organizations.ts";
 import { getCurrentMonthKey, getMonthlyAiUsage } from "../services/aiUsage.ts";
+import { applyEffectiveTierToOrg, resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
 import {
   ANNUAL_DISCOUNT_RATE,
   PLAN_ADD_ONS,
@@ -59,7 +60,9 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
     const user = getUser(req);
     const ctx = await resolveWorkspaceContext(user.id, user.email);
     const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
-    const baseLimits = resolvePlanLimits(orgWithTier);
+    const effective = await resolveEffectiveSubscription(ctx.ownerUserId, orgWithTier);
+    const syncedOrg = applyEffectiveTierToOrg(orgWithTier, effective);
+    const baseLimits = resolvePlanLimits(syncedOrg);
     const { limits, activeAddons } = await applyActiveOrgAddons(ctx.organization.id, baseLimits);
 
     const [seatsUsed, catalogItems, whatsappSessions, aiRepliesUsed] = await Promise.all([
@@ -488,7 +491,9 @@ router.get("/me", async (req: AuthRequest, res: Response) => {
     const user = getUser(req);
     const ctx = await resolveWorkspaceContext(user.id, user.email);
     const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
-    const baseLimits = resolvePlanLimits(orgWithTier);
+    const effective = await resolveEffectiveSubscription(ctx.ownerUserId, orgWithTier);
+    const syncedOrg = applyEffectiveTierToOrg(orgWithTier, effective);
+    const baseLimits = resolvePlanLimits(syncedOrg);
     const { limits, activeAddons } = await applyActiveOrgAddons(ctx.organization.id, baseLimits);
     const catalog = await fetchPlanCatalog(true);
     const matched = catalog.find((p) => p.id === limits.tier) || null;

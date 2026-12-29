@@ -4,6 +4,7 @@ import { decrypt, runAI } from "../agentManager.ts";
 import { AuthRequest } from "../middleware/auth.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { createStandardProfile } from "../services/publicProfile.ts";
+import { resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
 
 const router = express.Router();
 
@@ -175,25 +176,12 @@ router.get("/subscription", async (req: AuthRequest, res) => {
     const isAdmin = role === "admin" || role === "superadmin";
     const subscription = currentSubscription ?? (!isAdmin && (!profile.plan || profile.plan === "Free")
       ? await initializeFreeSubscription(identity.id) : null);
-    const orgBillingTier = orgTierResult?.data?.billing_tier ? String(orgTierResult.data.billing_tier).trim() : "";
-    const profilePlan = profile.plan ? String(profile.plan).trim() : "";
-    const subPlan = subscription?.plan ? String(subscription.plan).trim() : "";
-    const tierRank = (t: string): number => {
-      const k = t.trim().toLowerCase();
-      if (k === "enterprise") return 4;
-      if (k === "team" || k === "premium") return 3;
-      if (k === "growth" || k === "pro") return 2;
-      if (k === "essential" || k === "starter") return 1;
-      return 0;
-    };
-    const candidates = [orgBillingTier, profilePlan, subPlan].filter(Boolean);
-    const bestPlan = candidates.sort((a, b) => tierRank(b) - tierRank(a))[0] || "free";
-    const rawEffectivePlan = isAdmin ? "Admin" : bestPlan;
-    const isFreeTier = !isAdmin && ["free", "gratuito"].includes(String(rawEffectivePlan).trim().toLowerCase());
-    const rawExpiresAt = isAdmin || isFreeTier ? null : (subscription?.end_date || profile.expires_at || null);
-    const isPaidExpired = Boolean(rawExpiresAt && !Number.isNaN(Date.parse(rawExpiresAt)) && Date.parse(rawExpiresAt) <= Date.now());
-    const plan = isPaidExpired ? "free" : rawEffectivePlan;
-    const effectiveExpiresAt = isAdmin || isFreeTier || isPaidExpired ? null : rawExpiresAt;
+    const effective = await resolveEffectiveSubscription(identity.id, orgTierResult?.data ? { ...orgTierResult.data, id: undefined } : null);
+    const rawEffectivePlan = isAdmin ? "Admin" : effective.tier;
+    const isFreeTier = !isAdmin && effective.tier === "free";
+    const isPaidExpired = effective.isExpired;
+    const plan = isAdmin ? "Admin" : effective.tier;
+    const effectiveExpiresAt = isAdmin || isFreeTier || isPaidExpired ? null : effective.expiresAt;
     const adminPlanDetails = {
       name: "Admin",
       max_connections: 999,

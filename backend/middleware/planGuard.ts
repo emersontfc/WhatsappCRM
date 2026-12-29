@@ -10,6 +10,7 @@ import {
   type PlanFeature,
 } from "../config/plans.ts";
 import { applyActiveOrgAddons } from "../routes/plans.ts";
+import { applyEffectiveTierToOrg, resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 
 export interface PlanFeatureCheckResult {
@@ -61,7 +62,9 @@ export async function canUsePlanFeature(
   }
 
   const ctx = await resolveWorkspaceContext(userId, email ?? undefined);
-  const org = ctx.organization as typeof ctx.organization & OrgPlanInput;
+  const orgRaw = ctx.organization as typeof ctx.organization & OrgPlanInput;
+  const effective = await resolveEffectiveSubscription(ctx.ownerUserId, orgRaw);
+  const org = applyEffectiveTierToOrg(orgRaw, effective);
 
   let allowed = hasFeature(org, feature);
   if (!allowed && ctx.organization?.id) {
@@ -70,7 +73,7 @@ export async function canUsePlanFeature(
     allowed = Boolean(limits.features[feature]);
   }
 
-  return { allowed, expired: false, isAdmin: false, requiredTier };
+  return { allowed, expired: effective.isExpired, isAdmin: effective.isAdmin, requiredTier };
 }
 
 export async function isUserPlanActive(userId: string): Promise<boolean> {
