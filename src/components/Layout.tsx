@@ -231,6 +231,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   
   // Filter sections based on plan
   const PLAN_PATH_FEATURES: Record<string, PlanFeature> = {
+    "/pos": "pos",
+    "/pages": "pages",
     "/appointments": "google_calendar",
     "/connectors": "google_calendar",
     "/groups": "groups",
