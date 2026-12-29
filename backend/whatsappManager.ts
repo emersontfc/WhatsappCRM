@@ -89,18 +89,65 @@ export class WhatsAppManager implements IWhatsAppTransport {
   private sessions: Map<string, { socket: any; status: string; qr?: string; pairingCode?: string; createdAt?: number }> = new Map();
   private ephemeralExpirations = new Map<string, number>();
   private groupMessageHistory = new Map<string, Array<{ id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }>>();
+  private groupHistoryLoaded = new Set<string>();
+  private groupHistorySaveTimers = new Map<string, NodeJS.Timeout>();
+
+  private groupHistoryPath(userId: string): string {
+    return path.join(process.cwd(), "whatsapp_sessions_data", `group_messages_${userId.replace(/[^a-zA-Z0-9_-]/g, "")}.json`);
+  }
+
+  private ensureGroupHistoryLoaded(userId: string) {
+    if (this.groupHistoryLoaded.has(userId)) return;
+    this.groupHistoryLoaded.add(userId);
+    try {
+      const fp = this.groupHistoryPath(userId);
+      if (!fs.existsSync(fp)) return;
+      const parsed = JSON.parse(fs.readFileSync(fp, "utf-8")) as Record<string, Array<{ id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }>>;
+      for (const [jid, list] of Object.entries(parsed || {})) {
+        if (Array.isArray(list)) {
+          this.groupMessageHistory.set(`${userId}:${jid}`, list.slice(-100));
+        }
+      }
+    } catch {
+      // ignore corrupted/missing cache
+    }
+  }
+
+  private scheduleSaveGroupHistory(userId: string) {
+    if (this.groupHistorySaveTimers.has(userId)) return;
+    const timer = setTimeout(() => {
+      this.groupHistorySaveTimers.delete(userId);
+      try {
+        const prefix = `${userId}:`;
+        const out: Record<string, Array<{ id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }>> = {};
+        for (const [key, list] of this.groupMessageHistory.entries()) {
+          if (key.startsWith(prefix)) out[key.slice(prefix.length)] = list.slice(-100);
+        }
+        const dir = path.join(process.cwd(), "whatsapp_sessions_data");
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(this.groupHistoryPath(userId), JSON.stringify(out), "utf-8");
+      } catch {
+        // non-fatal
+      }
+    }, 1500);
+    this.groupHistorySaveTimers.set(userId, timer);
+  }
 
   private recordGroupMessage(userId: string, jid: string, entry: { id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }) {
-    if (!entry.text) return;
+    if (!entry.text || !isGroupJid(jid)) return;
+    this.ensureGroupHistoryLoaded(userId);
     const key = `${userId}:${jid}`;
     const list = this.groupMessageHistory.get(key) ?? [];
     if (list.some((m) => m.id === entry.id)) return;
     list.push(entry);
+    list.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     if (list.length > 100) list.splice(0, list.length - 100);
     this.groupMessageHistory.set(key, list);
+    this.scheduleSaveGroupHistory(userId);
   }
 
   public getGroupMessages(userId: string, jid: string) {
+    this.ensureGroupHistoryLoaded(userId);
     return this.groupMessageHistory.get(`${userId}:${jid}`) ?? [];
   }
   private reconnectAttempts: Map<string, number> = new Map();
@@ -404,6 +451,18 @@ export class WhatsAppManager implements IWhatsAppTransport {
           const media = content?.imageMessage ?? content?.documentMessage;
           const proofText = content?.conversation || content?.extendedTextMessage?.text ||
             content?.imageMessage?.caption || content?.documentMessage?.caption || "";
+          const grpText = (proofText || text || "").trim();
+          if (grpText) {
+            const rawTs = typeof msg.messageTimestamp === "number" ? msg.messageTimestamp : Number((msg.messageTimestamp as any)?.low || (msg.messageTimestamp as any)?.seconds || 0);
+            const tsIso = rawTs > 0 ? new Date(rawTs * 1000).toISOString() : new Date().toISOString();
+            this.recordGroupMessage(userId, jid, {
+              id: msgKeyId || `grp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              text: grpText,
+              type: isMe ? "outbound" : "inbound",
+              sender: isMe ? "Tu" : (msg.pushName || undefined),
+              timestamp: tsIso,
+            });
+          }
           if (type === "notify" && await moderateGroupMessage(socket, userId, jid, msg.key,
             proofText || text, groupContentRule(content))) continue;
           if (!isMe && groupProofOrderNumber(proofText, Boolean(media))) {
