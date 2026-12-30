@@ -362,6 +362,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
 
   const [showProductModal, setShowProductModal] = useState(false);
   const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
+  const [quickBarcodeMode, setQuickBarcodeMode] = useState(false);
+  const [quickProduct, setQuickProduct] = useState<{ sku: string; name: string; price: string; stock: string; category: string } | null>(null);
+  const [savingQuickProduct, setSavingQuickProduct] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: "",
     description: "",
@@ -376,12 +379,11 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     digital_content: ""
   });
 
-  // Pre-fill SKU when coming from POS barcode scan ("Cadastrar código")
+  // Pre-fill quick barcode registration when coming from POS barcode scan ("Cadastrar")
   useEffect(() => {
     const barcode = searchParams.get("barcode")?.trim();
     if (!barcode) return;
-    setNewProduct((prev) => ({ ...prev, sku: barcode }));
-    setShowProductModal(true);
+    setQuickProduct({ sku: barcode, name: "", price: "", stock: "1", category: "Geral" });
     const next = new URLSearchParams(searchParams);
     next.delete("barcode");
     setSearchParams(next, { replace: true });
@@ -950,6 +952,16 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           <Button variant="outline" size="sm" onClick={() => fetchData()} className="gap-2">
             <RefreshCw size={16} className={cn(loading && "animate-spin")} /> Atualizar
           </Button>
+          {canManageSales && <Button
+            variant="outline"
+            onClick={() => {
+              setQuickBarcodeMode(true);
+              setBarcodeScannerOpen(true);
+            }}
+            className="gap-2 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold"
+          >
+            <ScanBarcode size={16} /> Por código de barras
+          </Button>}
           {canManageSales && <Button variant="outline" onClick={() => setShowProductModal(true)} className="gap-2 border-slate-200">
             <Plus size={16} /> {nicheCopy.newItemBtn}
           </Button>}
@@ -1537,14 +1549,173 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
 
       <BarcodeScannerModal
         open={barcodeScannerOpen}
-        onClose={() => setBarcodeScannerOpen(false)}
-        title="Ler código de barras do produto"
-        subtitle="O código vai preencher automaticamente o campo SKU / Código."
+        onClose={() => {
+          setBarcodeScannerOpen(false);
+          setQuickBarcodeMode(false);
+        }}
+        title={quickBarcodeMode ? "Cadastro por código de barras" : "Ler código de barras do produto"}
+        subtitle={
+          quickBarcodeMode
+            ? "Lê o código para abrir o cadastro rápido do produto."
+            : "O código vai preencher automaticamente o campo SKU / Código."
+        }
         onDetected={(code) => {
-          setNewProduct((prev) => ({ ...prev, sku: code }));
-          toast.success(`Código lido: ${code}`);
+          if (quickBarcodeMode) {
+            setQuickBarcodeMode(false);
+            setBarcodeScannerOpen(false);
+            setQuickProduct({ sku: code, name: "", price: "", stock: "1", category: "Geral" });
+          } else {
+            setNewProduct((prev) => ({ ...prev, sku: code }));
+            toast.success(`Código lido: ${code}`);
+          }
         }}
       />
+
+      {quickProduct && createPortal(
+        <div
+          className="fixed inset-0 z-[9990] flex items-end sm:items-center justify-center bg-slate-950/70 backdrop-blur-sm p-0 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cadastro rápido por código de barras"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!quickProduct.name.trim() || !quickProduct.price.trim()) {
+                toast.error("Indica o nome e o preço do produto.");
+                return;
+              }
+              setSavingQuickProduct(true);
+              try {
+                const formData = new FormData();
+                formData.append("name", quickProduct.name.trim());
+                formData.append("price", String(Number(quickProduct.price)));
+                formData.append("currency", "MT");
+                formData.append("category", quickProduct.category.trim() || "Geral");
+                formData.append("stock", String(Math.max(0, Math.floor(Number(quickProduct.stock) || 0))));
+                formData.append("sku", quickProduct.sku.trim());
+                formData.append("type", "physical");
+                formData.append("track_stock", "true");
+                const res = await commerceFetch("/api/commerce/products", {
+                  method: "POST",
+                  body: formData,
+                });
+                if (!res?.success) throw new Error(res?.error || "Não foi possível cadastrar o produto.");
+                toast.success(`Produto "${quickProduct.name.trim()}" cadastrado!`);
+                await fetchData(true);
+                setQuickProduct(null);
+              } catch (err: any) {
+                toast.error(err?.message || "Erro ao cadastrar produto.");
+              } finally {
+                setSavingQuickProduct(false);
+              }
+            }}
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Cadastro rápido</h2>
+                <p className="text-xs text-slate-500">Produto pronto a usar no PDV e na loja.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQuickProduct(null)}
+                className="h-8 w-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Fechar"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <ScanBarcode size={18} className="text-emerald-700 shrink-0" />
+                <span className="font-mono font-bold text-sm text-emerald-900 truncate">{quickProduct.sku}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickProduct(null);
+                  setQuickBarcodeMode(true);
+                  setBarcodeScannerOpen(true);
+                }}
+                className="text-xs font-semibold text-emerald-700 hover:underline shrink-0"
+              >
+                Ler outro
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-bold text-slate-700">Nome do produto *</label>
+                <Input
+                  autoFocus
+                  required
+                  value={quickProduct.name}
+                  onChange={(e) => setQuickProduct({ ...quickProduct, name: e.target.value })}
+                  placeholder="Ex.: Coca-Cola 2L"
+                  className="h-11 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-700">Preço (MT) *</label>
+                  <Input
+                    required
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={quickProduct.price}
+                    onChange={(e) => setQuickProduct({ ...quickProduct, price: e.target.value })}
+                    placeholder="120"
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-700">Stock</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    value={quickProduct.stock}
+                    onChange={(e) => setQuickProduct({ ...quickProduct, stock: e.target.value })}
+                    placeholder="10"
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-700">Categoria</label>
+                <Input
+                  value={quickProduct.category}
+                  onChange={(e) => setQuickProduct({ ...quickProduct, category: e.target.value })}
+                  placeholder="Ex.: Bebidas, Mercearia"
+                  className="h-11 rounded-xl"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingQuickProduct}
+                onClick={() => setQuickProduct(null)}
+                className="flex-1 h-11 rounded-xl"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={savingQuickProduct}
+                className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {savingQuickProduct ? "A guardar…" : "Guardar produto"}
+              </Button>
+            </div>
+          </form>
+        </div>,
+        document.body,
+      )}
 
       {canManageSales && deliveryTracker && <dialog ref={deliveryTrackerDialog} aria-labelledby="delivery-tracker-title"
         onCancel={(event) => { event.preventDefault(); if (!sendingDeliveryStage) setDeliveryTracker(null); }}
