@@ -22,7 +22,9 @@ import {
   MessageSquare,
   Trash2,
   Truck,
-  ScanBarcode
+  ScanBarcode,
+  Download,
+  Copy
 } from "lucide-react";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
 import { toast } from "sonner";
@@ -341,6 +343,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const status = searchParams.get("status") ?? "all";
   const [search, setSearch] = useState(query);
   const [statusFilter, setStatusFilter] = useState(status);
+  const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "web" | "pos">("all");
+  const [dateFilter, setDateFilter] = useState<"all" | "today" | "7d" | "30d">("all");
   useEffect(() => { setSearch(query); setStatusFilter(status); }, [query, status]);
   const pendingProofs = query ? verifications.filter((proof) => proof.orders?.order_number === query) : verifications;
 
@@ -885,15 +889,69 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const paidCount = orders.filter(o => o.status === "paid" || o.status === "fulfilled").length;
   const pendingCount = canReviewPayments ? verifications.length : orders.filter((order) => order.status === "verification_pending").length;
 
+  const getOrderChannel = (o: Order): "whatsapp" | "web" | "pos" => {
+    const num = (o.order_number || "").toUpperCase();
+    if (num.startsWith("WEB-")) return "web";
+    if (num.startsWith("POS-")) return "pos";
+    return "whatsapp";
+  };
+
   const filteredOrders = orders.filter(o => {
-    const matchesSearch = 
+    const matchesSearch =
       o.order_number.toLowerCase().includes(search.toLowerCase()) ||
       o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
       o.customer_phone?.includes(search);
     const matchesStatus = statusFilter === "all" || o.status === statusFilter ||
       (statusFilter === "awaiting_payment" && o.status === "created");
-    return matchesSearch && matchesStatus;
+    const matchesChannel = channelFilter === "all" || getOrderChannel(o) === channelFilter;
+    let matchesDate = true;
+    if (dateFilter !== "all" && o.created_at) {
+      const createdMs = new Date(o.created_at).getTime();
+      const now = new Date();
+      if (dateFilter === "today") {
+        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        matchesDate = createdMs >= startToday;
+      } else if (dateFilter === "7d") {
+        matchesDate = createdMs >= Date.now() - 7 * 86_400_000;
+      } else if (dateFilter === "30d") {
+        matchesDate = createdMs >= Date.now() - 30 * 86_400_000;
+      }
+    }
+    return matchesSearch && matchesStatus && matchesChannel && matchesDate;
   });
+
+  const filteredTotalAmount = filteredOrders.reduce((acc, o) => acc + (Number(o.total_amount) || 0), 0);
+
+  const exportFilteredOrdersCsv = () => {
+    if (!filteredOrders.length) {
+      toast.info("Sem pedidos filtrados para exportar.");
+      return;
+    }
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = ["Pedido", "Canal", "Cliente", "Telefone", "Itens", "Total", "Moeda", "Estado", "Data"].join(",");
+    const rows = filteredOrders.map((o) => {
+      const itemsText = (o.order_items ?? []).map((it) => `${it.quantity}x ${it.product_name}`).join(" | ");
+      return [
+        esc(o.order_number),
+        esc(getOrderChannel(o)),
+        esc(o.customer_name || ""),
+        esc(o.customer_phone || ""),
+        esc(itemsText),
+        String(Number(o.total_amount) || 0),
+        esc(o.currency || "MT"),
+        esc(o.status),
+        esc(o.created_at ? new Date(o.created_at).toLocaleString("pt-MZ") : ""),
+      ].join(",");
+    });
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pedidos-agentx-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success(`${filteredOrders.length} pedido(s) exportados em CSV.`);
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -1100,6 +1158,46 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={channelFilter}
+                onChange={(e) => setChannelFilter(e.target.value as any)}
+                aria-label="Filtrar por canal"
+                className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+              >
+                <option value="all">Canal: Todos</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="web">Loja Web (Pages)</option>
+                <option value="pos">Balcão (PDV)</option>
+              </select>
+              <select
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value as any)}
+                aria-label="Filtrar por período"
+                className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700"
+              >
+                <option value="all">Data: Todas</option>
+                <option value="today">Hoje</option>
+                <option value="7d">Últimos 7 dias</option>
+                <option value="30d">Últimos 30 dias</option>
+              </select>
+              <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-xl">
+                {filteredOrders.length} pedido(s) · <strong className="text-slate-900">{filteredTotalAmount.toLocaleString("pt-MZ")} MT</strong>
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={exportFilteredOrdersCsv}
+              disabled={filteredOrders.length === 0}
+              className="rounded-xl gap-1.5 text-xs font-bold"
+            >
+              <Download size={14} /> Exportar CSV
+            </Button>
+          </div>
+
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -1162,6 +1260,15 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                         </td>
                         <td className="py-4 px-4 text-right">
                           <div className="flex items-center justify-end gap-2">
+                            {role === "owner" && order.customer_phone && (
+                              <Link
+                                to={`/messages?phone=${encodeURIComponent(order.customer_phone)}`}
+                                title="Abrir conversa do cliente"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50"
+                              >
+                                <MessageSquare size={15} />
+                              </Link>
+                            )}
                             {canManageSales && <Button
                               variant="ghost"
                               size="sm"
@@ -1758,11 +1865,40 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               placeholder="Ex.: Entregador Carlos · chega em ~20 min"
             />
           </label>
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" disabled={sendingDeliveryStage} onClick={() => setDeliveryTracker(null)}>Cancelar</Button>
-            <Button type="submit" disabled={sendingDeliveryStage} className="bg-emerald-600 hover:bg-emerald-700 text-white">
-              {sendingDeliveryStage ? "A enviar…" : "Atualizar e avisar no WhatsApp"}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                const itemsText = (deliveryTracker.order_items ?? [])
+                  .map((it) => `${it.quantity}x ${it.product_name}`)
+                  .join(", ");
+                const courierText = [
+                  `Entrega #${deliveryTracker.order_number}`,
+                  `Cliente: ${deliveryTracker.customer_name || "Cliente"}`,
+                  deliveryTracker.customer_phone ? `Tel: ${deliveryTracker.customer_phone}` : null,
+                  itemsText ? `Itens: ${itemsText}` : null,
+                  `Total: ${Number(deliveryTracker.total_amount).toLocaleString("pt-MZ")} ${deliveryTracker.currency || "MT"} (${deliveryTracker.status === "fulfilled" ? "Entregue" : "Pago"})`,
+                  deliveryNote.trim() ? `Obs: ${deliveryNote.trim()}` : null,
+                ].filter(Boolean).join("\n");
+                try {
+                  await navigator.clipboard.writeText(courierText);
+                  toast.success("Resumo copiado para enviar ao entregador!");
+                } catch {
+                  toast.info(courierText);
+                }
+              }}
+              className="rounded-xl text-xs font-semibold gap-1.5"
+            >
+              <Copy size={13} /> Copiar para entregador
             </Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" disabled={sendingDeliveryStage} onClick={() => setDeliveryTracker(null)}>Cancelar</Button>
+              <Button type="submit" disabled={sendingDeliveryStage} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+                {sendingDeliveryStage ? "A enviar…" : "Atualizar e avisar no WhatsApp"}
+              </Button>
+            </div>
           </div>
         </form>
       </dialog>}
