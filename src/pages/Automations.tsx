@@ -35,6 +35,7 @@ import { cn, slugify } from "../lib/utils";
 import { useActivation } from "../lib/useActivation";
 import { useSubscription } from "../lib/useSubscription";
 import { UpgradePrompt } from "../components/UpgradePrompt";
+import { AutomationHubNav } from "../components/AutomationHubNav";
 
 interface Automation {
   id: string;
@@ -480,7 +481,8 @@ export default function Automations() {
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <AutomationHubNav />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
           <h2 className="text-3xl font-bold text-slate-900 tracking-tight">Automações Inteligentes</h2>

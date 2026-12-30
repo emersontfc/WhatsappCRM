@@ -7,6 +7,7 @@ import { confirmAction } from "../components/ConfirmDialog";
 import { Button } from "../components/ui/Button";
 import { Plus, Trash2, Play, Pause, Settings2, Sparkles } from "lucide-react";
 import { cn } from "../lib/utils";
+import { AutomationHubNav } from "../components/AutomationHubNav";
 
 export default function MenuBuilderPage() {
   const [menus, setMenus] = useState<any[]>([]);
@@ -107,8 +108,9 @@ export default function MenuBuilderPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
-      <div className="flex items-center justify-between">
+    <div className="max-w-7xl mx-auto space-y-6">
+      <AutomationHubNav />
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-col gap-2">
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Menus numéricos</h2>
           <p className="text-slate-500 font-medium">Crie fluxos de atendimento automáticos usando menus numéricos.</p>
