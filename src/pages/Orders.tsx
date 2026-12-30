@@ -21,8 +21,10 @@ import {
   ArrowRight,
   MessageSquare,
   Trash2,
-  Truck
+  Truck,
+  ScanBarcode
 } from "lucide-react";
+import BarcodeScannerModal from "../components/BarcodeScannerModal";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
 import { ApiError, apiFetch } from "../lib/api";
@@ -359,6 +361,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const [productMetadata, setProductMetadata] = useState<Record<string, string>>({});
 
   const [showProductModal, setShowProductModal] = useState(false);
+  const [barcodeScannerOpen, setBarcodeScannerOpen] = useState(false);
   const [newProduct, setNewProduct] = useState({
     name: "",
     description: "",
@@ -372,6 +375,17 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     type: "physical",
     digital_content: ""
   });
+
+  // Pre-fill SKU when coming from POS barcode scan ("Cadastrar código")
+  useEffect(() => {
+    const barcode = searchParams.get("barcode")?.trim();
+    if (!barcode) return;
+    setNewProduct((prev) => ({ ...prev, sku: barcode }));
+    setShowProductModal(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("barcode");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [savingProduct, setSavingProduct] = useState(false);
   const [productImageFile, setProductImageFile] = useState<File | null>(null);
   const [productImagePreviewUrl, setProductImagePreviewUrl] = useState<string | null>(null);
@@ -1521,6 +1535,17 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
         </form>
       </dialog>}
 
+      <BarcodeScannerModal
+        open={barcodeScannerOpen}
+        onClose={() => setBarcodeScannerOpen(false)}
+        title="Ler código de barras do produto"
+        subtitle="O código vai preencher automaticamente o campo SKU / Código."
+        onDetected={(code) => {
+          setNewProduct((prev) => ({ ...prev, sku: code }));
+          toast.success(`Código lido: ${code}`);
+        }}
+      />
+
       {canManageSales && deliveryTracker && <dialog ref={deliveryTrackerDialog} aria-labelledby="delivery-tracker-title"
         onCancel={(event) => { event.preventDefault(); if (!sendingDeliveryStage) setDeliveryTracker(null); }}
         className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-900/50">
@@ -1887,12 +1912,25 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                       />
                     </div>
                     <div className="col-span-2 sm:col-span-1">
-                      <label className="text-xs font-bold text-slate-700">SKU / Código</label>
-                      <Input
-                        placeholder="Opcional"
-                        value={newProduct.sku}
-                        onChange={e => setNewProduct({ ...newProduct, sku: e.target.value })}
-                      />
+                      <label className="text-xs font-bold text-slate-700">SKU / Código de barras</label>
+                      <div className="flex gap-1.5">
+                        <Input
+                          placeholder="Opcional"
+                          value={newProduct.sku}
+                          onChange={e => setNewProduct({ ...newProduct, sku: e.target.value })}
+                          className="font-mono"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setBarcodeScannerOpen(true)}
+                          className="shrink-0 px-2.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                          title="Ler código de barras com câmara ou leitor USB"
+                          aria-label="Ler código de barras"
+                        >
+                          <ScanBarcode size={16} />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                   <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">

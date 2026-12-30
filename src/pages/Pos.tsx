@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Search,
+  ScanBarcode,
   ShoppingBag,
   ShoppingCart,
   Plus,
@@ -27,6 +28,8 @@ import { apiFetch } from "../lib/api";
 import { usePlanAccess } from "../lib/usePlanAccess";
 import { confirmAction } from "../components/ConfirmDialog";
 import PosAccountingPanel from "../components/PosAccountingPanel";
+import BarcodeScannerModal from "../components/BarcodeScannerModal";
+import { playScanBeep, useBarcodeScanner } from "../hooks/useBarcodeScanner";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/Card";
@@ -244,6 +247,36 @@ export default function Pos() {
     if (!hasPosAccess) return;
     void loadData();
   }, [hasPosAccess]);
+
+  const navigate = useNavigate();
+  const [scannerOpen, setScannerOpen] = useState(false);
+
+  const handleBarcodeScan = (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code) return;
+    const lowered = code.toLowerCase();
+    const match = products.find((p) => (p.sku || "").trim().toLowerCase() === lowered);
+    if (match) {
+      addToCart(match);
+      playScanBeep(true);
+      toast.success(`Adicionado: ${match.name}`, { description: `Código ${code}` });
+      setQuery("");
+      return;
+    }
+    playScanBeep(false);
+    toast.error(`Código não encontrado: ${code}`, {
+      action: {
+        label: "Cadastrar",
+        onClick: () => navigate(`/orders?tab=products&barcode=${encodeURIComponent(code)}`),
+      },
+    });
+  };
+
+  useBarcodeScanner({
+    enabled: hasPosAccess && !scannerOpen,
+    onScan: handleBarcodeScan,
+    allowInInputs: false,
+  });
 
   const filteredProducts = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -609,14 +642,38 @@ export default function Pos() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Search & Grid */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-            <Input
-              placeholder="Pesquisar produto, SKU ou categoria..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="pl-10 h-12 rounded-2xl bg-white border-slate-200"
-            />
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+              <Input
+                placeholder="Pesquisar produto, SKU / código de barras ou categoria..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && query.trim()) {
+                    const exact = products.find(
+                      (p) => (p.sku || "").trim().toLowerCase() === query.trim().toLowerCase()
+                    );
+                    if (exact) {
+                      e.preventDefault();
+                      handleBarcodeScan(query.trim());
+                    }
+                  }
+                }}
+                className="pl-10 h-12 rounded-2xl bg-white border-slate-200"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setScannerOpen(true)}
+              className="h-12 px-3.5 rounded-2xl bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50 shrink-0 font-semibold"
+              title="Ler código de barras com câmara ou leitor USB/Bluetooth"
+              aria-label="Ler código de barras"
+            >
+              <ScanBarcode size={19} className="sm:mr-1.5" />
+              <span className="hidden sm:inline text-sm">Ler código</span>
+            </Button>
           </div>
 
           {loading ? (
@@ -1001,6 +1058,15 @@ export default function Pos() {
           </div>
         </div>
       )}
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        continuous
+        title="Ler código de barras — PDV"
+        subtitle="Cada leitura adiciona automaticamente o produto ao carrinho."
+        onDetected={handleBarcodeScan}
+      />
     </div>
   );
 }
