@@ -6,6 +6,20 @@ import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { encrypt, decrypt } from "../agentManager.ts";
 import { AuthRequest } from "../middleware/auth.ts";
+import { createRateLimit } from "../middleware/rateLimit.ts";
+
+const copilotChatLimit = createRateLimit({
+  windowMs: 5 * 60_000,
+  max: 30,
+  keyFn: (req) => `copilot-chat:${(req as AuthRequest).user?.id || req.ip || "anon"}`,
+  message: "Muitas mensagens para o AgentX Operador em pouco tempo. Aguarda um pouco.",
+});
+const copilotUploadLimit = createRateLimit({
+  windowMs: 10 * 60_000,
+  max: 15,
+  keyFn: (req) => `copilot-up:${(req as AuthRequest).user?.id || req.ip || "anon"}`,
+  message: "Muitos uploads em pouco tempo. Aguarda alguns minutos.",
+});
 
 const copilotUploadsDir = path.join(process.cwd(), "uploads");
 if (!fs.existsSync(copilotUploadsDir)) {
@@ -372,7 +386,7 @@ router.post("/test", async (req: AuthRequest, res) => {
   }
 });
 
-router.post("/chat/upload", (req, res, next) => {
+router.post("/chat/upload", copilotUploadLimit, (req, res, next) => {
   copilotImageUpload(req, res, (err) => {
     if (err) {
       res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
@@ -401,7 +415,7 @@ router.post("/chat/upload", (req, res, next) => {
   }
 });
 
-router.post("/chat", async (req: AuthRequest, res) => {
+router.post("/chat", copilotChatLimit, async (req: AuthRequest, res) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
 

@@ -5,6 +5,18 @@ import fs from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { AuthRequest } from "../middleware/auth.ts";
 import { canUsePlanFeature } from "../middleware/planGuard.ts";
+import { createRateLimit } from "../middleware/rateLimit.ts";
+
+const publicOrderCreateLimit = createRateLimit({
+  windowMs: 10 * 60_000,
+  max: 12,
+  message: "Muitos pedidos seguidos. Aguarda alguns minutos antes de tentar novamente.",
+});
+const publicOrderTrackLimit = createRateLimit({
+  windowMs: 5 * 60_000,
+  max: 30,
+  message: "Muitas consultas em pouco tempo. Aguarda um momento.",
+});
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
@@ -709,7 +721,7 @@ publicPagesRouter.get("/:slug", async (req, res) => {
   }
 });
 
-publicPagesRouter.get("/:slug/orders/:orderNumber", async (req, res) => {
+publicPagesRouter.get("/:slug/orders/:orderNumber", publicOrderTrackLimit, async (req, res) => {
   const slug = normalizeSlug(req.params.slug);
   const orderNumber = String(req.params.orderNumber || "").trim().toUpperCase();
   if (!SLUG_RE.test(slug) || !/^[A-Z0-9-]{4,32}$/.test(orderNumber)) {
@@ -920,7 +932,7 @@ publicPagesRouter.post("/:slug/event", async (req, res) => {
   return res.json({ success: true });
 });
 
-publicPagesRouter.post("/:slug/orders", async (req, res) => {
+publicPagesRouter.post("/:slug/orders", publicOrderCreateLimit, async (req, res) => {
   const slug = normalizeSlug(req.params.slug);
   if (!SLUG_RE.test(slug)) {
     return res.status(404).json({ success: false, error: "Loja não encontrada." });
