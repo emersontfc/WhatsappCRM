@@ -110,7 +110,7 @@ export default function MenuBuilderPage() {
     <div className="max-w-7xl mx-auto space-y-8">
       <div className="flex items-center justify-between">
         <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight">Menu Inteligente</h1>
+          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Menus numéricos</h2>
           <p className="text-slate-500 font-medium">Crie fluxos de atendimento automáticos usando menus numéricos.</p>
         </div>
         {!isAdding && (
@@ -143,9 +143,9 @@ export default function MenuBuilderPage() {
           <MenuBuilder onSave={handleSave} initialData={editingMenu} />
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-24">
           {loading ? (
-            <div className="col-span-full py-20 text-center text-slate-400 font-medium">Carregando menus...</div>
+            <div className="col-span-full py-20 text-center text-slate-400 font-medium">A carregar menus...</div>
           ) : menus.length === 0 ? (
             <div className="col-span-full py-20 bg-white rounded-[2rem] border border-dashed border-slate-200 flex flex-col items-center justify-center text-slate-400 space-y-4">
               <p>Nenhum menu criado ainda.</p>
@@ -157,21 +157,17 @@ export default function MenuBuilderPage() {
                 "group transition-all duration-300 hover:shadow-xl",
                 !menu.active && "opacity-60"
               )}>
-                <CardHeader className="pb-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex items-center gap-2">
-                      <CardTitle className="text-lg font-bold truncate">{menu.name}</CardTitle>
-                      {menu.is_starter && (
-                        <span className="shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
-                          Modelo do nicho
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1">
+                <CardHeader className="pb-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="text-base sm:text-lg font-bold leading-snug text-slate-900 min-w-0 break-words flex-1">
+                      {menu.name}
+                    </CardTitle>
+                    <div className="flex items-center gap-0.5 shrink-0">
                       <Button 
                         variant="ghost" 
                         size="icon" 
-                        className="h-8 w-8 text-slate-400 hover:text-emerald-500"
+                        className="h-8 w-8 text-slate-400 hover:text-emerald-600"
+                        title="Editar menu"
                         onClick={() => {
                           setEditingMenu(menu);
                           setIsAdding(true);
@@ -183,12 +179,20 @@ export default function MenuBuilderPage() {
                         variant="ghost" 
                         size="icon" 
                         className="h-8 w-8 text-slate-400 hover:text-red-500"
+                        title="Apagar menu"
                         onClick={() => handleDelete(menu.id)}
                       >
                         <Trash2 size={16} />
                       </Button>
                     </div>
                   </div>
+                  {menu.is_starter && (
+                    <div>
+                      <span className="inline-flex text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                        Modelo do modo
+                      </span>
+                    </div>
+                  )}
                   <CardDescription className="line-clamp-2">{menu.message}</CardDescription>
                 </CardHeader>
                 <CardContent>

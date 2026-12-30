@@ -87,6 +87,33 @@ router.post("/import/:packId", async (req: AuthRequest, res) => {
   }
 });
 
+// Create a manual quick reply for the authenticated user
+router.post("/my", async (req: AuthRequest, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
+    const trigger = typeof req.body?.trigger === "string" ? req.body.trigger.trim().slice(0, 80) : "";
+    const responseText = typeof req.body?.response_text === "string" ? req.body.response_text.trim().slice(0, 2000) : "";
+    if (!trigger || !responseText) {
+      return res.status(400).json({ success: false, error: "Preenche o atalho e o texto da resposta." });
+    }
+    const { data, error } = await supabaseAdmin
+      .from("quick_reply")
+      .insert({
+        user_id: userId,
+        trigger,
+        response_text: responseText,
+        response_type: "text",
+      })
+      .select("*")
+      .single();
+    if (error) throw error;
+    return res.status(201).json({ success: true, data });
+  } catch (error: any) {
+    return res.status(500).json({ success: false, error: error.message || "Erro ao criar resposta rápida." });
+  }
+});
+
 // List user's quick replies
 router.get("/my", async (req: AuthRequest, res) => {
   try {

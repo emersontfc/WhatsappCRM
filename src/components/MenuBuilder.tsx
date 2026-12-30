@@ -54,16 +54,16 @@ const DYNAMIC_ACTION_META: Record<string, { label: string; hint: string }> = {
 
 export function MenuBuilder({ initialData, onSave, title = "Construtor de Menu Numérico" }: MenuBuilderProps) {
   const [name, setName] = useState(initialData?.name || "");
-  const [body, setBody] = useState(initialData?.body || initialData?.message || "Olá! Como posso ajudar hoje?");
-  const [footer, setFooter] = useState(initialData?.footer || "Digite o número da opção desejada.");
+  const [body, setBody] = useState(initialData?.body || initialData?.message || "Olá! Como posso ajudar-te hoje?");
+  const [footer, setFooter] = useState(initialData?.footer || "Responde com o número da opção pretendida.");
   const [options, setOptions] = useState<MenuOption[]>(
     initialData?.options?.map((opt: any) => ({
       ...opt,
       id: opt.id || crypto.randomUUID(),
       response_type: opt.response_type || "text"
     })) || [
-      { id: crypto.randomUUID(), key: "1", label: "Falar com Atendente", response_type: "text", response: "Um momento, vou te transferir." },
-      { id: crypto.randomUUID(), key: "2", label: "Ver Preços", response_type: "text", response: "Nossos planos começam em R$ 99/mês." }
+      { id: crypto.randomUUID(), key: "1", label: "Falar com a equipa", response_type: "text", response: "Um momento, vou passar o teu atendimento à equipa." },
+      { id: crypto.randomUUID(), key: "2", label: "Ver preços", response_type: "text", response: "Indica o produto ou serviço que procuras para te enviar o preço em MT." }
     ]
   );
 

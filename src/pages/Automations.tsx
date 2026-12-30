@@ -367,7 +367,7 @@ export default function Automations() {
       });
     } catch (err: any) {
       console.error("Error saving automation:", err);
-      toast.error(err.message || "Erro ao salvar automação.");
+      toast.error(err.message || "Erro ao guardar automação.");
     }
   };
 
@@ -544,23 +544,23 @@ export default function Automations() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Gatilho (Trigger)</label>
+                    <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Quando acontece</label>
                     <select 
                       className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/20"
                       value={newAutomation.trigger}
                       onChange={e => setNewAutomation({...newAutomation, trigger: e.target.value as any})}
                     >
-                      <option value="keyword">Palavra-chave (Keyword)</option>
-                      <option value="new_contact">Novo Contato</option>
+                      <option value="keyword">Palavra-chave</option>
+                      <option value="new_contact">Novo contacto</option>
                     </select>
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1">
-                      Delay (Segundos)
+                      Atraso (segundos)
                       <div className="group relative">
                         <Info size={12} className="text-slate-400 cursor-help" />
                         <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover:block w-48 p-3 bg-slate-900 text-white text-[10px] rounded-xl shadow-xl z-50 leading-relaxed">
-                          Tempo de espera antes de enviar a resposta. Recomendado: 2-5s para parecer humano.
+                          Tempo de espera antes de enviar a resposta. Recomendado: 2–5 s para parecer natural.
                         </div>
                       </div>
                     </label>
@@ -645,7 +645,7 @@ export default function Automations() {
                 <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Resposta Automática</label>
                 <textarea 
                   className="flex min-h-[120px] w-full rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/20 resize-none"
-                  placeholder="Digite a mensagem que será enviada..."
+                  placeholder="Escreve a mensagem que será enviada..."
                   value={newAutomation.response}
                   onChange={e => setNewAutomation({...newAutomation, response: e.target.value})}
                 />
@@ -674,7 +674,7 @@ export default function Automations() {
                   ) : (
                     <Paperclip size={16} />
                   )}
-                  {uploadingMedia ? "Enviando..." : "Anexar Mídia"}
+                  {uploadingMedia ? "A enviar..." : "Anexar ficheiro"}
                 </Button>
 
                 <Button 
@@ -725,7 +725,7 @@ export default function Automations() {
                     onClick={handleAdd}
                     className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl px-8 font-bold"
                   >
-                    {editingId ? "Atualizar Automação" : "Salvar Automação"}
+                    {editingId ? "Atualizar Automação" : "Guardar Automação"}
                   </Button>
                 </div>
               </CardContent>
@@ -776,11 +776,11 @@ export default function Automations() {
                         <Zap className="size-6 md:size-7" />
                       </div>
                       <div className="min-w-0">
-                        <h3 className="text-base md:text-lg font-bold text-slate-900 truncate">{auto.name}</h3>
+                        <h3 className="text-base md:text-lg font-bold text-slate-900 leading-snug break-words">{auto.name}</h3>
                         <div className="flex flex-wrap items-center gap-2 md:gap-3 mt-1">
                           <span className="flex items-center gap-1 text-[9px] md:text-[10px] font-bold uppercase tracking-wider text-slate-400">
                             {auto.trigger === "keyword" ? <MessageSquare className="size-2.5 md:size-3" /> : <Users className="size-2.5 md:size-3" />}
-                            {auto.trigger === "keyword" ? `"${auto.keyword}"` : "Novo Contato"}
+                            {auto.trigger === "keyword" ? `"${auto.keyword}"` : "Novo contacto"}
                           </span>
                           <span className="text-slate-200 hidden md:inline">•</span>
                           <span className="flex items-center gap-1 text-[9px] md:text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -790,7 +790,7 @@ export default function Automations() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all duration-300 self-end sm:self-start">
+                    <div className="flex items-center gap-1.5 opacity-100 shrink-0 self-end sm:self-start">
                       <Button 
                         variant="ghost" 
                         size="icon"
@@ -863,32 +863,36 @@ export default function Automations() {
                   Use automações inteligentes para responder perguntas frequentes instantaneamente. Isso economiza tempo e garante que seu cliente nunca fique sem resposta.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-4 pt-4">
-                <Button className="flex-1 md:flex-none bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl px-8 py-6 h-auto font-bold shadow-lg shadow-emerald-500/20 transition-all">
-                  Ver Exemplos
-                </Button>
-                <Button variant="ghost" className="flex-1 md:flex-none text-white hover:bg-white/10 rounded-2xl px-8 py-6 h-auto font-bold">
-                  Docs
-                </Button>
+              <div className="flex flex-wrap gap-3 pt-4">
+                <a href="/menu-builder" className="inline-flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl px-6 py-3.5 text-sm font-bold shadow-lg shadow-emerald-500/20 transition-all">
+                  Abrir Menu Inteligente
+                </a>
+                <a href="/models" className="inline-flex items-center justify-center text-white border border-white/20 hover:bg-white/10 rounded-2xl px-6 py-3.5 text-sm font-bold transition-all">
+                  Modelos prontos
+                </a>
+                <a href="/docs" className="inline-flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 rounded-2xl px-5 py-3.5 text-sm font-bold transition-all">
+                  Guia
+                </a>
               </div>
             </div>
-            <div className="hidden lg:grid grid-cols-2 gap-4">
+            <div className="hidden lg:grid grid-cols-2 gap-4 pb-8">
               {[
-                { label: 'Taxa de Resposta', value: '100%', icon: CheckCircle2 },
-                { label: 'Tempo Economizado', value: '12h/dia', icon: Clock },
-                { label: 'Satisfação', value: '4.9/5', icon: Zap },
-                { label: 'Conversão', value: '+35%', icon: Rocket }
+                { label: 'Total criadas', value: String(automations.length), icon: Zap },
+                { label: 'Ativas agora', value: String(automations.filter((a) => a.active).length), icon: CheckCircle2 },
+                { label: 'Pausadas', value: String(automations.filter((a) => !a.active).length), icon: Pause },
+                { label: 'Por palavra-chave', value: String(automations.filter((a) => a.trigger === 'keyword').length), icon: MessageSquare }
               ].map((stat, i) => (
                 <div key={i} className="p-6 bg-white/5 backdrop-blur-lg border border-white/10 rounded-3xl space-y-2">
                   <stat.icon size={24} className="text-emerald-400 mb-2" />
                   <p className="text-2xl font-bold">{stat.value}</p>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-widest font-bold">{stat.label}</p>
+                  <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">{stat.label}</p>
                 </div>
               ))}
             </div>
           </div>
         </CardContent>
       </Card>
+      <div className="h-16" aria-hidden="true" />
     </div>
   );
 }
