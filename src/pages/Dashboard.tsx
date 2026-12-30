@@ -442,7 +442,16 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
     if (signal.aborted) return;
 
     const contactsById = new Map((contactsData ?? []).map((contact) => [contact.id, contact]));
-    setRecentMessages(messages.map((message) => ({ ...message, contacts: contactsById.get(message.contact_id) })));
+    const enriched = messages
+      .map((message) => ({ ...message, contacts: contactsById.get(message.contact_id) }))
+      .filter((m) => {
+        const phone = String(m.contacts?.phone || "");
+        const jid = String((m as any).jid || (m as any).remote_jid || "");
+        if (phone.includes("@g.us") || phone.endsWith("g.us") || jid.includes("@g.us")) return false;
+        if ((m.contacts as any)?.is_group === true) return false;
+        return true;
+      });
+    setRecentMessages(enriched);
   };
 
   const fetchSystemLogs = async (uId: string, signal: AbortSignal) => {
@@ -1423,7 +1432,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                 </div>
                 <div>
                   <h3 className="font-bold text-slate-900 text-sm sm:text-base">Monitor em Tempo Real</h3>
-                  <p className="text-[11px] sm:text-xs text-slate-500">Acompanhe as atividades do seu bot</p>
+                  <p className="text-[11px] sm:text-xs text-slate-500">Acompanha as atividades do teu bot</p>
                 </div>
               </div>
               <div className="flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto">

@@ -484,10 +484,6 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
           </div>
           
           <div className="flex items-center gap-3 sm:gap-6 shrink-0">
-            <div className="hidden lg:flex items-center gap-2 px-4 py-2 bg-slate-50 rounded-xl border border-slate-100 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-              <Clock size={14} className="text-emerald-600" />
-              Maputo, MZ
-            </div>
             <div className="text-right hidden md:block">
               <p className="text-sm font-bold text-slate-900 leading-none mb-1">{userName}</p>
               <p className="text-[10px] text-slate-400 font-medium">{userEmail}</p>
