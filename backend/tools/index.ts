@@ -27,6 +27,7 @@ import { submitPaymentProofTool } from "./commerce/submitPaymentProof.ts";
 import { createProductTool } from "./commerce/createProduct.ts";
 import { updateOrderDeliveryTool } from "./commerce/updateOrderDelivery.ts";
 import { getFinancialMetricsTool } from "./admin/getFinancialMetrics.ts";
+import { savePreferenceTool } from "./admin/saveCopilotMemory.ts";
 import { qualifyLeadTool } from "./crm/qualifyLead.ts";
 import { createMarketingCampaignTool } from "./marketing/createMarketingCampaign.ts";
 
@@ -59,6 +60,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   updateOrderDeliveryTool,
   submitPaymentProofTool,
   getFinancialMetricsTool,
+  savePreferenceTool,
   createMarketingCampaignTool,
 ];
 

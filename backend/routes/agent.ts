@@ -1,7 +1,25 @@
 import express from "express";
+import multer from "multer";
+import path from "node:path";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { encrypt, decrypt } from "../agentManager.ts";
 import { AuthRequest } from "../middleware/auth.ts";
+
+const copilotUploadsDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(copilotUploadsDir)) {
+  fs.mkdirSync(copilotUploadsDir, { recursive: true });
+}
+
+const copilotImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (/^image\/(jpeg|png|webp)$/i.test(file.mimetype)) cb(null, true);
+    else cb(new Error("Usa uma imagem JPEG, PNG ou WebP até 5 MB."));
+  },
+}).single("image");
 
 const router = express.Router();
 
@@ -354,11 +372,40 @@ router.post("/test", async (req: AuthRequest, res) => {
   }
 });
 
+router.post("/chat/upload", (req, res, next) => {
+  copilotImageUpload(req, res, (err) => {
+    if (err) {
+      res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
+        success: false,
+        error: "Imagem inválida. Usa JPEG, PNG ou WebP até 5 MB.",
+      });
+      return;
+    }
+    next();
+  });
+}, async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
+  if (!req.file) return res.status(400).json({ success: false, error: "Seleciona uma imagem." });
+  try {
+    const ext = req.file.mimetype === "image/png" ? ".png" : req.file.mimetype === "image/webp" ? ".webp" : ".jpg";
+    const filename = `copilot-${userId}-${randomUUID()}${ext}`;
+    await fs.promises.writeFile(path.join(copilotUploadsDir, filename), req.file.buffer);
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+    const host = req.headers["x-forwarded-host"] || req.get("host");
+    const url = `${protocol}://${host}/uploads/${filename}`;
+    return res.json({ success: true, data: { url } });
+  } catch (err: any) {
+    console.error("[Agent Web Copilot] Upload failed:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível guardar a imagem." });
+  }
+});
+
 router.post("/chat", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
 
-  const { message, context = [], pathname = "/" } = req.body;
+  const { message, context = [], pathname = "/", imageUrl } = req.body;
   if (!message || typeof message !== "string") {
     return res.status(400).json({ success: false, error: "Mensagem obrigatória." });
   }
@@ -405,13 +452,43 @@ router.post("/chat", async (req: AuthRequest, res) => {
     const currentPath = typeof pathname === "string" ? pathname.split("?")[0] : "/";
     const screenDesc = screenMap[currentPath] || `Página ${currentPath}`;
     const defaultModel = process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-3.5-flash-lite";
+
+    // Load user's saved preferences/memories so the copilot learns and remembers across sessions
+    let memoryBlock = "";
+    try {
+      const { data: memories } = await supabaseAdmin
+        .from("logs")
+        .select("message")
+        .eq("user_id", userId)
+        .eq("category", "copilot_memory")
+        .order("created_at", { ascending: false })
+        .limit(20);
+      if (memories && memories.length > 0) {
+        const lines = memories.map((m) => `- ${m.message}`).join("\n");
+        memoryBlock = `\n\n[MEMÓRIA APRENDIDA DESTE UTILIZADOR]\n${lines}`;
+      }
+    } catch {
+      // Non-fatal
+    }
+
+    const safeImageUrl =
+      typeof imageUrl === "string" && (/^https?:\/\//i.test(imageUrl.trim()) || imageUrl.trim().startsWith("/uploads/"))
+        ? imageUrl.trim()
+        : null;
+    const imageBlock = safeImageUrl
+      ? `\n\n[IMAGEM ANEXADA]\nO utilizador enviou esta foto nesta mensagem: ${safeImageUrl}\nSe ele pedir para cadastrar um produto, passa exatamente image_url: "${safeImageUrl}" na ferramenta createProduct.`
+      : "";
+
     const operatorSystemNote =
       `\n\n[CONTEXTO DO PAINEL]\nO dono do negócio está agora em: ${screenDesc}.\n` +
       `REGRAS DO OPERADOR AGENTX:\n` +
       `- Responde sempre em Português de Moçambique (natural, direto, sem "estafeta" — usa "entregador" ou "delivery").\n` +
       `- Se o utilizador pedir para EXECUTAR uma ação (ex.: "cadastra um produto...", "cria um lead...", "marca o pedido AGX-... como em transporte", "cria uma automação...", "agenda uma mensagem/status", "consulta métricas/pedidos/conversas"), EXECUTA a ferramenta correspondente imediatamente em vez de apenas explicar como fazer.\n` +
+      `- Quando o utilizador ensinar uma regra, preferência ou hábito (ex.: "lembra que...", "o meu entregador é...", "usa sempre categoria..."), usa a ferramenta savePreference para aprender e lembrar para sempre.\n` +
       `- Se faltar um dado obrigatório (ex.: preço para criar produto), pergunta de forma curta e objetiva.\n` +
-      `- Se pedir ajuda sobre o painel onde está, explica passo a passo com base no AgentX 2.0.`;
+      `- Se pedir ajuda sobre o painel onde está, explica passo a passo com base no AgentX 2.0.` +
+      memoryBlock +
+      imageBlock;
 
     const baseAgent = (agents && agents.length > 0) ? agents[0] : {
       provider: process.env.GEMINI_API_KEY ? "gemini" : "custom",

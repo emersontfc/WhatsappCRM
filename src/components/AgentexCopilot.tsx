@@ -14,7 +14,8 @@ import {
   CheckCircle2, 
   AlertCircle,
   Clock,
-  UserCheck
+  UserCheck,
+  ImagePlus
 } from "lucide-react";
 import { Button } from "./ui/Button";
 import { cn } from "../lib/utils";
@@ -25,6 +26,7 @@ interface CopilotMessage {
   id: string;
   sender: "user" | "agent";
   text: string;
+  imageUrl?: string | null;
   timestamp: string;
   tool?: string | null;
   args?: any;
@@ -68,7 +70,7 @@ const ROUTE_QUICK_PROMPTS: Record<string, { label: string; query: string }[]> = 
   ],
 };
 
-const greeting = "Olá! Sou o **AgentX Operador**. Posso **agir diretamente no teu painel** (cadastrar produtos, atualizar entregas, criar leads, automações, agendar mensagens/status, consultar vendas) e ajudar passo a passo na página onde estás. O que fazemos?";
+const greeting = "Olá! Sou o **AgentX Operador**. Posso **agir diretamente no teu painel** (cadastrar produtos com foto, atualizar entregas, criar leads, automações, agendar mensagens/status), **aprender e lembrar** as tuas preferências e ajudar passo a passo. O que fazemos?";
 
 export function AgentexCopilot() {
   const { pathname } = useLocation();
@@ -77,7 +79,7 @@ export function AgentexCopilot() {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<CopilotMessage[]>(() => {
     try {
-      const saved = sessionStorage.getItem("agentex_copilot_history");
+      const saved = localStorage.getItem("agentex_copilot_history");
       if (saved) {
         const history = JSON.parse(saved) as CopilotMessage[];
         if (Array.isArray(history) && history.length) {
@@ -97,13 +99,27 @@ export function AgentexCopilot() {
   });
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
+  const [pendingImagePreview, setPendingImagePreview] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync with session storage
+  useEffect(() => {
+    if (!pendingImageFile) {
+      setPendingImagePreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(pendingImageFile);
+    setPendingImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pendingImageFile]);
+
+  // Sync with localStorage so history persists across reloads
   useEffect(() => {
     try {
-      sessionStorage.setItem("agentex_copilot_history", JSON.stringify(messages));
+      localStorage.setItem("agentex_copilot_history", JSON.stringify(messages.slice(-60)));
     } catch (e) {}
   }, [messages]);
 
@@ -122,25 +138,56 @@ export function AgentexCopilot() {
   }, [isOpen]);
 
   const handleSendMessage = async (textToSend?: string) => {
-    const query = (textToSend || input).trim();
-    if (!query || loading) return;
+    const rawQuery = (textToSend ?? input).trim();
+    const attachedFile = textToSend ? null : pendingImageFile;
+    if ((!rawQuery && !attachedFile) || loading || uploadingImage) return;
+    const query = rawQuery || "Anexei esta foto. O que queres fazer com ela (ex.: cadastrar um produto com esta foto)?";
+
+    setLoading(true);
+    let uploadedImageUrl: string | null = null;
+    if (attachedFile) {
+      setUploadingImage(true);
+      try {
+        const fd = new FormData();
+        fd.append("image", attachedFile);
+        const upRes = await apiFetch("/api/agent/chat/upload", {
+          method: "POST",
+          body: fd,
+        });
+        if (!upRes?.success || !upRes?.data?.url) {
+          throw new Error(upRes?.error || "Não foi possível enviar a foto.");
+        }
+        uploadedImageUrl = String(upRes.data.url);
+      } catch (upErr: any) {
+        toast.error(upErr?.message || "Falha ao enviar a foto.");
+        setUploadingImage(false);
+        setLoading(false);
+        return;
+      } finally {
+        setUploadingImage(false);
+      }
+    }
 
     const userMsgId = `user-${Date.now()}`;
     const userMsg: CopilotMessage = {
       id: userMsgId,
       sender: "user",
       text: query,
+      imageUrl: uploadedImageUrl,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
     setMessages(prev => [...prev, userMsg]);
-    if (!textToSend) setInput("");
-    setLoading(true);
+    if (!textToSend) {
+      setInput("");
+      setPendingImageFile(null);
+      if (inputRef.current) inputRef.current.style.height = "auto";
+    }
 
     try {
       // Build context for LLM (last 6 messages)
-      const context = messages.slice(-6).map(m => 
-        `${m.sender === "user" ? "Usuário" : "AgentX"}: ${m.text}`
+      const context = messages.slice(-6).map(m =>
+        `${m.sender === "user" ? "Usuário" : "AgentX"}: ${m.text}${m.imageUrl ? ` [foto: ${m.imageUrl}]` : ""}`
       );
 
       const response = await apiFetch("/api/agent/chat", {
@@ -149,6 +196,7 @@ export function AgentexCopilot() {
           message: query,
           context,
           pathname: basePath,
+          ...(uploadedImageUrl ? { imageUrl: uploadedImageUrl } : {}),
         })
       });
 
@@ -194,7 +242,7 @@ export function AgentexCopilot() {
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -206,12 +254,12 @@ export function AgentexCopilot() {
       {
         id: "welcome",
         sender: "agent",
-        text: "Histórico limpo. Como posso ajudar com a sua operação hoje?",
+        text: "Histórico limpo. A minha memória de preferências aprendidas continua guardada. Como posso ajudar hoje?",
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }
     ];
     setMessages(initial);
-    sessionStorage.removeItem("agentex_copilot_history");
+    localStorage.removeItem("agentex_copilot_history");
     toast.info("Histórico do Copiloto limpo.");
   };
 
@@ -339,6 +387,13 @@ export function AgentexCopilot() {
                       : "bg-white text-slate-800 border border-slate-200/80 rounded-bl-xs"
                   )}
                 >
+                  {msg.imageUrl && (
+                    <img
+                      src={msg.imageUrl}
+                      alt="Foto anexada"
+                      className="mb-2 max-h-44 w-auto rounded-xl object-cover border border-white/10"
+                    />
+                  )}
                   {msg.text}
                 </div>
 
@@ -382,38 +437,87 @@ export function AgentexCopilot() {
         </div>
 
         {/* Input Bar */}
-        <div className="p-3 border-t border-slate-200 bg-white shrink-0">
+        <div className="p-3 border-t border-slate-200 bg-white shrink-0 space-y-2">
+          {pendingImagePreview && (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-2">
+              <img src={pendingImagePreview} alt="Pré-visualização" className="h-12 w-12 rounded-lg object-cover border border-emerald-200" />
+              <div className="flex-1 min-w-0">
+                <p className="text-[11px] font-bold text-emerald-900 truncate">{pendingImageFile?.name}</p>
+                <p className="text-[10px] text-emerald-700">Pronta para enviar (ex.: foto do produto)</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingImageFile(null)}
+                className="h-7 w-7 rounded-full flex items-center justify-center text-emerald-700 hover:bg-emerald-100"
+                aria-label="Remover foto"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center gap-2"
+            className="flex items-end gap-2"
           >
             <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                if (f.size > 5 * 1024 * 1024) {
+                  toast.error("A foto deve ter no máximo 5 MB.");
+                  return;
+                }
+                setPendingImageFile(f);
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || uploadingImage}
+              onClick={() => fileInputRef.current?.click()}
+              className="h-10 w-10 p-0 rounded-xl border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300 shrink-0"
+              title="Anexar foto (ex.: imagem de produto)"
+              aria-label="Anexar foto"
+            >
+              <ImagePlus size={16} />
+            </Button>
+
+            <textarea
               ref={inputRef}
-              type="text"
+              rows={1}
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
+              }}
               onKeyDown={handleKeyDown}
               disabled={loading}
-              placeholder="Pergunta ao AgentX. Ex.: Quem está sem resposta?"
-              className="flex-1 h-10 px-3.5 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all"
+              placeholder="Escreve ao AgentX... (Shift+Enter pula linha)"
+              className="flex-1 min-h-[40px] max-h-[120px] py-2.5 px-3.5 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50/50 text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-all resize-none overflow-y-auto"
             />
 
             <Button
               type="submit"
-              disabled={loading || !input.trim()}
+              disabled={loading || uploadingImage || (!input.trim() && !pendingImageFile)}
               className="h-10 w-10 p-0 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shrink-0 flex items-center justify-center shadow-md shadow-emerald-600/20 transition-all cursor-pointer"
               title="Enviar instrução"
             >
               <Send size={15} />
             </Button>
           </form>
-          <div className="flex items-center justify-between mt-2 px-1">
-            <span className="text-[9px] text-slate-400 font-medium">Pressione Enter para enviar</span>
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[9px] text-slate-400 font-medium">Enter envia · Shift+Enter nova linha</span>
             <span className="text-[9px] text-emerald-600 font-bold uppercase tracking-wider flex items-center gap-1">
-              <Sparkles size={10} /> Operador Multitarefa
+              <Sparkles size={10} /> Aprende & Executa
             </span>
           </div>
         </div>

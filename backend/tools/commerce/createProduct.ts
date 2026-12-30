@@ -21,6 +21,7 @@ export const createProductTool: ToolDefinition = {
       unit_cost: { type: "number", description: "Custo unitário opcional para cálculo de margem" },
       type: { type: "string", enum: ["physical", "digital"], description: "Tipo do produto: 'physical' ou 'digital'" },
       digital_content: { type: "string", description: "Link, código ou conteúdo de entrega se for produto digital" },
+      image_url: { type: "string", description: "URL da foto do produto (se o utilizador anexou uma imagem no chat)" },
       currency: { type: "string", description: "Moeda (default 'MT')" },
     },
     required: ["name", "price"],
@@ -58,6 +59,9 @@ export const createProductTool: ToolDefinition = {
       track_stock: type === "physical",
       type,
       digital_content: typeof args?.digital_content === "string" ? args.digital_content.trim() : "",
+      ...(typeof args?.image_url === "string" && args.image_url.trim()
+        ? { image_url: args.image_url.trim().slice(0, 500) }
+        : {}),
       is_active: true,
     };
 
