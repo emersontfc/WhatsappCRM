@@ -73,3 +73,23 @@ export async function storeProductFile(userId: string, file: Express.Multer.File
   if (error) throw error;
   return { deliverable_path: path, deliverable_name: name };
 }
+
+export async function removeProductFile(userId: string, path: string | null | undefined): Promise<boolean> {
+  if (!path || typeof path !== "string") return false;
+  const folder = `${userId}/`;
+  if (!path.startsWith(folder) || !path.slice(folder.length).split("/")
+    .every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..")) {
+    return false;
+  }
+  try {
+    const { error } = await supabaseAdmin.storage.from(PRODUCT_FILE_BUCKET).remove([path]);
+    if (error) {
+      console.warn("[CatalogDeliverables] Could not remove stored file:", path, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn("[CatalogDeliverables] Remove file error:", (err as Error)?.message || err);
+    return false;
+  }
+}

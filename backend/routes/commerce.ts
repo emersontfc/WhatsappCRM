@@ -14,7 +14,7 @@ import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { formatAgentOrderPaymentReply } from "../services/agentPaymentReply.ts";
 import { makePlatformChecks } from "../services/platformChecks.ts";
 
-import { PRODUCT_FILE_LIMIT, productFilename, storeProductFile } from "../services/catalogDeliverables.ts";
+import { PRODUCT_FILE_LIMIT, productFilename, removeProductFile, storeProductFile } from "../services/catalogDeliverables.ts";
 import { cleanMetadataRecord } from "../../shared/nicheMetadata.ts";
 import { downloadPaymentProofAttachment } from "./groupProofs.ts";
 
@@ -231,14 +231,20 @@ router.put("/products/:id/deliverable", salesTeam, productUpload, async (req: Co
   const filename = req.file && productFilename(req.file);
   if (!req.file || !filename) return res.status(400).json({ error: "Escolhe um PDF, EPUB ou uma imagem JPEG, PNG ou WebP." });
   try {
-    const { data: product, error } = await supabaseAdmin.from("products").select("id")
+    const { data: product, error } = await supabaseAdmin.from("products").select("id,deliverable_path")
       .eq("id", req.params.id).eq("user_id", userId).eq("type", "digital").maybeSingle();
     if (error) throw error;
     if (!product) return res.status(404).json({ error: "Produto digital não encontrado." });
     const deliverable = await storeProductFile(userId, req.file, filename);
     const { data: updated, error: updateError } = await supabaseAdmin.from("products").update(deliverable)
       .eq("id", product.id).eq("user_id", userId).select("id,deliverable_name").single();
-    if (updateError) throw updateError;
+    if (updateError) {
+      void removeProductFile(userId, deliverable.deliverable_path);
+      throw updateError;
+    }
+    if (product.deliverable_path && product.deliverable_path !== deliverable.deliverable_path) {
+      void removeProductFile(userId, product.deliverable_path);
+    }
     return res.json({ success: true, data: updated });
   } catch {
     return res.status(503).json({ error: "Não foi possível guardar o ficheiro." });
@@ -350,6 +356,13 @@ router.put("/products/:id", salesTeam, async (req: CommerceRequest, res) => {
 router.delete("/products/:id", ownerOnly, async (req: CommerceRequest, res) => {
   const { accountId: userId } = req.commerce!;
   try {
+    const { data: existing } = await supabaseAdmin
+      .from("products")
+      .select("id,deliverable_path")
+      .eq("id", req.params.id)
+      .eq("user_id", userId)
+      .maybeSingle();
+
     const { error } = await supabaseAdmin
       .from("products")
       .delete()
@@ -357,6 +370,9 @@ router.delete("/products/:id", ownerOnly, async (req: CommerceRequest, res) => {
       .eq("user_id", userId);
 
     if (error) throw error;
+    if (existing?.deliverable_path) {
+      void removeProductFile(userId, existing.deliverable_path);
+    }
     res.json({ success: true, message: "Produto excluído com sucesso." });
   } catch (error) {
     if ((error as { code?: string })?.code === "P0001") return res.status(409).json({ error: "O produto tem reservas ativas." });
