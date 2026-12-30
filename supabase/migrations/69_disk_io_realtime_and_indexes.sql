@@ -40,7 +40,16 @@ BEGIN
       WHERE enabled = true;
   END IF;
 
-  IF to_regclass('public.messages') IS NOT NULL THEN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'messages' AND column_name = 'timestamp'
+  ) THEN
+    CREATE INDEX IF NOT EXISTS idx_messages_user_timestamp_desc
+      ON public.messages (user_id, "timestamp" DESC);
+  ELSIF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'messages' AND column_name = 'created_at'
+  ) THEN
     CREATE INDEX IF NOT EXISTS idx_messages_user_created_at_desc
       ON public.messages (user_id, created_at DESC);
   END IF;
