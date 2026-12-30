@@ -790,14 +790,16 @@ export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: 
           ...(billing_tier === "free" ? { expires_at: null } : {}),
         })
         .eq("id", data.owner_user_id);
-      await supabaseAdmin
+      const { error: subSyncErr } = await supabaseAdmin
         .from("subscriptions")
         .update({
           plan: billing_tier,
-          ...(billing_tier === "free" ? { end_date: null } : {}),
-          status: "active",
+          ...(billing_tier === "free" ? { end_date: null, status: "inactive" } : { status: "active" }),
         })
         .eq("user_id", data.owner_user_id);
+      if (subSyncErr) {
+        console.warn("[AdminPlans] Could not sync subscriptions row:", subSyncErr.message);
+      }
     }
 
     return res.json({ success: true, message: `Plano de ${data.name || data.slug} atualizado!`, data });

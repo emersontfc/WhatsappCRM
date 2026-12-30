@@ -106,7 +106,7 @@ export async function resolveEffectiveSubscription(
   const subExpired = Boolean(
     rawSubTier &&
       rawSubTier !== "free" &&
-      (subRes.data?.status === "expired" || (Number.isFinite(subExpMs) && subExpMs < nowMs))
+      (subRes.data?.status === "expired" || subRes.data?.status === "inactive" || (Number.isFinite(subExpMs) && subExpMs < nowMs))
   );
 
   const effectiveUserTier: BillingTier | null = userExpired ? "free" : rawUserTier;
@@ -118,7 +118,10 @@ export async function resolveEffectiveSubscription(
     (!effectiveSubTier || effectiveSubTier === "free");
 
   let bestTier: BillingTier = "free";
-  if (!explicitlyExpired) {
+  const explicitlyDowngradedToFree =
+    effectiveUserTier === "free" && (!orgTier || orgTier === "free");
+
+  if (!explicitlyExpired && !explicitlyDowngradedToFree) {
     const candidates = [orgTier, effectiveUserTier, effectiveSubTier].filter(
       (t): t is BillingTier => t !== null
     );
