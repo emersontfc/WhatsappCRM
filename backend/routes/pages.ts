@@ -292,6 +292,7 @@ pagesRouter.put("/settings", async (req: AuthRequest, res) => {
       throw error;
     }
 
+    invalidatePublicPageCache(slug);
     return res.json({ success: true, data });
   } catch (err: any) {
     console.error("[Pages] PUT /settings error:", err?.message || err);
@@ -558,10 +559,24 @@ pagesRouter.get("/preview", async (req: AuthRequest, res) => {
 // =============================================================================
 export const publicPagesRouter = express.Router();
 
+// 60s in-memory cache for public store pages to relieve Supabase reads
+const PUBLIC_PAGE_CACHE_TTL_MS = 60_000;
+const publicPageCache = new Map<string, { payload: any; expiresAt: number }>();
+
+export function invalidatePublicPageCache(slug?: string) {
+  if (slug) publicPageCache.delete(normalizeSlug(slug));
+  else publicPageCache.clear();
+}
+
 publicPagesRouter.get("/:slug", async (req, res) => {
   const slug = normalizeSlug(req.params.slug);
   if (!SLUG_RE.test(slug)) {
     return res.status(404).json({ success: false, error: "Loja não encontrada." });
+  }
+
+  const cached = publicPageCache.get(slug);
+  if (cached && Date.now() < cached.expiresAt) {
+    return res.json(cached.payload);
   }
 
   try {
@@ -623,13 +638,15 @@ publicPagesRouter.get("/:slug", async (req, res) => {
 
     // Omit user_id completely from public response
     const publicStore = pickPublicStore(store);
-    return res.json({
+    const responsePayload = {
       success: true,
       data: {
         store: publicStore,
         products: publicProducts,
       },
-    });
+    };
+    publicPageCache.set(slug, { payload: responsePayload, expiresAt: Date.now() + PUBLIC_PAGE_CACHE_TTL_MS });
+    return res.json(responsePayload);
   } catch (err: any) {
     console.error("[PublicPages] GET /:slug error:", err?.message || err);
     return res.status(500).json({ success: false, error: "Erro ao carregar loja." });

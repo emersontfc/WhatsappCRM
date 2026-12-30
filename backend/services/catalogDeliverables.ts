@@ -1,8 +1,20 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 
 export const PRODUCT_FILE_BUCKET = "agentx-product-files";
 export const PRODUCT_FILE_LIMIT = 20 * 1024 * 1024;
+export const DIGITAL_PRODUCTS_DIR = process.env.DIGITAL_PRODUCTS_DIR
+  ? path.resolve(process.env.DIGITAL_PRODUCTS_DIR)
+  : path.join(process.cwd(), "uploads", "digital_products");
+
+if (!fs.existsSync(DIGITAL_PRODUCTS_DIR)) {
+  try {
+    fs.mkdirSync(DIGITAL_PRODUCTS_DIR, { recursive: true });
+  } catch {}
+}
+
 export class ProductFileError extends Error {}
 
 function productFileType(buffer: Buffer) {
@@ -23,6 +35,27 @@ function safeFilename(name: string, extension: string) {
   return `${stem || "ficheiro"}.${extension}`;
 }
 
+function assertValidTenantPath(userId: string, relPath: string): string {
+  const folder = `${userId}/`;
+  if (
+    !relPath.startsWith(folder) ||
+    !relPath.slice(folder.length).split("/").every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..")
+  ) {
+    throw new ProductFileError("O ficheiro não pertence ao catálogo da conta.");
+  }
+  return path.join(DIGITAL_PRODUCTS_DIR, ...relPath.split("/"));
+}
+
+function writeFileAtomically(destPath: string, buffer: Buffer) {
+  const dir = path.dirname(destPath);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const tmpPath = `${destPath}.tmp`;
+  fs.writeFileSync(tmpPath, buffer);
+  fs.renameSync(tmpPath, destPath);
+}
+
 export function productFilename(file: Express.Multer.File): string | null {
   const extension = file.originalname.split(".").at(-1)?.toLowerCase();
   const format = productFileType(file.buffer);
@@ -30,66 +63,101 @@ export function productFilename(file: Express.Multer.File): string | null {
   return safeFilename(file.originalname, extension);
 }
 
-export async function loadProductFile(userId: string, path: string, name: string, limit = PRODUCT_FILE_LIMIT) {
-  const folder = `${userId}/`;
-  if (!path.startsWith(folder) || !path.slice(folder.length).split("/")
-    .every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..")) {
-    throw new ProductFileError("O ficheiro não pertence ao catálogo da conta.");
-  }
+/**
+ * Loads a digital product file:
+ * 1. Local VPS Docker volume first (`./uploads/digital_products/...`) — zero Supabase IO/egress.
+ * 2. One-time read-only fallback to Supabase Storage (and caches copy to local VPS disk).
+ */
+export async function loadProductFile(userId: string, relPath: string, name: string, limit = PRODUCT_FILE_LIMIT) {
+  const localPath = assertValidTenantPath(userId, relPath);
+  let content: Buffer | null = null;
 
-  const { data, error } = await supabaseAdmin.storage.from(PRODUCT_FILE_BUCKET)
-    .download(path, {}, { signal: AbortSignal.timeout(20_000) }).asStream();
-  if (error || !data) throw new ProductFileError("O ficheiro não está disponível no armazenamento. Verifique o ficheiro no catálogo.");
-
-  const reader = data.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > limit) {
-        await reader.cancel();
-        throw new ProductFileError("Os ficheiros excedem o limite de 20 MiB por pedido.");
-      }
-      chunks.push(value);
+  // 1. Try local VPS disk first
+  if (fs.existsSync(localPath)) {
+    const stat = fs.statSync(localPath);
+    if (stat.size > limit) {
+      throw new ProductFileError("Os ficheiros excedem o limite de 20 MiB por pedido.");
     }
-  } finally {
-    reader.releaseLock();
+    content = fs.readFileSync(localPath);
   }
 
-  const content = Buffer.concat(chunks, size);
+  // 2. Fallback to Supabase Storage if not yet migrated to VPS disk
+  if (!content) {
+    const { data, error } = await supabaseAdmin.storage.from(PRODUCT_FILE_BUCKET)
+      .download(relPath, {}, { signal: AbortSignal.timeout(20_000) }).asStream();
+    if (error || !data) {
+      throw new ProductFileError("O ficheiro não está disponível no armazenamento. Verifique o ficheiro no catálogo.");
+    }
+
+    const reader = data.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > limit) {
+          await reader.cancel();
+          throw new ProductFileError("Os ficheiros excedem o limite de 20 MiB por pedido.");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    content = Buffer.concat(chunks, size);
+    // Cache locally on VPS so future deliveries never hit Supabase Storage again
+    try {
+      writeFileAtomically(localPath, content);
+    } catch {}
+  }
+
   const format = productFileType(content);
   if (!format) throw new ProductFileError("O ficheiro no catálogo tem um formato inválido.");
   const extension = format.extension === "jpg" && /\.jpeg$/i.test(name) ? "jpeg" : format.extension;
   return { content, name: safeFilename(name, extension), mimetype: format.mimetype };
 }
 
+/**
+ * Stores digital product files directly on the persistent VPS volume (`./uploads/digital_products`).
+ * Zero Supabase Storage or Postgres usage.
+ */
 export async function storeProductFile(userId: string, file: Express.Multer.File, name: string) {
-  const path = `${userId}/${randomUUID()}`;
-  const { error } = await supabaseAdmin.storage.from(PRODUCT_FILE_BUCKET)
-    .upload(path, file.buffer, { contentType: "application/octet-stream", upsert: false });
-  if (error) throw error;
-  return { deliverable_path: path, deliverable_name: name };
+  const relPath = `${userId}/${randomUUID()}`;
+  const localPath = assertValidTenantPath(userId, relPath);
+  writeFileAtomically(localPath, file.buffer);
+  return { deliverable_path: relPath, deliverable_name: name };
 }
 
-export async function removeProductFile(userId: string, path: string | null | undefined): Promise<boolean> {
-  if (!path || typeof path !== "string") return false;
-  const folder = `${userId}/`;
-  if (!path.startsWith(folder) || !path.slice(folder.length).split("/")
-    .every((part) => /^[a-z0-9_.-]+$/i.test(part) && part !== "." && part !== "..")) {
-    return false;
-  }
+/**
+ * Removes a product file from both the local VPS volume and (best-effort) legacy Supabase Storage.
+ */
+export async function removeProductFile(userId: string, relPath: string | null | undefined): Promise<boolean> {
+  if (!relPath || typeof relPath !== "string") return false;
+  let localPath: string;
   try {
-    const { error } = await supabaseAdmin.storage.from(PRODUCT_FILE_BUCKET).remove([path]);
-    if (error) {
-      console.warn("[CatalogDeliverables] Could not remove stored file:", path, error.message);
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.warn("[CatalogDeliverables] Remove file error:", (err as Error)?.message || err);
+    localPath = assertValidTenantPath(userId, relPath);
+  } catch {
     return false;
   }
+
+  let removed = false;
+  try {
+    if (fs.existsSync(localPath)) {
+      fs.unlinkSync(localPath);
+      removed = true;
+    }
+  } catch (err) {
+    console.warn("[CatalogDeliverables] Could not delete local file:", relPath, (err as Error)?.message || err);
+  }
+
+  // Best-effort cleanup of legacy Supabase Storage copy (if any)
+  try {
+    const { error } = await supabaseAdmin.storage.from(PRODUCT_FILE_BUCKET).remove([relPath]);
+    if (!error) removed = true;
+  } catch {}
+
+  return removed;
 }

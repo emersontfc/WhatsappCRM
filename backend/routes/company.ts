@@ -10,6 +10,15 @@ import { clearUserMenuStates } from "../automationManager.ts";
 
 const router = Router();
 
+// 120s per-user cache for GET /api/company/profile to reduce Supabase reads
+const COMPANY_PROFILE_CACHE_TTL_MS = 120_000;
+const companyProfileCache = new Map<string, { data: any; expiresAt: number }>();
+
+export function invalidateCompanyProfileCache(userId?: string) {
+  if (userId) companyProfileCache.delete(userId);
+  else companyProfileCache.clear();
+}
+
 export const CANONICAL_BUSINESS_TYPES = [
   "general",
   "clinic",
@@ -48,6 +57,11 @@ router.get("/profile", async (req: AuthRequest, res) => {
     return res.status(401).json({ success: false, error: "Unauthorized" });
   }
 
+  const cachedProfile = companyProfileCache.get(userId);
+  if (cachedProfile && Date.now() < cachedProfile.expiresAt) {
+    return res.json({ success: true, data: cachedProfile.data });
+  }
+
   try {
     const { data, error } = await supabaseAdmin
       .from("company_profile")
@@ -61,19 +75,18 @@ router.get("/profile", async (req: AuthRequest, res) => {
     }
 
     if (data) {
-      return res.json({
-        success: true,
-        data: {
-          id: data.id,
-          userId: data.user_id,
-          name: data.name || "Minha Empresa",
-          type: normalizeBusinessType(data.type),
-          description: data.description || "",
-          timezone: data.timezone || "Africa/Maputo",
-          settings: data.settings || {},
-          updatedAt: data.updated_at
-        }
-      });
+      const normalized = {
+        id: data.id,
+        userId: data.user_id,
+        name: data.name || "Minha Empresa",
+        type: normalizeBusinessType(data.type),
+        description: data.description || "",
+        timezone: data.timezone || "Africa/Maputo",
+        settings: data.settings || {},
+        updatedAt: data.updated_at
+      };
+      companyProfileCache.set(userId, { data: normalized, expiresAt: Date.now() + COMPANY_PROFILE_CACHE_TTL_MS });
+      return res.json({ success: true, data: normalized });
     }
 
     // Default initialization (general)
@@ -207,6 +220,7 @@ router.put("/profile", async (req: AuthRequest, res) => {
     }
 
     console.log(`[Company Profile] User ${userId} updated business profile to '${canonicalType}'`);
+    invalidateCompanyProfileCache(userId);
 
     res.json({
       success: true,
