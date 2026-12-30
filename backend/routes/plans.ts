@@ -7,7 +7,7 @@ import {
   resolveWorkspaceContext,
 } from "../services/organizations.ts";
 import { getCurrentMonthKey, getMonthlyAiUsage } from "../services/aiUsage.ts";
-import { applyEffectiveTierToOrg, resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
+import { applyEffectiveTierToOrg, invalidateSubscriptionCache, resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
 import {
   ANNUAL_DISCOUNT_RATE,
   PLAN_ADD_ONS,
@@ -54,10 +54,24 @@ async function safeCount(
   }
 }
 
+// 30s per-user cache for GET /api/plans/current so opening /plans is instant (<5ms)
+const CURRENT_PLAN_CACHE_TTL_MS = 30_000;
+const currentPlanCache = new Map<string, { data: any; expiresAt: number }>();
+
+export function invalidateCurrentPlanCache(userId?: string) {
+  if (userId) currentPlanCache.delete(userId);
+  else currentPlanCache.clear();
+}
+
 // GET /api/plans/current
 router.get("/current", async (req: AuthRequest, res: Response) => {
   try {
     const user = getUser(req);
+    const cachedHit = currentPlanCache.get(user.id);
+    if (cachedHit && Date.now() < cachedHit.expiresAt) {
+      return res.json({ success: true, data: cachedHit.data });
+    }
+
     const ctx = await resolveWorkspaceContext(user.id, user.email);
     const orgWithTier = ctx.organization as typeof ctx.organization & OrgPlanInput;
     const effective = await resolveEffectiveSubscription(ctx.ownerUserId, orgWithTier);
@@ -72,45 +86,45 @@ router.get("/current", async (req: AuthRequest, res: Response) => {
       getMonthlyAiUsage(ctx.organization.id),
     ]);
 
-    return res.json({
-      success: true,
-      data: {
-        organization: {
-          id: ctx.organization.id,
-          name: ctx.organization.name,
-          plan: ctx.organization.plan,
-          billing_tier: limits.tier,
-          max_agents: limits.maxAgents,
-          max_whatsapp_sessions: limits.maxWhatsappSessions,
-          monthly_ai_limit: limits.monthlyAiLimit,
-        },
-        memberRole: ctx.memberRole,
+    const payload = {
+      organization: {
+        id: ctx.organization.id,
+        name: ctx.organization.name,
+        plan: ctx.organization.plan,
         billing_tier: limits.tier,
-        expiresAt: effective.expiresAt,
-        isExpired: effective.isExpired,
-        limits,
-        features: limits.features,
-        usage: {
-          seatsUsed,
-          seatsMax: limits.maxAgents,
-          whatsappSessionsUsed: whatsappSessions ?? 1,
-          whatsappSessionsMax: limits.maxWhatsappSessions,
-          catalogItemsUsed: catalogItems,
-          catalogItemsMax: limits.maxCatalogItems,
-          aiRepliesUsed,
-          aiRepliesMax: limits.monthlyAiLimit,
-        },
-        annualDiscountRate: ANNUAL_DISCOUNT_RATE,
-        plans: PLAN_CATALOG,
-        addOns: PLAN_ADD_ONS,
-        activeAddons,
-        canSelfSwitch:
-          req.user?.role === "admin" ||
-          req.user?.role === "superadmin" ||
-          process.env.NODE_ENV !== "production" ||
-          process.env.ALLOW_SELF_SERVE_PLAN_SWITCH === "true",
+        max_agents: limits.maxAgents,
+        max_whatsapp_sessions: limits.maxWhatsappSessions,
+        monthly_ai_limit: limits.monthlyAiLimit,
       },
-    });
+      memberRole: ctx.memberRole,
+      billing_tier: limits.tier,
+      expiresAt: effective.expiresAt,
+      isExpired: effective.isExpired,
+      limits,
+      features: limits.features,
+      usage: {
+        seatsUsed,
+        seatsMax: limits.maxAgents,
+        whatsappSessionsUsed: whatsappSessions ?? 1,
+        whatsappSessionsMax: limits.maxWhatsappSessions,
+        catalogItemsUsed: catalogItems,
+        catalogItemsMax: limits.maxCatalogItems,
+        aiRepliesUsed,
+        aiRepliesMax: limits.monthlyAiLimit,
+      },
+      annualDiscountRate: ANNUAL_DISCOUNT_RATE,
+      plans: PLAN_CATALOG,
+      addOns: PLAN_ADD_ONS,
+      activeAddons,
+      canSelfSwitch:
+        req.user?.role === "admin" ||
+        req.user?.role === "superadmin" ||
+        process.env.NODE_ENV !== "production" ||
+        process.env.ALLOW_SELF_SERVE_PLAN_SWITCH === "true",
+    };
+
+    currentPlanCache.set(user.id, { data: payload, expiresAt: Date.now() + CURRENT_PLAN_CACHE_TTL_MS });
+    return res.json({ success: true, data: payload });
   } catch (err) {
     return handleError(res, err, "Não foi possível carregar os planos e limites.");
   }
@@ -211,6 +225,8 @@ router.patch("/organization", async (req: AuthRequest, res: Response) => {
           status: "active",
         })
         .eq("user_id", data.owner_user_id);
+      invalidateSubscriptionCache(String(data.owner_user_id));
+      invalidateCurrentPlanCache(String(data.owner_user_id));
     }
     const limits = resolvePlanLimits(data as OrgPlanInput);
     return res.json({
@@ -800,6 +816,8 @@ export async function adminUpdateOrganizationPlanHandler(req: AuthRequest, res: 
       if (subSyncErr) {
         console.warn("[AdminPlans] Could not sync subscriptions row:", subSyncErr.message);
       }
+      invalidateSubscriptionCache(String(data.owner_user_id));
+      invalidateCurrentPlanCache(String(data.owner_user_id));
     }
 
     return res.json({ success: true, message: `Plano de ${data.name || data.slug} atualizado!`, data });
