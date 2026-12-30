@@ -7,16 +7,20 @@ import {
   Clock,
   Cpu,
   Database,
+  KeyRound,
   Mail,
   RefreshCw,
+  Save,
   Server,
   Smartphone,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
+import { Input } from "../components/ui/Input";
 
 interface HealthPayload {
   timestamp: string;
@@ -92,6 +96,71 @@ function formatTimeMZ(iso: string) {
 export default function AdminHealth() {
   const [data, setData] = useState<HealthPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [aiKeyInfo, setAiKeyInfo] = useState<{ configured: boolean; source: "panel" | "env" | "none"; masked: string | null }>({
+    configured: false,
+    source: "none",
+    masked: null,
+  });
+  const [aiKeyInput, setAiKeyInput] = useState("");
+  const [savingAiKey, setSavingAiKey] = useState(false);
+
+  const loadAiKey = async () => {
+    try {
+      const res = await apiFetch("/api/admin/ai-key");
+      if (res?.success && res.data) {
+        setAiKeyInfo({
+          configured: Boolean(res.data.configured),
+          source: res.data.source || "none",
+          masked: res.data.masked || null,
+        });
+      }
+    } catch {
+      // soft-fail
+    }
+  };
+
+  useEffect(() => {
+    void loadAiKey();
+  }, []);
+
+  const handleSaveAiKey = async () => {
+    if (!aiKeyInput.trim()) {
+      toast.error("Cola a tua chave de API Gemini.");
+      return;
+    }
+    setSavingAiKey(true);
+    try {
+      const res = await apiFetch("/api/admin/ai-key", {
+        method: "PUT",
+        body: JSON.stringify({ apiKey: aiKeyInput.trim() }),
+      });
+      if (!res?.success) throw new Error(res?.error || "Erro ao guardar chave.");
+      toast.success(res.message || "Chave global guardada e ativa!");
+      setAiKeyInput("");
+      if (res.data) setAiKeyInfo(res.data);
+      void loadHealth();
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível guardar a chave global.");
+    } finally {
+      setSavingAiKey(false);
+    }
+  };
+
+  const handleRemoveAiKey = async () => {
+    setSavingAiKey(true);
+    try {
+      const res = await apiFetch("/api/admin/ai-key", { method: "DELETE" });
+      if (res?.success) {
+        toast.success("Chave global removida.");
+        setAiKeyInfo({ configured: false, source: "none", masked: null });
+        void loadHealth();
+      }
+    } catch {
+      toast.error("Erro ao remover chave.");
+    } finally {
+      setSavingAiKey(false);
+    }
+  };
 
   async function loadHealth() {
     setLoading(true);
@@ -424,6 +493,63 @@ export default function AdminHealth() {
           </Card>
         </div>
       )}
+
+      {/* Global Gemini API Key */}
+      <Card className="border-slate-200 bg-white">
+        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <CardTitle className="text-base flex items-center gap-2 text-slate-900">
+              <KeyRound size={17} className="text-emerald-600" />
+              Chave Global de IA (Gemini)
+            </CardTitle>
+            <CardDescription>
+              Guardada encriptada e aplicada imediatamente a todos os utilizadores sem chave própria (Agente, transcrição de áudios, RAG e Copiloto).
+            </CardDescription>
+          </div>
+          <span
+            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold ${
+              aiKeyInfo.configured
+                ? "bg-emerald-100 text-emerald-800"
+                : "bg-amber-100 text-amber-800"
+            }`}
+          >
+            {aiKeyInfo.configured
+              ? aiKeyInfo.source === "panel"
+                ? `Ativa (Painel) · ${aiKeyInfo.masked}`
+                : `Ativa (.env) · ${aiKeyInfo.masked}`
+              : "Não configurada"}
+          </span>
+        </CardHeader>
+        <CardContent className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <Input
+            type="password"
+            value={aiKeyInput}
+            onChange={(e) => setAiKeyInput(e.target.value)}
+            placeholder={aiKeyInfo.configured ? "Colar nova chave para substituir (AIza...)" : "Cola aqui a tua chave Gemini (AIza...)"}
+            className="flex-1 rounded-xl font-mono text-xs"
+          />
+          <Button
+            type="button"
+            disabled={savingAiKey || !aiKeyInput.trim()}
+            onClick={() => void handleSaveAiKey()}
+            className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5"
+          >
+            <Save size={14} className="mr-1.5" />
+            {savingAiKey ? "A guardar…" : "Guardar chave"}
+          </Button>
+          {aiKeyInfo.source === "panel" && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingAiKey}
+              onClick={() => void handleRemoveAiKey()}
+              className="rounded-xl text-rose-600 border-rose-200 hover:bg-rose-50 font-bold text-xs"
+            >
+              <Trash2 size={14} className="mr-1" /> Remover
+            </Button>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Recent Errors */}
       <Card className="border-slate-200 bg-white">

@@ -3,6 +3,40 @@ import { statfs } from "node:fs/promises";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authorizeAdmin, AuthRequest } from "../middleware/auth.ts";
 import { whatsappManager } from "../whatsappManager.ts";
+import { encrypt, decrypt } from "../agentManager.ts";
+
+function maskApiKey(raw?: string | null): string | null {
+  const k = String(raw || "").trim();
+  if (!k) return null;
+  if (k.length <= 10) return `${k.slice(0, 2)}••••${k.slice(-2)}`;
+  return `${k.slice(0, 6)}••••••${k.slice(-4)}`;
+}
+
+async function readStoredGlobalGeminiKey(): Promise<{ key: string | null; updatedAt: string | null }> {
+  try {
+    const { data } = await supabaseAdmin
+      .from("logs")
+      .select("metadata, created_at")
+      .eq("category", "platform_ai_config")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const enc = (data?.metadata as any)?.encryptedKey;
+    if (!enc || typeof enc !== "string") return { key: null, updatedAt: data?.created_at ? String(data.created_at) : null };
+    const plain = decrypt(enc).trim();
+    return { key: plain || null, updatedAt: data?.created_at ? String(data.created_at) : null };
+  } catch {
+    return { key: null, updatedAt: null };
+  }
+}
+
+// Hydrate process.env.GEMINI_API_KEY from panel setting on startup (non-blocking)
+void readStoredGlobalGeminiKey().then(({ key }) => {
+  if (key) {
+    process.env.GEMINI_API_KEY = key;
+    console.log("[AdminAI] Loaded global Gemini API key from panel config.");
+  }
+});
 
 const router = express.Router();
 
@@ -820,6 +854,73 @@ router.get("/health", async (_req, res) => {
       recentErrors,
     },
   });
+});
+
+router.get("/ai-key", async (_req, res) => {
+  const stored = await readStoredGlobalGeminiKey();
+  const envKey = process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim() || "";
+  const activeKey = stored.key || envKey;
+  return res.json({
+    success: true,
+    data: {
+      configured: Boolean(activeKey),
+      source: stored.key ? "panel" : envKey ? "env" : "none",
+      masked: maskApiKey(activeKey),
+      updatedAt: stored.updatedAt,
+    },
+  });
+});
+
+router.put("/ai-key", async (req: AuthRequest, res) => {
+  const rawKey = typeof req.body?.apiKey === "string" ? req.body.apiKey.trim() : "";
+  if (!rawKey || rawKey.length < 15) {
+    return res.status(400).json({ success: false, error: "Indica uma chave de API Gemini válida." });
+  }
+  try {
+    const encryptedKey = encrypt(rawKey);
+    const { error } = await supabaseAdmin.from("logs").insert({
+      user_id: req.user?.id ?? null,
+      level: "info",
+      category: "platform_ai_config",
+      message: `Chave global Gemini atualizada pelo admin (${maskApiKey(rawKey)}).`,
+      metadata: { encryptedKey },
+    });
+    if (error) throw error;
+    process.env.GEMINI_API_KEY = rawKey;
+    return res.json({
+      success: true,
+      message: "Chave global Gemini guardada e ativa imediatamente!",
+      data: {
+        configured: true,
+        source: "panel",
+        masked: maskApiKey(rawKey),
+        updatedAt: new Date().toISOString(),
+      },
+    });
+  } catch (err: any) {
+    console.error("[AdminAI] Failed to save global key:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível guardar a chave global." });
+  }
+});
+
+router.delete("/ai-key", async (req: AuthRequest, res) => {
+  try {
+    await supabaseAdmin.from("logs").insert({
+      user_id: req.user?.id ?? null,
+      level: "info",
+      category: "platform_ai_config",
+      message: "Chave global Gemini removida do painel pelo admin.",
+      metadata: { encryptedKey: null },
+    });
+    delete process.env.GEMINI_API_KEY;
+    return res.json({
+      success: true,
+      message: "Chave global removida.",
+      data: { configured: false, source: "none", masked: null, updatedAt: null },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: "Não foi possível remover a chave." });
+  }
 });
 
 export default router;
