@@ -73,6 +73,7 @@ export function GroupControls({ group, permissions, refresh, onPostingModeChange
   const [name, setName] = useState(group.subject);
   const [description, setDescription] = useState(group.desc ?? "");
   const [announcement, setAnnouncement] = useState("");
+  const [announceMentionAll, setAnnounceMentionAll] = useState(false);
   const [publicationKind, setPublicationKind] = useState<"announcement" | "promotion">("announcement");
   const [productId, setProductId] = useState("");
   const [products, setProducts] = useState<PromotionProduct[]>([]);
@@ -200,12 +201,14 @@ export function GroupControls({ group, permissions, refresh, onPostingModeChange
         event.preventDefault();
         void run(async () => {
           const result = await request(isPromotion ? "/promotions" : "/announce", "POST", {
-            text: announcement, ...(isPromotion ? { productId: selectedProduct?.id } : {})
+            text: announcement,
+            ...(isPromotion ? { productId: selectedProduct?.id } : { mentionAll: announceMentionAll, visibleTags: announceMentionAll })
           });
           if (result.status !== "sent") throw new Error("Envio por confirmar. Consulta o grupo antes de repetir.");
           setAnnouncement("");
           setProductId("");
-          toast.success(`${isPromotion ? "Promoção aceite" : "Anúncio aceite"} pelo WhatsApp em ${group.subject}.`);
+          setAnnounceMentionAll(false);
+          toast.success(`${isPromotion ? "Promoção aceite" : announceMentionAll ? `Anúncio com @todos (${result.mentioned ?? ""}) aceite` : "Anúncio aceite"} pelo WhatsApp em ${group.subject}.`);
         });
       }}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de publicação">
@@ -230,6 +233,18 @@ export function GroupControls({ group, permissions, refresh, onPostingModeChange
           <textarea className={textareaClass} maxLength={isPromotion ? 3800 : 4096} value={announcement} disabled={pending}
             onChange={(event) => setAnnouncement(event.target.value)} />
         </label>
+        {!isPromotion && (
+          <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={announceMentionAll}
+              disabled={pending}
+              onChange={(e) => setAnnounceMentionAll(e.target.checked)}
+              className="h-4 w-4 rounded accent-emerald-600"
+            />
+            Mencionar todos os membros (@todos)
+          </label>
+        )}
         <Button type="submit" disabled={pending || (!announcement.trim() && !(isPromotion && selectedProduct))}>
           {isPromotion ? "Publicar promoção" : "Publicar agora"}
         </Button>

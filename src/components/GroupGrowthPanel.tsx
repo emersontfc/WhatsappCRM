@@ -51,6 +51,7 @@ export function GroupGrowthPanel({ jid, groupName, canManage, canPost, groups, m
 
   // 3. Tag-all (@todos)
   const [tagAllText, setTagAllText] = useState("");
+  const [visibleTags, setVisibleTags] = useState(true);
 
   // 4. Growth settings (goodbye + daily summary)
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -219,17 +220,26 @@ export function GroupGrowthPanel({ jid, groupName, canManage, canPost, groups, m
             void run(async () => {
               const data = await apiFetch(`${root}/announce`, {
                 method: "POST",
-                body: JSON.stringify({ text: tagAllText, tagAll: true }),
+                body: JSON.stringify({ text: tagAllText, mentionAll: true, visibleTags }),
               });
               if (!data?.success) throw new Error(data?.error || "Não foi possível mencionar todos.");
               setTagAllText("");
-              toast.success(`Aviso enviado com menção a ${data.mentioned ?? "todos os"} membros.`);
+              toast.success(`Aviso enviado com menção a ${data.mentioned ?? "todos os"} membros!`);
             });
           }}>
-            <p className="text-xs text-slate-600">Menciona todos os membros silenciosamente (limite de 1 aviso a cada 10 min para proteger a tua conta).</p>
+            <p className="text-xs text-slate-600">Envia o aviso mencionando todos os membros do grupo (limite recomendado: 1 aviso a cada 10 min).</p>
             <textarea className={textareaClass} maxLength={4096} value={tagAllText} disabled={busy}
               placeholder={`Aviso importante para ${groupName}…`}
               onChange={(e) => setTagAllText(e.target.value)} />
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={visibleTags}
+                onChange={(e) => setVisibleTags(e.target.checked)}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              Mostrar @números no rodapé (garante notificação em todos os telemóveis)
+            </label>
             <Button type="submit" size="sm" disabled={busy || !tagAllText.trim()}>Enviar com @todos</Button>
           </form>
         </details>

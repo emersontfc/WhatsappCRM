@@ -362,12 +362,36 @@ async function sendGroupText(res: Response, userId: string, jid: string, text: s
 groups.post("/:jid/announce", forGroupPost(async (req, res, { userId, jid, group, self }) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
   if (!text || text.length > 4096) return res.status(400).json({ error: "Escreve um anúncio entre 1 e 4096 caracteres." });
-  const mentionAll = Boolean(req.body?.mentionAll);
+  const mentionAll = Boolean(req.body?.mentionAll || req.body?.tagAll);
+  const visibleTags = Boolean(req.body?.visibleTags);
   if (mentionAll) {
-    const mentions = (group.participants ?? [])
-      .map((p) => String(p.id || ""))
-      .filter((id) => id && id !== self.id);
-    const result = await whatsappManager.sendGroupMentionAll(userId, jid, text, mentions);
+    const stripDevice = (raw: string) => raw.replace(/:\d+(?=@)/, "").trim();
+    const selfClean = stripDevice(String(self.id || ""));
+    const mentionSet = new Set<string>();
+    const visibleDigits: string[] = [];
+
+    for (const p of group.participants ?? []) {
+      const pid = stripDevice(String(p.id || ""));
+      const pPhone = stripDevice(String((p as any).phoneNumber || (p as any).jid || ""));
+      if (!pid || pid === selfClean) continue;
+      if (pPhone && pPhone !== selfClean) {
+        mentionSet.add(pPhone);
+        const digits = pPhone.split("@")[0].replace(/\D/g, "");
+        if (digits && !visibleDigits.includes(digits)) visibleDigits.push(digits);
+      } else {
+        mentionSet.add(pid);
+        const digits = pid.split("@")[0].replace(/\D/g, "");
+        if (digits && !visibleDigits.includes(digits)) visibleDigits.push(digits);
+      }
+    }
+
+    const mentions = Array.from(mentionSet);
+    const finalText =
+      visibleTags && visibleDigits.length > 0 && visibleDigits.length <= 120
+        ? `${text}\n\n${visibleDigits.map((d) => `@${d}`).join(" ")}`.slice(0, 4096)
+        : text;
+
+    const result = await whatsappManager.sendGroupMentionAll(userId, jid, finalText, mentions);
     if (!result?.key?.id) return res.status(502).json({ error: "Envio por confirmar. Consulta o grupo antes de repetir." });
     return res.json({ success: true, status: "sent", mentioned: mentions.length });
   }
