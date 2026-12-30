@@ -50,7 +50,7 @@ export function startScheduler() {
       groupAccessRunning = false;
     }
   };
-  const groupAccessTimer = setInterval(processGroupAccess, 60_000);
+  const groupAccessTimer = setInterval(processGroupAccess, 120_000);
   void processGroupAccess();
 
   let handoffsRunning = false;
@@ -65,7 +65,7 @@ export function startScheduler() {
       handoffsRunning = false;
     }
   };
-  const handoffTimer = setInterval(processHandoffs, 60_000);
+  const handoffTimer = setInterval(processHandoffs, 120_000);
   void processHandoffs();
 
   let sellerNoticesRunning = false;
@@ -80,7 +80,7 @@ export function startScheduler() {
       sellerNoticesRunning = false;
     }
   };
-  const sellerNoticeTimer = setInterval(processNotices, 60_000);
+  const sellerNoticeTimer = setInterval(processNotices, 120_000);
   void processNotices();
 
   const expireReservations = async () => {
@@ -97,7 +97,7 @@ export function startScheduler() {
       if (!isSchemaError(error)) console.warn("[Scheduler] Stock reservation expiry unavailable:", (error as { code?: string })?.code);
     }
   };
-  const reservationTimer = setInterval(expireReservations, 60_000);
+  const reservationTimer = setInterval(expireReservations, 120_000);
   void expireReservations();
 
   let dailyReportRunning = false;
@@ -138,7 +138,7 @@ export function startScheduler() {
       subscriptionsRunning = false;
     }
   };
-  const subscriptionTimer = setInterval(processSubscriptions, 60_000);
+  const subscriptionTimer = setInterval(processSubscriptions, 180_000);
   void processSubscriptions();
 
   async function dispatchDue(table: "scheduled_messages" | "scheduled_status", now: string) {
@@ -221,7 +221,7 @@ export function startScheduler() {
     } finally {
       isRunning = false;
     }
-  }, 60000); // Check every minute
+  }, 90_000); // Check every 90s to relieve Postgres FREE/NANO polling load
   return { stop: () => {
     clearInterval(timer);
     clearInterval(appointmentTimer);

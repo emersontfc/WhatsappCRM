@@ -61,7 +61,7 @@ export function makePlatformChecks(configured: boolean) {
     const entry = cache.get(module);
     if (entry && entry.until > now) return entry.value;
     const value = checkModule(module);
-    cache.set(module, { value, until: now + 15_000 });
+    cache.set(module, { value, until: now + 120_000 });
     return value;
   }
 

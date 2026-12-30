@@ -8,7 +8,7 @@ export function startDigitalDeliveryWorker(signal: AbortSignal) {
   let lastSuccessAt: string | null = null;
 
   const completion = (async () => {
-    let waitMs = 5_000;
+    let waitMs = 25_000;
     while (!signal.aborted) {
       try {
         const { data, error } = await supabaseAdmin.rpc("agentx_process_digital_deliveries")
@@ -18,12 +18,12 @@ export function startDigitalDeliveryWorker(signal: AbortSignal) {
         if (data > 0) console.info("[Digital delivery] Fulfilled orders", data);
         lastSuccessAt = new Date().toISOString();
         state = "running";
-        waitMs = data === 50 ? 100 : 5_000;
+        waitMs = data === 50 ? 1_000 : 25_000;
       } catch (error) {
         if (signal.aborted) break;
         if (state !== "unavailable") console.error("[Digital delivery] Outbox processing failed", error);
         state = "unavailable";
-        waitMs = Math.min(Math.max(waitMs * 2, 5_000), 60_000);
+        waitMs = Math.min(Math.max(waitMs * 2, 25_000), 120_000);
       }
       try {
         await delay(waitMs, undefined, { signal });

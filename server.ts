@@ -50,6 +50,7 @@ import { requireFeature } from "./backend/middleware/planGuard.ts";
 import fs from "fs";
 
 import { whatsappManager } from "./backend/whatsappManager.ts";
+import { flushAllAuthStates } from "./backend/lib/supabaseAuthState.ts";
 import { supabaseAdmin, supabaseAdminConfigured } from "./backend/supabaseAdmin.ts";
 import { registerOperations } from "./backend/routes/operations.ts";
 import { frontendProblem } from "./backend/services/releaseReadiness.ts";
@@ -409,6 +410,12 @@ async function startServer() {
     planExpiryScheduler?.stop();
     abandonedRecoveryScheduler?.stop();
     console.log(`[Shutdown] Received ${signal}. Starting graceful shutdown...`);
+
+    try {
+      flushAllAuthStates();
+    } catch (e) {
+      console.error("[Shutdown] Error while flushing WhatsApp auth states:", e);
+    }
 
     try {
       whatsappManager.closeAllSessions();
