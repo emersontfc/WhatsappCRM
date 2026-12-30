@@ -54,7 +54,7 @@ const ORDERS_NICHE_COPY: Record<CanonicalBusinessType, {
   descPlaceholder: string;
 }> = {
   retail: {
-    title: "Catálogo e pedidos",
+    title: "Pedidos e catálogo",
     subtitle: "Adiciona os produtos que o agente pode apresentar e acompanha as vendas até à entrega.",
     catalogTab: "Catálogo de Produtos",
     newItemBtn: "Novo Produto",
@@ -991,10 +991,10 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {!scoped && <SalesClientsNav group="sales" />}
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
-            <ShoppingCart className="text-emerald-600" size={32} />
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+            <ShoppingCart className="text-emerald-600 shrink-0" size={30} />
             {role === "finance_admin" ? "Pedidos e comprovativos" : nicheCopy.title}
           </h1>
           {scoped && companyName && <p className="mt-2 text-sm font-medium text-emerald-800">{companyName} · {sellerTeamRoles[role]}</p>}
@@ -1003,28 +1003,29 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               : nicheCopy.subtitle}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {scoped && <Link to={teamHref} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
+          {scoped && <Link to={teamHref} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium hover:bg-slate-50 whitespace-nowrap">
             Voltar à equipa
           </Link>}
-          <Button variant="outline" size="sm" onClick={() => fetchData()} className="gap-2">
-            <RefreshCw size={16} className={cn(loading && "animate-spin")} /> Atualizar
+          <Button variant="outline" size="sm" onClick={() => fetchData()} className="gap-1.5 whitespace-nowrap">
+            <RefreshCw size={15} className={cn(loading && "animate-spin")} /> Atualizar
           </Button>
-          {canManageSales && <Button
+          {canManageSales && activeNiche !== "real_estate" && activeNiche !== "education" && <Button
             variant="outline"
+            size="sm"
             onClick={() => {
               setQuickBarcodeMode(true);
               setBarcodeScannerOpen(true);
             }}
-            className="gap-2 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold"
+            className="gap-1.5 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold whitespace-nowrap"
           >
-            <ScanBarcode size={16} /> Por código de barras
+            <ScanBarcode size={15} /> Código de barras
           </Button>}
-          {canManageSales && <Button variant="outline" onClick={() => setShowProductModal(true)} className="gap-2 border-slate-200">
-            <Plus size={16} /> {nicheCopy.newItemBtn}
+          {canManageSales && <Button variant="outline" size="sm" onClick={() => setShowProductModal(true)} className="gap-1.5 border-slate-200 whitespace-nowrap">
+            <Plus size={15} /> {nicheCopy.newItemBtn}
           </Button>}
-          {canManageSales && <Button onClick={() => setShowOrderModal(true)} className="gap-2 bg-emerald-600 hover:bg-emerald-700 font-bold">
-            <Plus size={16} /> Novo Pedido
+          {canManageSales && <Button size="sm" onClick={() => setShowOrderModal(true)} className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 font-bold whitespace-nowrap">
+            <Plus size={15} /> {activeNiche === "real_estate" ? "Nova Reserva" : activeNiche === "education" ? "Nova Matrícula" : activeNiche === "clinic" || activeNiche === "services" ? "Novo Atendimento" : activeNiche === "auto" ? "Novo Orçamento" : "Novo Pedido"}
           </Button>}
         </div>
       </div>
@@ -1142,7 +1143,12 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               />
             </div>
             <div className="flex flex-wrap gap-2 w-full sm:w-auto pb-1">
-              {orderStatusFilters.map(([st, label]) => (
+              {orderStatusFilters.map(([st, label]) => {
+                const displayLabel =
+                  st === "fulfilled" && (activeNiche === "real_estate" || activeNiche === "education" || activeNiche === "clinic" || activeNiche === "auto")
+                    ? "Concluídos"
+                    : label;
+                return (
                 <button
                   key={st}
                   onClick={() => setStatusFilter(st)}
@@ -1152,9 +1158,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     statusFilter === st ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   )}
                 >
-                  {label}
+                  {displayLabel}
                 </button>
-              ))}
+              );})}
             </div>
           </div>
 

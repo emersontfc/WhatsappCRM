@@ -894,7 +894,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                   <h3 className="font-bold text-slate-900 text-sm sm:text-base">Tendência de Atividade Semanal</h3>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                  Volume diário dos últimos 7 dias na sua instância
+                  Volume diário dos últimos 7 dias na tua instância
                 </p>
               </div>
 
@@ -1043,7 +1043,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                 </Badge>
               </div>
               <CardDescription className="text-xs">
-                {status === "connected" ? "WhatsApp ligado" : "Conecte sua conta do WhatsApp"}
+                {status === "connected" ? "WhatsApp ligado" : "Liga a tua conta do WhatsApp"}
               </CardDescription>
             </CardHeader>
             <CardContent className="p-5 flex flex-col items-center justify-center text-center">
@@ -1336,8 +1336,8 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                             </div>
                             <div className="space-y-3 w-full">
                               <div className="space-y-0.5 text-center">
-                                <p className="text-sm font-bold text-slate-900">Pronto para conectar?</p>
-                                <p className="text-xs text-slate-400">Gere um QR Code para escanear com seu celular.</p>
+                                <p className="text-sm font-bold text-slate-900">Pronto para ligar?</p>
+                                <p className="text-xs text-slate-400">Gera um QR Code para leres com o teu telemóvel.</p>
                               </div>
                               <Button 
                                 className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs uppercase tracking-wider shadow-md shadow-emerald-500/20 transition-all"

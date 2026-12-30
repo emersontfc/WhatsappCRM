@@ -176,7 +176,7 @@ export default function Settings() {
     const success = await saveBusinessProfile(nKey);
     setIsSavingNiche(false);
     if (success) {
-      toast.success(`Modo de negócio persistido: ${NICHE_CONFIGS[nKey].label}`);
+      toast.success(`Modo alterado para: ${NICHE_CONFIGS[nKey].label}`);
     } else {
       toast.error("Falha ao salvar no servidor. Usando cache local.");
     }

@@ -1,6 +1,19 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { CalendarDays, CreditCard, MessageCircle, Scissors, Shield, ShoppingBag, Stethoscope } from "lucide-react";
+import {
+  Building2,
+  CalendarDays,
+  Car,
+  CreditCard,
+  GraduationCap,
+  MessageCircle,
+  Pill,
+  Scissors,
+  Shield,
+  ShoppingBag,
+  Stethoscope,
+  UtensilsCrossed,
+} from "lucide-react";
 import { toCanonicalNiche, type BusinessNiche } from "../lib/niches";
 
 type Task = { label: string; detail: string; to: string; plan?: boolean };
@@ -8,12 +21,12 @@ type Task = { label: string; detail: string; to: string; plan?: boolean };
 const workflows = {
   payments: {
     title: "Confirmar pagamentos",
-    description: "Conferir comprovativos e concluir vendas.",
+    description: "Conferir comprovativos e concluir registos.",
     icon: CreditCard,
     tasks: [
-      { label: "Ver comprovativos de vendas", detail: "Confere valor e referência no prestador antes de aprovar.", to: "/orders?tab=verifications" },
+      { label: "Ver comprovativos recebidos", detail: "Confere valor e referência no prestador antes de aprovar.", to: "/orders?tab=verifications" },
       { label: "Rever pagamentos da Entrega de ficheiros", detail: "Abre a fila da empresa se tens acesso financeiro.", to: "/digital-orders?view=review" },
-      { label: "Acompanhar pedidos e entregas", detail: "Vê quais pedidos estão pagos e quais ainda aguardam entrega.", to: "/orders?tab=orders" }
+      { label: "Acompanhar estado dos registos", detail: "Vê quais estão pagos e quais ainda aguardam conclusão.", to: "/orders?tab=orders" }
     ]
   },
   groups: {
@@ -33,6 +46,61 @@ const workflows = {
       { label: "Abrir o Vendedor", detail: "Prepara a loja, configura o pagamento e acompanha pedidos e entregas.", to: "/seller" },
       { label: "Criar um Status", detail: "Publica agora ou escolhe quando publicar e repetir.", to: "/schedule?new=status", plan: true },
       { label: "Acompanhar leads e pedidos", detail: "Retoma conversas comerciais e acompanha os pedidos criados.", to: "/leads" }
+    ]
+  },
+  restaurant: {
+    title: "Gerir restaurante",
+    description: "Cardápio, encomendas e reservas de mesa.",
+    icon: UtensilsCrossed,
+    tasks: [
+      { label: "Atualizar cardápio", detail: "Adiciona pratos, bebidas, preços e disponibilidade.", to: "/orders?tab=products" },
+      { label: "Ver encomendas e delivery", detail: "Acompanha pedidos em preparação, delivery e levantamento.", to: "/orders?tab=orders" },
+      { label: "Gerir reservas de mesa", detail: "Consulta e confirma reservas de mesa dos clientes.", to: "/appointments?context=restaurant&tab=agenda" },
+      { label: "Publicar prato do dia no Status", detail: "Agenda promoções e menu do dia no WhatsApp.", to: "/schedule?new=status", plan: true }
+    ]
+  },
+  pharmacy: {
+    title: "Gerir farmácia",
+    description: "Medicamentos, stock e encomendas.",
+    icon: Pill,
+    tasks: [
+      { label: "Atualizar medicamentos e stock", detail: "Regista produtos de saúde, preços e disponibilidade.", to: "/orders?tab=products" },
+      { label: "Ver encomendas e levantamento", detail: "Acompanha pedidos pagos para entrega ou levantamento.", to: "/orders?tab=orders" },
+      { label: "Acompanhar pedidos de clientes", detail: "Dúvidas clínicas e receitas passam sempre para a equipa.", to: "/messages" },
+      { label: "Publicar aviso ou campanha", detail: "Partilha horários de plantão e campanhas no Status.", to: "/schedule?new=status", plan: true }
+    ]
+  },
+  real_estate: {
+    title: "Gerir imobiliária",
+    description: "Imóveis, reservas e visitas.",
+    icon: Building2,
+    tasks: [
+      { label: "Publicar imóveis", detail: "Adiciona casas, apartamentos e terrenos com fotos e condições.", to: "/orders?tab=products" },
+      { label: "Agendar visitas", detail: "Marca visitas com interessados e envia lembretes automáticos.", to: "/appointments?tab=agenda" },
+      { label: "Acompanhar leads e interessados", detail: "Retoma negociações de arrendamento e venda.", to: "/leads" },
+      { label: "Ver reservas", detail: "Confirma sinais e comprovativos de reserva.", to: "/orders?tab=orders" }
+    ]
+  },
+  education: {
+    title: "Gerir escola e cursos",
+    description: "Cursos, matrículas e alunos.",
+    icon: GraduationCap,
+    tasks: [
+      { label: "Configurar cursos e taxas", detail: "Publica cursos, durações, turnos e propinas.", to: "/orders?tab=products" },
+      { label: "Acompanhar matrículas", detail: "Confere comprovativos de inscrição e mensalidades.", to: "/orders?tab=orders" },
+      { label: "Qualificar potenciais alunos", detail: "Acompanha pedidos de informação e converte em matrículas.", to: "/leads" },
+      { label: "Agendar avisos aos alunos", detail: "Publica datas de início e comunicados.", to: "/schedule?new=status", plan: true }
+    ]
+  },
+  auto: {
+    title: "Gerir oficina e auto",
+    description: "Peças, serviços e marcações.",
+    icon: Car,
+    tasks: [
+      { label: "Configurar peças e serviços", detail: "Adiciona peças, kits de revisão e preços.", to: "/orders?tab=products" },
+      { label: "Acompanhar orçamentos e serviços", detail: "Gere pedidos de revisão e entrega de viaturas.", to: "/orders?tab=orders" },
+      { label: "Ver agenda da oficina", detail: "Marca horários de diagnóstico, revisão e reparação.", to: "/appointments?tab=agenda" },
+      { label: "Acompanhar clientes e leads", detail: "Retoma orçamentos pendentes pelo WhatsApp.", to: "/leads" }
     ]
   },
   clinic: {
@@ -66,6 +134,30 @@ const workflows = {
 type Workflow = keyof typeof workflows;
 const storageKey = (accountId: string) => `agentx.workflow.${accountId}`;
 
+const VISIBLE_BY_NICHE: Record<string, Workflow[]> = {
+  general: ["sales", "payments", "groups", "clinic", "salon"],
+  retail: ["sales", "payments", "groups"],
+  restaurant: ["restaurant", "payments", "groups"],
+  clinic: ["clinic", "payments", "groups"],
+  services: ["salon", "payments", "groups"],
+  pharmacy: ["pharmacy", "payments", "groups"],
+  real_estate: ["real_estate", "payments", "groups"],
+  education: ["education", "payments", "groups"],
+  auto: ["auto", "payments", "groups"],
+};
+
+const SUGGESTED_BY_NICHE: Record<string, Workflow> = {
+  general: "sales",
+  retail: "sales",
+  restaurant: "restaurant",
+  clinic: "clinic",
+  services: "salon",
+  pharmacy: "pharmacy",
+  real_estate: "real_estate",
+  education: "education",
+  auto: "auto",
+};
+
 export function Workflows({ accountId, niche, whatsappStatus, free }: {
   accountId?: string | null;
   niche: BusinessNiche;
@@ -78,17 +170,13 @@ export function Workflows({ accountId, niche, whatsappStatus, free }: {
   if (accountId) {
     try { saved = localStorage.getItem(storageKey(accountId)); } catch { /* Preferences are optional. */ }
   }
-  const selected = choice ?? (saved && Object.hasOwn(workflows, saved) ? saved as Workflow : null);
   const canonical = toCanonicalNiche(niche);
-  const suggested = canonical === "clinic" ? "clinic" : canonical === "services" ? "salon" : canonical === "retail" ? "sales" : null;
-  const workflow = selected ?? suggested;
-  const current = workflow && workflows[workflow];
-  const visibleWorkflowKeys = (Object.keys(workflows) as Workflow[]).filter((key) => {
-    if (canonical === "retail" || canonical === "restaurant") {
-      return key !== "clinic" && key !== "salon";
-    }
-    return true;
-  });
+  const visibleWorkflowKeys = VISIBLE_BY_NICHE[canonical] ?? VISIBLE_BY_NICHE.general;
+  const suggested = SUGGESTED_BY_NICHE[canonical] ?? "sales";
+
+  const candidate = choice ?? (saved && Object.hasOwn(workflows, saved) ? (saved as Workflow) : null);
+  const workflow = candidate && visibleWorkflowKeys.includes(candidate) ? candidate : suggested;
+  const current = workflows[workflow];
 
   function select(value: Workflow) {
     setChoice(value);
@@ -102,11 +190,13 @@ export function Workflows({ accountId, niche, whatsappStatus, free }: {
     try { localStorage.setItem(storageKey(accountId), value); } catch { /* The choice stays active in this view. */ }
   }
 
+  const gridColsClass = visibleWorkflowKeys.length <= 3 ? "sm:grid-cols-3" : "xl:grid-cols-5";
+
   return <section id="trabalho" aria-labelledby="workflow-title" className="scroll-mt-4 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
     <div className="border-b border-slate-100 px-4 py-4 sm:px-6 sm:py-5">
       <h2 id="workflow-title" className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">O que queres fazer?</h2>
       <p className="mt-1 text-sm text-slate-600">Escolhe uma tarefa para abrir as ações de que precisas.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2 xl:grid-cols-5">
+      <div className={`mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 ${gridColsClass}`}>
         {visibleWorkflowKeys.map((item) => {
           const { title, description, icon: Icon } = workflows[item];
           const active = item === workflow;

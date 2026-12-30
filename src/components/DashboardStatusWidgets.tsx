@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
+import { getStoredNiche } from "../lib/niches";
 
 const DISMISS_KEY = "agentx_dashboard_checklist_dismissed_v1";
 
@@ -215,9 +216,16 @@ export function DashboardStatusWidgets({ whatsappConnected }: { whatsappConnecte
               {
                 done: checklist.product,
                 icon: Package,
-                title: "2. Criar 1 produto/serviço",
-                sub: "Define preço e stock",
-                to: "/orders?tab=products",
+                ...(() => {
+                  const n = getStoredNiche();
+                  if (n === "clinic") return { title: "2. Criar 1 consulta/serviço", sub: "Define preço e duração", to: "/appointments?context=clinic&tab=services" };
+                  if (n === "education") return { title: "2. Criar 1 curso/formação", sub: "Define preço e duração", to: "/orders?tab=products" };
+                  if (n === "real_estate") return { title: "2. Publicar 1 imóvel", sub: "Define preço e condições", to: "/orders?tab=products" };
+                  if (n === "restaurant") return { title: "2. Criar 1 prato no cardápio", sub: "Define preço e descrição", to: "/orders?tab=products" };
+                  if (n === "services") return { title: "2. Criar 1 serviço", sub: "Define preço e duração", to: "/appointments?context=salon&tab=services" };
+                  if (n === "auto") return { title: "2. Criar 1 peça ou serviço", sub: "Define preço e descrição", to: "/orders?tab=products" };
+                  return { title: "2. Criar 1 produto/serviço", sub: "Define preço e stock", to: "/orders?tab=products" };
+                })(),
               },
               {
                 done: checklist.receipt,

@@ -428,7 +428,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
               to="/settings?tab=niche"
               className="flex items-center justify-between px-4 py-2 mb-2 rounded-xl text-[11px] font-medium text-slate-500 hover:text-emerald-700 hover:bg-emerald-50/70 transition-colors"
             >
-              <span className="truncate">
+              <span className="text-[11px] leading-tight min-w-0">
                 Modo: {NICHE_CONFIGS[activeNiche]?.label || "Geral"}
               </span>
               <span className="text-[10px] font-semibold text-emerald-600 shrink-0 ml-2">

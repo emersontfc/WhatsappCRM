@@ -133,12 +133,13 @@ function AppointmentsUnlocked() {
   const clinic = params.get("context") === "clinic" || (!params.get("context") && profile === "clinic");
   const salon = params.get("context") === "salon" || (!params.get("context") && profile === "services");
 
-  const teamLabel = isAuto ? "Mecânicos / Técnicos" : isRealEstate ? "Consultores" : isEducation ? "Professores / Tutores" : isCommerce ? "Equipa e Estafetas" : "Profissionais";
-  const teamAllLabel = isAuto ? "Todos Mecânicos" : isRealEstate ? "Todos Consultores" : isEducation ? "Todos Professores" : isCommerce ? "Toda Equipa" : "Todos Profissionais";
-  const teamNewLabel = isAuto ? "Novo Mecânico" : isRealEstate ? "Novo Consultor" : isEducation ? "Novo Professor" : isCommerce ? "Novo Membro" : "Novo Profissional";
-  const teamEditLabel = isAuto ? "Editar Mecânico" : isRealEstate ? "Editar Consultor" : isEducation ? "Editar Professor" : isCommerce ? "Editar Membro" : "Editar Profissional";
-  const teamResponsibleLabel = isAuto ? "Mecânico Responsável" : isRealEstate ? "Consultor Responsável" : isEducation ? "Professor Responsável" : isCommerce ? "Responsável / Estafeta" : "Profissional Responsável";
-  const appointmentLabel = isAuto ? "revisão" : isRealEstate ? "visita" : isEducation ? "entrevista" : clinic ? "consulta" : salon ? "atendimento" : "marcação";
+  const isRestaurant = params.get("context") === "restaurant" || (!params.get("context") && profile === "restaurant");
+  const teamLabel = isAuto ? "Mecânicos / Técnicos" : isRealEstate ? "Consultores" : isEducation ? "Professores / Tutores" : isRestaurant ? "Equipa de sala" : isCommerce ? "Equipa e Entregadores" : "Profissionais";
+  const teamAllLabel = isAuto ? "Todos Mecânicos" : isRealEstate ? "Todos Consultores" : isEducation ? "Todos Professores" : isRestaurant ? "Toda Equipa" : isCommerce ? "Toda Equipa" : "Todos Profissionais";
+  const teamNewLabel = isAuto ? "Novo Mecânico" : isRealEstate ? "Novo Consultor" : isEducation ? "Novo Professor" : isRestaurant ? "Novo Colaborador" : isCommerce ? "Novo Membro" : "Novo Profissional";
+  const teamEditLabel = isAuto ? "Editar Mecânico" : isRealEstate ? "Editar Consultor" : isEducation ? "Editar Professor" : isRestaurant ? "Editar Colaborador" : isCommerce ? "Editar Membro" : "Editar Profissional";
+  const teamResponsibleLabel = isAuto ? "Mecânico Responsável" : isRealEstate ? "Consultor Responsável" : isEducation ? "Professor Responsável" : isRestaurant ? "Responsável / Mesa" : isCommerce ? "Responsável / Entregador" : "Profissional Responsável";
+  const appointmentLabel = isAuto ? "revisão" : isRealEstate ? "visita" : isEducation ? "entrevista" : isRestaurant ? "reserva" : clinic ? "consulta" : salon ? "atendimento" : "marcação";
   const customerLabel = clinic ? "paciente" : isEducation ? "aluno" : "cliente";
   const [timeZone, setTimeZone] = useState("Africa/Maputo");
   const today = formatInTimeZone(new Date(), timeZone, "yyyy-MM-dd");
@@ -548,10 +549,12 @@ function AppointmentsUnlocked() {
         
         <div className="relative z-10 space-y-1">
           <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {clinic ? "Receção da clínica" : salon ? "Agenda do salão" : "Marcações e lembretes"}
+            {clinic ? "Receção da clínica" : salon ? "Agenda do salão" : isRestaurant ? "Reservas de mesa" : isRealEstate ? "Agenda de visitas" : isAuto ? "Agenda da oficina" : "Marcações e lembretes"}
           </h1>
           <p className="max-w-xl text-sm leading-relaxed text-emerald-100">
-            Define os serviços e horários, partilha o link de marcação e acompanha os avisos por WhatsApp.
+            {isRestaurant
+              ? "Organiza reservas de mesa, horários de atendimento e confirmações pelo WhatsApp."
+              : "Define os serviços e horários, partilha o link de marcação e acompanha os avisos por WhatsApp."}
           </p>
         </div>
 
@@ -566,7 +569,7 @@ function AppointmentsUnlocked() {
             onClick={() => openAppointment()}
             className="bg-white text-emerald-800 hover:bg-emerald-50 rounded-2xl gap-2 font-bold shadow-lg"
           >
-            <Plus size={18} /> {clinic ? "Marcar consulta" : salon ? "Marcar atendimento" : "Nova marcação"}
+            <Plus size={18} /> {clinic ? "Marcar consulta" : salon ? "Marcar atendimento" : isRestaurant ? "Nova reserva" : isRealEstate ? "Agendar visita" : "Nova marcação"}
           </Button>
         </div>
       </div>
@@ -574,7 +577,7 @@ function AppointmentsUnlocked() {
       {!loading && (!hasService || !hasProfessional) && (
         <div className="flex flex-col gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-slate-700">{!hasService
-            ? "Adiciona um serviço ativo para que os clientes possam marcar pelo link."
+            ? `Adiciona um serviço ativo para que os ${customerLabel}s possam marcar pelo link.`
             : "Adiciona profissionais se quiseres oferecer horários por pessoa."}</p>
           <Button variant="outline" size="sm" onClick={() => setActiveTab(hasService ? "professionals" : "services")}>
             {hasService ? "Definir horários da equipa" : "Configurar serviços"}
@@ -616,7 +619,7 @@ function AppointmentsUnlocked() {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-slate-200 gap-2 sm:gap-4 overflow-x-auto custom-scrollbar">
+      <div className="flex flex-wrap border-b border-slate-200 gap-x-2 sm:gap-x-4 gap-y-1">
         <button
           onClick={() => setActiveTab("agenda")}
           className={`pb-3 px-3 text-sm font-bold flex items-center gap-2 border-b-2 transition-all whitespace-nowrap ${
@@ -670,14 +673,19 @@ function AppointmentsUnlocked() {
           {/* Controls / Filter Bar */}
           <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
             <div className="flex items-center gap-2 flex-wrap">
-              {/* Date selector */}
+              {/* Date selector (explicit DD/MM/YYYY display for Africa/Maputo) */}
               <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-                <CalendarIcon size={16} className="text-slate-400" />
+                <CalendarIcon size={16} className="text-slate-400 shrink-0" />
+                <span className="text-xs font-bold text-slate-800 whitespace-nowrap">
+                  {filterDate ? filterDate.split("-").reverse().join("/") : ""}
+                </span>
                 <input
-                  type="date" lang="pt-MZ"
+                  type="date"
+                  lang="pt-MZ"
+                  aria-label="Selecionar data"
                   value={filterDate}
                   onChange={(e) => setFilterDate(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
+                  className="bg-transparent text-xs font-semibold text-slate-500 w-[22px] focus:outline-none cursor-pointer"
                 />
                 <Button
                   variant="ghost"

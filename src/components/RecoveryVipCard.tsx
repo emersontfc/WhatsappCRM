@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Award, ChevronDown, ChevronUp, Play, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
+import { getStoredNiche } from "../lib/niches";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { Card, CardContent } from "./ui/Card";
@@ -66,6 +67,38 @@ export default function RecoveryVipCard() {
     setTemplate((prev) => (prev ? `${prev} ${token}` : token));
   };
 
+  const activeNiche = getStoredNiche();
+  const cardCopy =
+    activeNiche === "real_estate"
+      ? {
+          title: "Lembretes de Reservas & Clientes Frequentes",
+          sub: "Avisa interessados com sinal pendente e destaca clientes recorrentes.",
+          vipLabel: "Marcar como Cliente VIP após (reservas)",
+        }
+      : activeNiche === "education"
+        ? {
+            title: "Lembretes de Matrículas & Alunos Frequentes",
+            sub: "Avisa alunos com inscrição pendente e destaca alunos recorrentes.",
+            vipLabel: "Marcar como VIP após (matrículas)",
+          }
+        : activeNiche === "clinic"
+          ? {
+              title: "Lembretes de Pagamento & Pacientes Frequentes",
+              sub: "Avisa pacientes com pagamento pendente e destaca quem regressa com frequência.",
+              vipLabel: "Marcar como VIP após (consultas pagas)",
+            }
+          : activeNiche === "auto"
+            ? {
+                title: "Lembretes de Orçamentos & Clientes VIP",
+                sub: "Avisa clientes com orçamento pendente e marca clientes recorrentes.",
+                vipLabel: "Marcar como Cliente VIP após (serviços)",
+              }
+            : {
+                title: "Lembretes de Pedidos & Clientes VIP",
+                sub: "Avisa clientes com pagamento pendente e marca automaticamente quem compra várias vezes como VIP.",
+                vipLabel: "Marcar como Cliente VIP após (compras)",
+              };
+
   return (
     <Card className="border-slate-200 bg-white">
       <div className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -75,7 +108,7 @@ export default function RecoveryVipCard() {
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900">Lembretes de Pedidos &amp; Clientes VIP</h3>
+              <h3 className="text-sm font-bold text-slate-900">{cardCopy.title}</h3>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                   enabled ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600"
@@ -85,7 +118,7 @@ export default function RecoveryVipCard() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Avisa clientes com pagamento pendente e marca automaticamente quem compra várias vezes como VIP.
+              {cardCopy.sub}
             </p>
           </div>
         </div>
@@ -132,7 +165,7 @@ export default function RecoveryVipCard() {
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700 flex items-center gap-1">
                 <Award size={13} className="text-amber-500" />
-                Marcar como Cliente VIP após (compras)
+                {cardCopy.vipLabel}
               </label>
               <Input
                 type="number"

@@ -1,27 +1,106 @@
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ShoppingCart, Store, Users, UserPlus, Users2 } from "lucide-react";
 import { cn } from "../lib/utils";
+import { getStoredNiche, type CanonicalBusinessType } from "../lib/niches";
 
 type NavGroup = "sales" | "clients";
 
-const SALES_ITEMS = [
-  { label: "Vendedor", to: "/seller", icon: Store },
-  { label: "Pedidos e catálogo", to: "/orders", icon: ShoppingCart },
-  { label: "Equipa", to: "/team", icon: Users2 },
-];
-
-const CLIENT_ITEMS = [
-  { label: "Contactos", to: "/contacts", icon: Users },
-  { label: "Leads", to: "/leads", icon: UserPlus },
-];
+const NAV_LABELS: Partial<
+  Record<
+    CanonicalBusinessType,
+    { seller: string; orders: string; clientsLink: string; salesLink: string; contacts: string; leads: string }
+  >
+> = {
+  pharmacy: {
+    seller: "Farmácia",
+    orders: "Medicamentos e stock",
+    clientsLink: "Ir para Clientes",
+    salesLink: "Ir para Farmácia",
+    contacts: "Clientes",
+    leads: "Pedidos",
+  },
+  auto: {
+    seller: "Oficina",
+    orders: "Peças e serviços",
+    clientsLink: "Ir para Contactos",
+    salesLink: "Ir para Oficina",
+    contacts: "Clientes",
+    leads: "Orçamentos",
+  },
+  clinic: {
+    seller: "Clínica",
+    orders: "Pagamentos e taxas",
+    clientsLink: "Ir para Pacientes",
+    salesLink: "Ir para Clínica",
+    contacts: "Pacientes",
+    leads: "Interessados",
+  },
+  restaurant: {
+    seller: "Restaurante",
+    orders: "Cardápio e pedidos",
+    clientsLink: "Ir para Clientes",
+    salesLink: "Ir para Restaurante",
+    contacts: "Clientes",
+    leads: "Pedidos",
+  },
+  education: {
+    seller: "Escola",
+    orders: "Cursos e matrículas",
+    clientsLink: "Ir para Alunos",
+    salesLink: "Ir para Escola",
+    contacts: "Alunos",
+    leads: "Interessados",
+  },
+  real_estate: {
+    seller: "Imobiliária",
+    orders: "Imóveis e reservas",
+    clientsLink: "Ir para Interessados",
+    salesLink: "Ir para Imobiliária",
+    contacts: "Contactos",
+    leads: "Interessados",
+  },
+  services: {
+    seller: "Salão",
+    orders: "Produtos e pagamentos",
+    clientsLink: "Ir para Clientes",
+    salesLink: "Ir para Salão",
+    contacts: "Clientes",
+    leads: "Interessados",
+  },
+};
 
 export function SalesClientsNav({ group }: { group: NavGroup }) {
   const { pathname } = useLocation();
-  const items = group === "sales" ? SALES_ITEMS : CLIENT_ITEMS;
+  const [niche, setNiche] = useState<CanonicalBusinessType>(() => getStoredNiche());
+
+  useEffect(() => {
+    const onChange = (e: Event) => {
+      const next = (e as CustomEvent)?.detail;
+      setNiche(next || getStoredNiche());
+    };
+    window.addEventListener("crm_niche_changed", onChange);
+    return () => window.removeEventListener("crm_niche_changed", onChange);
+  }, []);
+
+  const labels = NAV_LABELS[niche];
+
+  const items =
+    group === "sales"
+      ? [
+          { label: labels?.seller || "Vendedor", to: "/seller", icon: Store },
+          { label: labels?.orders || "Pedidos e catálogo", to: "/orders", icon: ShoppingCart },
+          { label: "Equipa", to: "/team", icon: Users2 },
+        ]
+      : [
+          { label: labels?.contacts || "Contactos", to: "/contacts", icon: Users },
+          { label: labels?.leads || "Leads", to: "/leads", icon: UserPlus },
+        ];
+
   const crossLink =
     group === "sales"
-      ? { label: "Ir para Clientes", to: "/contacts", icon: Users }
-      : { label: "Ir para Vendas", to: "/orders", icon: ShoppingCart };
+      ? { label: labels?.clientsLink || "Ir para Clientes", to: "/contacts", icon: Users }
+      : { label: labels?.salesLink || "Ir para Vendas", to: "/orders", icon: ShoppingCart };
   const CrossIcon = crossLink.icon;
 
   return (
