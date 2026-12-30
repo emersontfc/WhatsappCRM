@@ -31,16 +31,49 @@ interface CopilotMessage {
   toolResult?: any;
 }
 
-const QUICK_PROMPTS = [
-  { label: "Conversas pendentes", query: "AgentX, quantas conversas estão pendentes de resposta?" },
-  { label: "Métricas do Funil", query: "Qual é o resumo das oportunidades no funil de vendas?" },
-  { label: "Buscar contacto", query: "Busca informações do contacto João" },
-  { label: "Criar automação de preço", query: "Cria uma automação: quando o cliente mandar 'preço', responde com a tabela de serviços" },
+const DEFAULT_QUICK_PROMPTS = [
+  { label: "Conversas pendentes", query: "Quantas conversas estão pendentes de resposta?" },
+  { label: "Métricas do funil", query: "Qual é o resumo das oportunidades no funil de vendas?" },
+  { label: "Cadastrar produto", query: "Quero cadastrar um novo produto no catálogo." },
+  { label: "Criar automação", query: "Cria uma automação: quando o cliente mandar 'preço', responde com o catálogo." },
 ];
-const greeting = "Olá! Sou o **AgentX Operador**. Posso consultar métricas, listar conversas pendentes no WhatsApp e ajudar a acompanhar leads. Como posso ajudar?";
+
+const ROUTE_QUICK_PROMPTS: Record<string, { label: string; query: string }[]> = {
+  "/orders": [
+    { label: "Cadastrar produto", query: "Cadastra um novo produto físico: pergunta-me só nome, preço e stock se faltar." },
+    { label: "Atualizar entrega", query: "Quero atualizar o estado de entrega de um pedido e avisar o cliente no WhatsApp." },
+    { label: "Listar catálogo", query: "Lista os produtos disponíveis no meu catálogo atual." },
+    { label: "Métricas financeiras", query: "Mostra o resumo financeiro e de vendas." },
+  ],
+  "/pos": [
+    { label: "Leitor de barras", query: "Como uso o leitor de código de barras (câmara do telemóvel ou pistola USB) aqui no PDV?" },
+    { label: "Cadastrar produto", query: "Cadastra um novo produto para vender aqui no PDV." },
+    { label: "Recibo térmico", query: "Como imprimir recibo na maquininha térmica e enviar PDF no WhatsApp?" },
+    { label: "Vendas de hoje", query: "Mostra o resumo financeiro das minhas vendas." },
+  ],
+  "/pages": [
+    { label: "Publicar loja", query: "Como publico a minha página AgentX Pages e gero o QR Code?" },
+    { label: "Cadastrar produto", query: "Cadastra um novo produto para aparecer na minha loja pública." },
+    { label: "Ver catálogo", query: "Mostra os produtos que estão ativos no catálogo." },
+  ],
+  "/groups": [
+    { label: "Mencionar todos", query: "Como menciono todos os membros de um grupo no WhatsApp?" },
+    { label: "Enquetes & ranking", query: "Que ferramentas existem no painel de Grupos?" },
+    { label: "Agendar status", query: "Ajuda-me a agendar um status no WhatsApp." },
+  ],
+  "/leads": [
+    { label: "Resumo do funil", query: "Qual é o resumo das oportunidades no funil de vendas?" },
+    { label: "Criar lead", query: "Quero registar um novo lead no funil." },
+    { label: "Conversas pendentes", query: "Quantas conversas estão pendentes de resposta?" },
+  ],
+};
+
+const greeting = "Olá! Sou o **AgentX Operador**. Posso **agir diretamente no teu painel** (cadastrar produtos, atualizar entregas, criar leads, automações, agendar mensagens/status, consultar vendas) e ajudar passo a passo na página onde estás. O que fazemos?";
 
 export function AgentexCopilot() {
   const { pathname } = useLocation();
+  const basePath = pathname.split("?")[0];
+  const QUICK_PROMPTS = ROUTE_QUICK_PROMPTS[basePath] || DEFAULT_QUICK_PROMPTS;
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<CopilotMessage[]>(() => {
     try {
@@ -114,7 +147,8 @@ export function AgentexCopilot() {
         method: "POST",
         body: JSON.stringify({
           message: query,
-          context
+          context,
+          pathname: basePath,
         })
       });
 
@@ -123,6 +157,9 @@ export function AgentexCopilot() {
       }
 
       const agentData = response.data;
+      if (agentData.tool && agentData.toolResult?.success) {
+        window.dispatchEvent(new CustomEvent("agentx_data_updated", { detail: { tool: agentData.tool } }));
+      }
       const agentMsgId = `agent-${Date.now()}`;
       const agentMsg: CopilotMessage = {
         id: agentMsgId,

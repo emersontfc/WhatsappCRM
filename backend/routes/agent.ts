@@ -358,7 +358,7 @@ router.post("/chat", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ success: false, error: "Unauthorized" });
 
-  const { message, context = [] } = req.body;
+  const { message, context = [], pathname = "/" } = req.body;
   if (!message || typeof message !== "string") {
     return res.status(400).json({ success: false, error: "Mensagem obrigatória." });
   }
@@ -386,11 +386,47 @@ router.post("/chat", async (req: AuthRequest, res) => {
       }
     }
 
-    const agent = (agents && agents.length > 0) ? agents[0] : {
+    const screenMap: Record<string, string> = {
+      "/": "Início / Dashboard (métricas gerais, vendas e atalhos)",
+      "/dashboard": "Início / Dashboard (métricas gerais, vendas e atalhos)",
+      "/orders": "Catálogo, Produtos e Pedidos (criar produtos físicos/digitais, leitor de código de barras no SKU, rever comprovativos, recibos PDF e atualizar estados de entrega: A preparar, Pronto para levantamento, Em transporte/delivery, Entregue)",
+      "/pos": "PDV / Caixa (vendas rápidas presenciais, leitor de código de barras USB/Bluetooth e câmara do telemóvel, recibo térmico 58mm/80mm e envio de recibo PDF no WhatsApp)",
+      "/pages": "AgentX Pages (loja/página pública com pré-visualização, QR Code, horários, redes sociais, mini-checkout e botão Publicar)",
+      "/groups": "Grupos do WhatsApp (gestão de grupos, mencionar todos, enquetes, anúncios e mensagens)",
+      "/messages": "Mensagens e Conversas (chat 1-a-1, aba Grupos, pausa/retoma de IA)",
+      "/leads": "Leads / Funil de Vendas (etapas do pipeline e qualificação)",
+      "/contacts": "Contactos",
+      "/automations": "Automações e Status (palavras-chave, lembretes, publicações e status agendados)",
+      "/appointments": "Marcações / Agenda",
+      "/settings": "Definições (conexão WhatsApp QR, perfil da empresa, logo para recibos PDF, subscrição)",
+      "/plans": "Planos e Limites (Gratuito, Essencial, Crescimento, Coletivo, Empresarial e add-ons)",
+      "/agent": "Agente IA (configuração do bot de atendimento, chave API e instruções)",
+    };
+    const currentPath = typeof pathname === "string" ? pathname.split("?")[0] : "/";
+    const screenDesc = screenMap[currentPath] || `Página ${currentPath}`;
+    const defaultModel = process.env.GEMINI_FALLBACK_MODEL?.trim() || "gemini-3.5-flash-lite";
+    const operatorSystemNote =
+      `\n\n[CONTEXTO DO PAINEL]\nO dono do negócio está agora em: ${screenDesc}.\n` +
+      `REGRAS DO OPERADOR AGENTX:\n` +
+      `- Responde sempre em Português de Moçambique (natural, direto, sem "estafeta" — usa "entregador" ou "delivery").\n` +
+      `- Se o utilizador pedir para EXECUTAR uma ação (ex.: "cadastra um produto...", "cria um lead...", "marca o pedido AGX-... como em transporte", "cria uma automação...", "agenda uma mensagem/status", "consulta métricas/pedidos/conversas"), EXECUTA a ferramenta correspondente imediatamente em vez de apenas explicar como fazer.\n` +
+      `- Se faltar um dado obrigatório (ex.: preço para criar produto), pergunta de forma curta e objetiva.\n` +
+      `- Se pedir ajuda sobre o painel onde está, explica passo a passo com base no AgentX 2.0.`;
+
+    const baseAgent = (agents && agents.length > 0) ? agents[0] : {
       provider: process.env.GEMINI_API_KEY ? "gemini" : "custom",
-      model: "gemini-2.5-flash",
-      instructions: "Você é o AgentX Operador, assistente executivo e operador autônomo da plataforma de CRM e WhatsApp.",
+      model: defaultModel,
+      instructions: "És o AgentX Operador, assistente executivo e operador autônomo da plataforma AgentX 2.0.",
       is_active: true
+    };
+
+    const agent = {
+      ...baseAgent,
+      // Automatically migrate stale gemini-2.5-flash (404) to active default model
+      model: !baseAgent.model || /gemini-2\.5-flash/i.test(String(baseAgent.model))
+        ? defaultModel
+        : baseAgent.model,
+      instructions: `${baseAgent.instructions || ""}${operatorSystemNote}`,
     };
 
     console.log(`[Agent Web Copilot] User ${userId} invoking agent (provider: ${agent.provider}, model: ${agent.model || 'default'})`);

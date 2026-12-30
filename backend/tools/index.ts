@@ -24,6 +24,8 @@ import { getProductsCatalogTool } from "./commerce/getProductsCatalog.ts";
 import { createOrderTool } from "./commerce/createOrder.ts";
 import { getOrderStatusTool } from "./commerce/getOrderStatus.ts";
 import { submitPaymentProofTool } from "./commerce/submitPaymentProof.ts";
+import { createProductTool } from "./commerce/createProduct.ts";
+import { updateOrderDeliveryTool } from "./commerce/updateOrderDelivery.ts";
 import { getFinancialMetricsTool } from "./admin/getFinancialMetrics.ts";
 import { qualifyLeadTool } from "./crm/qualifyLead.ts";
 import { createMarketingCampaignTool } from "./marketing/createMarketingCampaign.ts";
@@ -51,8 +53,10 @@ export const ALL_TOOLS: ToolDefinition[] = [
   listScheduledStatusTool,
   cancelScheduledStatusTool,
   getProductsCatalogTool,
+  createProductTool,
   createOrderTool,
   getOrderStatusTool,
+  updateOrderDeliveryTool,
   submitPaymentProofTool,
   getFinancialMetricsTool,
   createMarketingCampaignTool,
