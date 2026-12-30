@@ -292,7 +292,26 @@ function buildFallbackCatalog(): PlanCatalogRow[] {
   }));
 }
 
+// 5-minute in-memory cache to relieve Supabase FREE/NANO Postgres load
+const CATALOG_CACHE_TTL_MS = 5 * 60_000;
+const planCatalogCache = new Map<string, { data: PlanCatalogRow[]; expiresAt: number }>();
+const addonCatalogCache = new Map<string, { data: AddonCatalogRow[]; expiresAt: number }>();
+
+export function invalidatePlanCatalogCache() {
+  planCatalogCache.clear();
+}
+
+export function invalidateAddonCatalogCache() {
+  addonCatalogCache.clear();
+}
+
 export async function fetchPlanCatalog(activeOnly = true): Promise<PlanCatalogRow[]> {
+  const cacheKey = activeOnly ? "active" : "all";
+  const hit = planCatalogCache.get(cacheKey);
+  if (hit && Date.now() < hit.expiresAt) {
+    return hit.data;
+  }
+
   if (!supabaseAdmin) return buildFallbackCatalog();
   try {
     let query = supabaseAdmin
@@ -304,9 +323,9 @@ export async function fetchPlanCatalog(activeOnly = true): Promise<PlanCatalogRo
     if (activeOnly) query = query.eq("is_active", true);
     const { data, error } = await query;
     if (error || !Array.isArray(data) || data.length === 0) {
-      return buildFallbackCatalog();
+      return hit?.data ?? buildFallbackCatalog();
     }
-    return data.map((row: Record<string, unknown>, idx: number) => ({
+    const mapped = data.map((row: Record<string, unknown>, idx: number) => ({
       id: String(row.id ?? ""),
       name: String(row.name ?? ""),
       tagline: String(row.tagline ?? ""),
@@ -339,8 +358,10 @@ export async function fetchPlanCatalog(activeOnly = true): Promise<PlanCatalogRo
       is_active: row.is_active !== false,
       updated_at: String(row.updated_at ?? new Date().toISOString()),
     }));
+    planCatalogCache.set(cacheKey, { data: mapped, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS });
+    return mapped;
   } catch {
-    return buildFallbackCatalog();
+    return hit?.data ?? buildFallbackCatalog();
   }
 }
 
@@ -542,6 +563,11 @@ export interface AddonCatalogRow {
 }
 
 export async function fetchAddonCatalog(activeOnly = true): Promise<AddonCatalogRow[]> {
+  const cacheKey = activeOnly ? "active" : "all";
+  const hit = addonCatalogCache.get(cacheKey);
+  if (hit && Date.now() < hit.expiresAt) {
+    return hit.data;
+  }
   if (!supabaseAdmin) return [];
   let q = supabaseAdmin
     .from("addon_catalog")
@@ -549,8 +575,8 @@ export async function fetchAddonCatalog(activeOnly = true): Promise<AddonCatalog
     .order("sort_order", { ascending: true });
   if (activeOnly) q = q.eq("is_active", true);
   const { data, error } = await q;
-  if (error || !Array.isArray(data)) return [];
-  return data.map((r: any, idx: number) => ({
+  if (error || !Array.isArray(data)) return hit?.data ?? [];
+  const mapped = data.map((r: any, idx: number) => ({
     id: String(r.id),
     name: String(r.name || r.id),
     description: r.description ? String(r.description) : null,
@@ -562,6 +588,8 @@ export async function fetchAddonCatalog(activeOnly = true): Promise<AddonCatalog
     is_active: r.is_active !== false,
     sort_order: Number.isFinite(Number(r.sort_order)) ? Number(r.sort_order) : idx + 1,
   }));
+  addonCatalogCache.set(cacheKey, { data: mapped, expiresAt: Date.now() + CATALOG_CACHE_TTL_MS });
+  return mapped;
 }
 
 export async function handleGetAddonCatalog(_req: AuthRequest, res: Response) {
@@ -824,6 +852,7 @@ export async function adminUpdateAddonHandler(req: AuthRequest, res: Response) {
     if (error) throw error;
     if (!data) return res.status(404).json({ success: false, error: "Add-on não encontrado." });
 
+    invalidateAddonCatalogCache();
     return res.json({ success: true, message: `Add-on "${data.name}" atualizado!`, data });
   } catch (err) {
     console.error("[AdminPlans] update addon error:", err);

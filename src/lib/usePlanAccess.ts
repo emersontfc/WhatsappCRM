@@ -51,7 +51,7 @@ async function fetchPlanAccess(): Promise<PlanAccessState> {
 
   inFlight = (async () => {
     try {
-      const res = await apiFetch("/api/plans/me");
+      const res = await apiFetch("/api/plans/me", { timeout: 10_000 });
       if (!res?.success || !res?.data) throw new Error("Invalid /api/plans/me payload");
       const d = res.data;
       const data: PlanAccessState = {
@@ -88,28 +88,35 @@ export function usePlanAccess() {
 
   const load = useCallback(async (force = false) => {
     if (force) cached = null;
-    if (!cached || Date.now() >= cached.expiresAt) setLoading(true);
-    const data = await fetchPlanAccess();
-    setState(data);
-    setLoading(false);
+    if (!cached) setLoading(true);
+    try {
+      const data = await fetchPlanAccess();
+      setState(data);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetchPlanAccess().then((data) => {
-      if (!active) return;
-      setState(data);
-      setLoading(false);
-    });
+    fetchPlanAccess()
+      .then((data) => {
+        if (active) setState(data);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
     const handlePlanUpdated = () => {
       cached = null;
-      void fetchPlanAccess().then((data) => {
-        if (active) {
-          setState(data);
-          setLoading(false);
-        }
-      });
+      // Background refresh: do NOT flip loading back to true when state already exists
+      void fetchPlanAccess()
+        .then((data) => {
+          if (active) setState(data);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     };
 
     const handleVisibility = () => {

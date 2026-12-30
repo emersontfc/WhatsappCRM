@@ -37,16 +37,36 @@ function getProjectUrl(value: string) {
 const projectUrl = getProjectUrl(supabaseUrl);
 export const supabaseConfigured = projectUrl !== null && isPublicSupabaseKey(supabaseAnonKey);
 const SESSION_TIMEOUT_MS = 4_000;
-const AUTH_REQUEST_TIMEOUT_MS = 8_000;
+const SUPABASE_REQUEST_TIMEOUT_MS = 10_000;
 
+/**
+ * Safari < 17.4 safe timeout wrapper using AbortController + setTimeout
+ * (avoids AbortSignal.timeout / AbortSignal.any which throw TypeError on older Safari).
+ * Applies to both /auth/v1/ and /rest/v1/ so a frozen Postgres never hangs the UI forever.
+ */
 const fetchSupabase: typeof fetch = (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  if (!url.startsWith(`${projectUrl}/auth/v1/`)) return fetch(input, init);
+  const shouldTimeout =
+    projectUrl !== null &&
+    (url.startsWith(`${projectUrl}/auth/v1/`) || url.startsWith(`${projectUrl}/rest/v1/`));
+  if (!shouldTimeout) return fetch(input, init);
 
   const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
-  const deadline = AbortSignal.timeout(AUTH_REQUEST_TIMEOUT_MS);
-  const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
-  return fetch(input, { ...init, signal });
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort();
+
+  if (callerSignal?.aborted) {
+    controller.abort();
+  } else if (callerSignal) {
+    callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+
+  const timer = setTimeout(() => controller.abort(), SUPABASE_REQUEST_TIMEOUT_MS);
+
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    if (callerSignal) callerSignal.removeEventListener("abort", onCallerAbort);
+  });
 };
 
 export const supabase = supabaseConfigured

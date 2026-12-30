@@ -481,7 +481,8 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
 
     const request = new AbortController();
     statusRequest.current = request;
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8_000)]);
+    const statusTimeout = window.setTimeout(() => request.abort(), 8_000);
+    const signal = request.signal;
     try {
       const data = await apiFetch("/api/whatsapp/status", { accountId: userId, signal });
       if (signal.aborted) return;
@@ -533,6 +534,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
         ? "A sessão terminou. Inicia sessão novamente."
         : "Não foi possível verificar a ligação ao WhatsApp. Tenta novamente.");
     } finally {
+      window.clearTimeout(statusTimeout);
       if (statusRequest.current === request) statusRequest.current = null;
     }
   };

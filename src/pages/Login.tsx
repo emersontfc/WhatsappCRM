@@ -779,7 +779,8 @@ export default function Login() {
                     <Button
                       type="submit"
                       disabled={loading}
-                      className="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white h-11 text-sm font-extrabold uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/25 transition-all mt-1"
+                      style={{ backgroundColor: "#059669" }}
+                      className="w-full bg-emerald-600 bg-gradient-to-r from-emerald-600 to-teal-600 hover:bg-emerald-500 hover:from-emerald-500 hover:to-teal-500 text-white h-11 text-sm font-extrabold uppercase tracking-wider rounded-xl shadow-lg shadow-emerald-600/25 transition-all mt-1"
                     >
                       <span className="flex items-center justify-center gap-2.5">
                         {loading ? (
