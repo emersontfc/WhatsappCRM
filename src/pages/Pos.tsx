@@ -521,9 +521,9 @@ export default function Pos() {
 
       {/* Fecho de caixa por data */}
       {todaySummary && (
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-            <div className="flex flex-wrap items-center gap-2.5">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
+            <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Fecho de Caixa ({todaySummary.sales_count} venda{todaySummary.sales_count === 1 ? "" : "s"})
               </p>
@@ -535,33 +535,36 @@ export default function Pos() {
                   setSummaryDate(next);
                   void loadTodaySummary(next);
                 }}
-                className="h-8 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700"
+                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 max-w-full"
               />
               <button
                 type="button"
                 onClick={handleExportSummaryCsv}
                 disabled={(todaySummary.sales?.length ?? 0) === 0}
-                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                className="inline-flex items-center gap-1 h-9 px-3 rounded-lg border border-slate-200 bg-white text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
               >
                 <FileDown size={13} />
                 Exportar CSV
               </button>
             </div>
-            <p className="text-lg font-black text-emerald-700">
+            <p className="text-lg font-black text-emerald-700 sm:text-right">
               Total: {formatMT(todaySummary.total_amount)}
             </p>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
             {[
               { key: "cash", label: "Dinheiro" },
               { key: "mpesa", label: "M-Pesa" },
               { key: "emola", label: "e-Mola" },
               { key: "card", label: "Cartão" },
               { key: "transfer", label: "Transferência" },
-            ].map((m) => (
-              <div key={m.key} className="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2">
-                <p className="text-[10px] font-semibold text-slate-400 uppercase">{m.label}</p>
-                <p className="font-bold text-slate-800 mt-0.5">
+            ].map((m, idx) => (
+              <div
+                key={m.key}
+                className={`rounded-xl bg-slate-50 border border-slate-100 px-3 py-2 min-w-0 ${idx === 4 ? "col-span-2 md:col-span-1" : ""}`}
+              >
+                <p className="text-[10px] font-semibold text-slate-400 uppercase truncate">{m.label}</p>
+                <p className="font-bold text-slate-800 mt-0.5 truncate">
                   {formatMT(todaySummary.by_method?.[m.key] ?? 0)}
                 </p>
               </div>

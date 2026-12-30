@@ -1,7 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, ImagePlus, Keyboard, ScanBarcode, X, AlertCircle, RotateCw } from "lucide-react";
-import type { Html5Qrcode } from "html5-qrcode";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { playScanBeep } from "../hooks/useBarcodeScanner";
@@ -16,24 +15,66 @@ interface BarcodeScannerModalProps {
   continuous?: boolean;
 }
 
+const QUAGGA_READERS = [
+  "ean_reader",
+  "ean_8_reader",
+  "upc_reader",
+  "upc_e_reader",
+  "code_128_reader",
+  "code_39_reader",
+  "i2of5_reader",
+];
+
+function getAverageError(decodedCodes?: Array<{ error?: number }>): number {
+  if (!decodedCodes || !decodedCodes.length) return 1;
+  const errs = decodedCodes
+    .map((c) => c.error)
+    .filter((e): e is number => typeof e === "number" && Number.isFinite(e));
+  if (!errs.length) return 1;
+  return errs.reduce((a, b) => a + b, 0) / errs.length;
+}
+
+async function fileToResizedDataUrl(file: File, maxWidth = 1024): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read_error"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("img_error"));
+      img.onload = () => {
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return reject(new Error("canvas_error"));
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.9));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function BarcodeScannerModal({
   open,
   onClose,
   onDetected,
   title = "Ler código de barras",
-  subtitle = "Aponta a câmara para o código ou tira uma foto nítida.",
+  subtitle = "Aponta a câmara do telemóvel para as barras pretas.",
   continuous = false,
 }: BarcodeScannerModalProps) {
-  const reactId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const containerId = `agentx-barcode-reader-${reactId}`;
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const scannerRef = useRef<Html5Qrcode | null>(null);
   const onDetectedRef = useRef(onDetected);
   onDetectedRef.current = onDetected;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const lastScanRef = useRef<{ code: string; at: number }>({ code: "", at: 0 });
+  const streakRef = useRef<{ code: string; count: number }>({ code: "", count: 0 });
+
   const [manualCode, setManualCode] = useState("");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -68,6 +109,7 @@ export default function BarcodeScannerModal({
       setCameraActive(false);
       setCameraError(null);
       setLastDetected(null);
+      streakRef.current = { code: "", count: 0 };
       return;
     }
 
@@ -75,96 +117,108 @@ export default function BarcodeScannerModal({
     document.body.style.overflow = "hidden";
 
     let cancelled = false;
+    let quaggaMod: any = null;
+
     const focusTimer = setTimeout(() => {
       if (window.matchMedia?.("(pointer: fine)").matches) {
         inputRef.current?.focus();
       }
     }, 180);
 
-    const stopScanner = async () => {
-      const instance = scannerRef.current;
-      scannerRef.current = null;
-      if (!instance) return;
+    const stopQuagga = () => {
+      if (!quaggaMod) return;
       try {
-        if (instance.isScanning) {
-          await instance.stop();
-        }
+        quaggaMod.offDetected();
       } catch {
-        // Ignore stop errors
+        // ignore
       }
       try {
-        instance.clear();
+        quaggaMod.stop();
       } catch {
-        // Ignore clear errors
+        // ignore
       }
     };
 
     const startCamera = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          setCameraError("A câmara ao vivo não está disponível neste navegador. Usa 'Tirar foto do código' abaixo.");
+          setCameraError("A câmara ao vivo não está disponível neste navegador. Usa o leitor USB ou digita o código.");
           return;
         }
+        const target = viewportRef.current;
+        if (!target) return;
 
-        const mod = await import("html5-qrcode");
+        const mod = await import("@ericblade/quagga2");
         if (cancelled) return;
+        const Quagga = (mod as any).default || mod;
+        quaggaMod = Quagga;
 
-        const { Html5Qrcode: Html5QrcodeClass, Html5QrcodeSupportedFormats } = mod;
-        const formatsToSupport = [
-          Html5QrcodeSupportedFormats.EAN_13,
-          Html5QrcodeSupportedFormats.EAN_8,
-          Html5QrcodeSupportedFormats.UPC_A,
-          Html5QrcodeSupportedFormats.UPC_E,
-          Html5QrcodeSupportedFormats.CODE_128,
-          Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.CODE_93,
-          Html5QrcodeSupportedFormats.ITF,
-          Html5QrcodeSupportedFormats.CODABAR,
-          Html5QrcodeSupportedFormats.QR_CODE,
-        ];
-
-        const scanner = new Html5QrcodeClass(containerId, {
-          formatsToSupport,
-          verbose: false,
-          experimentalFeatures: { useBarCodeDetectorIfSupported: true },
-        });
-        scannerRef.current = scanner;
-
-        await scanner.start(
-          { facingMode: "environment" },
-          {
-            fps: 10,
-            qrbox: (viewfinderWidth: number, viewfinderHeight: number) => {
-              const width = Math.max(180, Math.floor(viewfinderWidth * 0.9));
-              const height = Math.max(96, Math.floor(viewfinderHeight * 0.48));
-              return { width, height };
+        await new Promise<void>((resolve, reject) => {
+          Quagga.init(
+            {
+              inputStream: {
+                type: "LiveStream",
+                target,
+                constraints: {
+                  facingMode: "environment",
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                },
+              },
+              locator: {
+                patchSize: "medium",
+                halfSample: true,
+              },
+              numOfWorkers: navigator.hardwareConcurrency ? Math.min(2, navigator.hardwareConcurrency) : 1,
+              frequency: 10,
+              decoder: {
+                readers: QUAGGA_READERS,
+              },
+              locate: true,
             },
-            disableFlip: true,
-          },
-          (decodedText: string) => {
-            if (cancelled) return;
-            emitCode(decodedText);
-          },
-          () => {
-            // Frame without barcode — keep scanning
-          },
-        );
+            (err: any) => {
+              if (err) reject(err);
+              else resolve();
+            },
+          );
+        });
 
         if (cancelled) {
-          await stopScanner();
+          stopQuagga();
           return;
         }
+
+        Quagga.onDetected((result: any) => {
+          if (cancelled) return;
+          const code = String(result?.codeResult?.code || "").trim();
+          if (code.length < 4) return;
+          const avgErr = getAverageError(result?.codeResult?.decodedCodes);
+          if (avgErr > 0.25) return;
+
+          // Require 2 consistent reads to avoid misreading random digits
+          if (streakRef.current.code === code) {
+            streakRef.current.count += 1;
+          } else {
+            streakRef.current = { code, count: 1 };
+          }
+          if (streakRef.current.count >= 2 || avgErr < 0.1) {
+            streakRef.current = { code: "", count: 0 };
+            emitCode(code);
+          }
+        });
+
+        Quagga.start();
         setCameraActive(true);
         setCameraError(null);
       } catch (err) {
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : String(err || "");
         if (/permission|denied|notallowed/i.test(msg)) {
-          setCameraError("Permissão da câmara recusada. Permite o acesso ou usa 'Tirar foto do código' abaixo.");
+          setCameraError("Permissão da câmara recusada. Permite o acesso ou usa 'Tirar foto do código'.");
         } else if (/notfound|no camera|requested device/i.test(msg)) {
-          setCameraError("Nenhuma câmara detetada. Usa 'Tirar foto do código' ou o leitor USB / Bluetooth.");
+          setCameraError("Nenhuma câmara detetada. Usa o leitor USB/Bluetooth ou digita o código abaixo.");
         } else {
-          setCameraError("Não foi possível iniciar a câmara ao vivo. Tenta 'Tirar foto do código' abaixo.");
+          setCameraError("Não foi possível iniciar a câmara ao vivo. Tenta novamente ou tira uma foto.");
         }
       }
     };
@@ -175,10 +229,10 @@ export default function BarcodeScannerModal({
       cancelled = true;
       clearTimeout(focusTimer);
       document.body.style.overflow = prevOverflow;
-      void stopScanner();
+      stopQuagga();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, containerId, continuous, retryTick]);
+  }, [open, continuous, retryTick]);
 
   const handlePhotoCapture = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -187,45 +241,36 @@ export default function BarcodeScannerModal({
     setDecodingPhoto(true);
     setCameraError(null);
     try {
-      const mod = await import("html5-qrcode");
-      const { Html5Qrcode: Html5QrcodeClass, Html5QrcodeSupportedFormats } = mod;
-      const tempId = `${containerId}-file`;
-      let tempEl = document.getElementById(tempId);
-      if (!tempEl) {
-        tempEl = document.createElement("div");
-        tempEl.id = tempId;
-        tempEl.style.display = "none";
-        document.body.appendChild(tempEl);
-      }
-      const decoder = new Html5QrcodeClass(tempId, {
-        formatsToSupport: [
-          Html5QrcodeSupportedFormats.EAN_13,
-          Html5QrcodeSupportedFormats.EAN_8,
-          Html5QrcodeSupportedFormats.UPC_A,
-          Html5QrcodeSupportedFormats.UPC_E,
-          Html5QrcodeSupportedFormats.CODE_128,
-          Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.CODE_93,
-          Html5QrcodeSupportedFormats.ITF,
-          Html5QrcodeSupportedFormats.CODABAR,
-          Html5QrcodeSupportedFormats.QR_CODE,
-        ],
-        verbose: false,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+      const dataUrl = await fileToResizedDataUrl(file, 1024);
+      const mod = await import("@ericblade/quagga2");
+      const Quagga = (mod as any).default || mod;
+
+      const decoded = await new Promise<string | null>((resolve) => {
+        Quagga.decodeSingle(
+          {
+            src: dataUrl,
+            numOfWorkers: 0,
+            inputStream: { size: 1024 },
+            locator: { patchSize: "large", halfSample: false },
+            decoder: { readers: QUAGGA_READERS },
+            locate: true,
+          },
+          (result: any) => {
+            const code = result?.codeResult?.code;
+            resolve(code && String(code).trim().length >= 4 ? String(code).trim() : null);
+          },
+        );
       });
-      const decoded = await decoder.scanFile(file, false);
-      try {
-        decoder.clear();
-      } catch {
-        // ignore
-      }
-      tempEl.remove();
+
       if (decoded) {
         emitCode(decoded);
+      } else {
+        playScanBeep(false);
+        setCameraError("Não encontrei as barras nessa foto. Aproxima mais, foca bem nas linhas pretas e evita reflexo.");
       }
     } catch {
       playScanBeep(false);
-      setCameraError("Não consegui ler o código na foto. Tira uma foto mais perto, reta e com boa luz.");
+      setCameraError("Erro ao processar a foto. Tenta novamente ou digita o número abaixo.");
     } finally {
       setDecodingPhoto(false);
     }
@@ -264,14 +309,21 @@ export default function BarcodeScannerModal({
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-3.5">
           <div className="relative w-full min-h-[240px] rounded-2xl bg-slate-950 overflow-hidden flex items-center justify-center">
             <div
-              id={containerId}
-              className={`w-full [&_video]:w-full [&_video]:h-auto [&_video]:max-h-[340px] [&_video]:block [&_img]:hidden ${
+              ref={viewportRef}
+              className={`w-full relative [&_video]:w-full [&_video]:h-auto [&_video]:max-h-[320px] [&_video]:block [&_canvas]:absolute [&_canvas]:inset-0 [&_canvas]:w-full [&_canvas]:h-full ${
                 cameraActive ? "opacity-100" : "opacity-0"
               }`}
             />
+            {cameraActive && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="w-[86%] h-20 rounded-xl border-2 border-emerald-400/90 relative">
+                  <div className="absolute left-2 right-2 top-1/2 h-0.5 bg-emerald-400 animate-pulse" />
+                </div>
+              </div>
+            )}
             {!cameraActive && !cameraError && (
               <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-300 gap-2 pointer-events-none">
                 <Camera size={28} className="animate-pulse" />
@@ -279,7 +331,7 @@ export default function BarcodeScannerModal({
               </div>
             )}
             {cameraError && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6 gap-3 text-slate-200">
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6 gap-3 text-slate-200 bg-slate-950/90">
                 <AlertCircle size={26} className="text-amber-400" />
                 <p className="text-xs leading-relaxed">{cameraError}</p>
                 <Button
@@ -308,10 +360,10 @@ export default function BarcodeScannerModal({
             variant="outline"
             disabled={decodingPhoto}
             onClick={() => fileInputRef.current?.click()}
-            className="w-full h-11 rounded-xl border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 font-semibold"
+            className="w-full h-10 rounded-xl border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 font-semibold text-xs"
           >
-            <ImagePlus size={16} className="mr-2" />
-            {decodingPhoto ? "A ler código da foto…" : "Tirar foto do código (mais preciso)"}
+            <ImagePlus size={15} className="mr-1.5" />
+            {decodingPhoto ? "A ler barras da foto…" : "Alternativa: tirar foto do código"}
           </Button>
 
           {continuous && lastDetected && (

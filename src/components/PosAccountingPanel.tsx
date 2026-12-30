@@ -255,11 +255,11 @@ export default function PosAccountingPanel() {
             Controlo contabilístico de turno de caixa, reforços/sangrias e faturação a crédito.
           </CardDescription>
         </div>
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 gap-1 shrink-0">
+        <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl bg-slate-100 p-1 gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setTab("shift")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors text-center ${
               tab === "shift" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -268,7 +268,7 @@ export default function PosAccountingPanel() {
           <button
             type="button"
             onClick={() => setTab("receivables")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+            className={`px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors text-center ${
               tab === "receivables" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-700"
             }`}
           >
@@ -311,32 +311,32 @@ export default function PosAccountingPanel() {
           ) : (
             <div className="space-y-4">
               {/* KPI strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Fundo Inicial</p>
-                  <p className="font-black text-slate-900 mt-0.5">{fmtMt(shiftData.summary?.opening_float ?? 0)}</p>
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Fundo Inicial</p>
+                  <p className="font-black text-slate-900 mt-0.5 truncate">{fmtMt(shiftData.summary?.opening_float ?? 0)}</p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Vendas Numerário</p>
-                  <p className="font-black text-emerald-700 mt-0.5">{fmtMt(shiftData.summary?.cash_sales_total ?? 0)}</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Vendas Numerário</p>
+                  <p className="font-black text-emerald-700 mt-0.5 truncate">{fmtMt(shiftData.summary?.cash_sales_total ?? 0)}</p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Reforços</p>
-                  <p className="font-black text-blue-700 mt-0.5">+{fmtMt(shiftData.summary?.supplies_total ?? 0)}</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Reforços</p>
+                  <p className="font-black text-blue-700 mt-0.5 truncate">+{fmtMt(shiftData.summary?.supplies_total ?? 0)}</p>
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <p className="text-[10px] font-bold uppercase text-slate-400">Sangrias / Desp.</p>
-                  <p className="font-black text-rose-700 mt-0.5">-{fmtMt(shiftData.summary?.withdrawals_total ?? 0)}</p>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Sangrias / Desp.</p>
+                  <p className="font-black text-rose-700 mt-0.5 truncate">-{fmtMt(shiftData.summary?.withdrawals_total ?? 0)}</p>
                 </div>
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-                  <p className="text-[10px] font-bold uppercase text-emerald-700">Saldo Esperado</p>
-                  <p className="font-black text-emerald-900 mt-0.5">{fmtMt(shiftData.summary?.expected_cash ?? 0)}</p>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 min-w-0 col-span-2 md:col-span-1">
+                  <p className="text-[10px] font-bold uppercase text-emerald-700 truncate">Saldo Esperado</p>
+                  <p className="font-black text-emerald-900 mt-0.5 truncate">{fmtMt(shiftData.summary?.expected_cash ?? 0)}</p>
                 </div>
               </div>
 
               {/* Register supply / withdrawal */}
-              <div className="rounded-xl border border-slate-200 p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                <div className="sm:col-span-3 space-y-1">
+              <div className="rounded-xl border border-slate-200 p-3.5 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                <div className="md:col-span-3 space-y-1">
                   <label className="text-[11px] font-semibold text-slate-600">Natureza</label>
                   <select
                     value={movType}
@@ -347,7 +347,7 @@ export default function PosAccountingPanel() {
                     <option value="supply">Reforço de Caixa</option>
                   </select>
                 </div>
-                <div className="sm:col-span-2 space-y-1">
+                <div className="md:col-span-2 space-y-1">
                   <label className="text-[11px] font-semibold text-slate-600">Valor (MT)</label>
                   <Input
                     type="number"
@@ -358,7 +358,7 @@ export default function PosAccountingPanel() {
                     className="rounded-xl"
                   />
                 </div>
-                <div className="sm:col-span-5 space-y-1">
+                <div className="md:col-span-5 space-y-1">
                   <label className="text-[11px] font-semibold text-slate-600">Descrição / Rubrica</label>
                   <Input
                     placeholder="Ex.: Troco adicional, compra de sacos..."
@@ -367,7 +367,7 @@ export default function PosAccountingPanel() {
                     className="rounded-xl"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="md:col-span-2">
                   <Button onClick={() => void handleAddMovement()} disabled={busy} variant="outline" className="w-full rounded-xl font-bold">
                     Registar
                   </Button>
