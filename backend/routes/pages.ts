@@ -1,9 +1,27 @@
 import express from "express";
-import { randomBytes } from "node:crypto";
+import multer from "multer";
+import path from "node:path";
+import fs from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { AuthRequest } from "../middleware/auth.ts";
 import { canUsePlanFeature } from "../middleware/planGuard.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
+
+const pagesUploadsDir = path.join(process.cwd(), "uploads");
+if (!fs.existsSync(pagesUploadsDir)) {
+  try { fs.mkdirSync(pagesUploadsDir, { recursive: true }); } catch {}
+}
+
+const coverImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (/^image\/(jpeg|png|webp)$/i.test(file.mimetype)) cb(null, true);
+    else cb(new Error("Usa JPEG, PNG ou WebP até 5 MB."));
+  },
+}).single("cover");
 
 const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
@@ -300,6 +318,35 @@ pagesRouter.put("/settings", async (req: AuthRequest, res) => {
   }
 });
 
+pagesRouter.post("/upload-cover", (req, res, next) => {
+  coverImageUpload(req, res, (err) => {
+    if (err) {
+      res.status(err.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
+        success: false,
+        error: "Imagem inválida. Usa JPEG, PNG ou WebP até 5 MB.",
+      });
+      return;
+    }
+    next();
+  });
+}, async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
+  if (!req.file) return res.status(400).json({ success: false, error: "Seleciona uma imagem." });
+  try {
+    const ext = req.file.mimetype === "image/png" ? ".png" : req.file.mimetype === "image/webp" ? ".webp" : ".jpg";
+    const filename = `cover-${userId}-${randomUUID()}${ext}`;
+    await fs.promises.writeFile(path.join(pagesUploadsDir, filename), req.file.buffer);
+    const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+    const host = req.headers["x-forwarded-host"] || req.get("host");
+    const url = `${protocol}://${host}/uploads/${filename}`;
+    return res.json({ success: true, data: { url } });
+  } catch (err: any) {
+    console.error("[Pages] upload-cover error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Não foi possível guardar a imagem de capa." });
+  }
+});
+
 pagesRouter.get("/products", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
   if (!userId) return res.status(401).json({ success: false, error: "Não autenticado." });
@@ -559,13 +606,22 @@ pagesRouter.get("/preview", async (req: AuthRequest, res) => {
 // =============================================================================
 export const publicPagesRouter = express.Router();
 
-// 60s in-memory cache for public store pages to relieve Supabase reads
+// 60s in-memory cache for public store & product pages to relieve Supabase reads
 const PUBLIC_PAGE_CACHE_TTL_MS = 60_000;
 const publicPageCache = new Map<string, { payload: any; expiresAt: number }>();
+const publicProductCache = new Map<string, { payload: any; expiresAt: number }>();
 
 export function invalidatePublicPageCache(slug?: string) {
-  if (slug) publicPageCache.delete(normalizeSlug(slug));
-  else publicPageCache.clear();
+  if (slug) {
+    const clean = normalizeSlug(slug);
+    publicPageCache.delete(clean);
+    for (const k of Array.from(publicProductCache.keys())) {
+      if (k.startsWith(`${clean}:`)) publicProductCache.delete(k);
+    }
+  } else {
+    publicPageCache.clear();
+    publicProductCache.clear();
+  }
 }
 
 publicPagesRouter.get("/:slug", async (req, res) => {
@@ -653,11 +709,108 @@ publicPagesRouter.get("/:slug", async (req, res) => {
   }
 });
 
+publicPagesRouter.get("/:slug/orders/:orderNumber", async (req, res) => {
+  const slug = normalizeSlug(req.params.slug);
+  const orderNumber = String(req.params.orderNumber || "").trim().toUpperCase();
+  if (!SLUG_RE.test(slug) || !/^[A-Z0-9-]{4,32}$/.test(orderNumber)) {
+    return res.status(404).json({ success: false, error: "Pedido não encontrado." });
+  }
+  try {
+    const { data: store } = await supabaseAdmin
+      .from("store_pages")
+      .select("user_id, display_name, slug, whatsapp_phone, theme_color")
+      .eq("slug", slug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (!store) return res.status(404).json({ success: false, error: "Loja não encontrada." });
+
+    const { data: order } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, status, total_amount, currency, created_at, updated_at, fulfilled_at, order_items(product_name, quantity)")
+      .eq("user_id", store.user_id)
+      .ilike("order_number", orderNumber)
+      .limit(1)
+      .maybeSingle();
+    if (!order) return res.status(404).json({ success: false, error: "Pedido não encontrado nesta loja." });
+
+    const { data: ops } = await supabaseAdmin
+      .from("agent_operations")
+      .select("step, description, created_at")
+      .eq("order_id", order.id)
+      .eq("user_id", store.user_id)
+      .order("created_at", { ascending: true });
+
+    const stepLabels: Record<string, string> = {
+      order_created: "Pedido recebido",
+      verification_pending: "Pagamento em verificação",
+      admin_approved: "Pagamento confirmado",
+      delivery_preparing: "A preparar",
+      delivery_ready_for_pickup: "Pronto para levantamento",
+      delivery_in_transit: "Em transporte (delivery)",
+      delivery_delivered: "Entregue",
+      fulfilled: "Entregue",
+      order_cancelled: "Cancelado",
+    };
+
+    const stageOrder = ["delivery_preparing", "delivery_ready_for_pickup", "delivery_in_transit", "delivery_delivered", "fulfilled"];
+    let deliveryStage = "received";
+    if (order.status === "paid") deliveryStage = "paid";
+    if (order.status === "fulfilled") deliveryStage = "delivered";
+    if (order.status === "cancelled") deliveryStage = "cancelled";
+    for (const ev of ops ?? []) {
+      if (stageOrder.includes(ev.step)) {
+        deliveryStage =
+          ev.step === "delivery_preparing"
+            ? "preparing"
+            : ev.step === "delivery_ready_for_pickup"
+              ? "ready_for_pickup"
+              : ev.step === "delivery_in_transit"
+                ? "in_transit"
+                : "delivered";
+      }
+    }
+
+    return res.json({
+      success: true,
+      data: {
+        storeName: store.display_name,
+        orderNumber: order.order_number,
+        status: order.status,
+        deliveryStage,
+        totalAmount: Number(order.total_amount ?? 0),
+        currency: order.currency || "MT",
+        createdAt: order.created_at,
+        updatedAt: order.updated_at || order.fulfilled_at || order.created_at,
+        items: (order.order_items ?? []).map((it: any) => ({
+          name: String(it.product_name || ""),
+          quantity: Number(it.quantity || 1),
+        })),
+        timeline: (ops ?? [])
+          .filter((ev) => Object.hasOwn(stepLabels, ev.step))
+          .map((ev) => ({
+            step: ev.step,
+            label: stepLabels[ev.step],
+            at: ev.created_at,
+          })),
+      },
+    });
+  } catch (err: any) {
+    console.error("[PublicPages] GET /:slug/orders/:orderNumber error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao consultar estado do pedido." });
+  }
+});
+
 publicPagesRouter.get("/:slug/:productSlug", async (req, res) => {
   const slug = normalizeSlug(req.params.slug);
   const productSlug = normalizeSlug(req.params.productSlug);
   if (!SLUG_RE.test(slug) || !productSlug) {
     return res.status(404).json({ success: false, error: "Produto não encontrado." });
+  }
+
+  const productCacheKey = `${slug}:${productSlug}`;
+  const cachedProduct = publicProductCache.get(productCacheKey);
+  if (cachedProduct && Date.now() < cachedProduct.expiresAt) {
+    return res.json(cachedProduct.payload);
   }
 
   try {
@@ -708,7 +861,7 @@ publicPagesRouter.get("/:slug/:productSlug", async (req, res) => {
     }
 
     const { user_id: _omit, ...publicStore } = store as any;
-    return res.json({
+    const prodPayload = {
       success: true,
       data: {
         store: publicStore,
@@ -728,7 +881,9 @@ publicPagesRouter.get("/:slug/:productSlug", async (req, res) => {
           ...publicStockLabel(product),
         },
       },
-    });
+    };
+    publicProductCache.set(productCacheKey, { payload: prodPayload, expiresAt: Date.now() + PUBLIC_PAGE_CACHE_TTL_MS });
+    return res.json(prodPayload);
   } catch (err: any) {
     console.error("[PublicPages] GET /:slug/:productSlug error:", err?.message || err);
     return res.status(500).json({ success: false, error: "Erro ao carregar produto." });
@@ -917,6 +1072,25 @@ publicPagesRouter.post("/:slug/orders", async (req, res) => {
     const whatsappUrl = storePhone
       ? `https://wa.me/${storePhone}?text=${encodeURIComponent(waMessage)}`
       : null;
+
+    // Non-blocking WhatsApp alert to the seller so no web order is missed
+    void (async () => {
+      try {
+        if (whatsappManager.getSession(store.user_id)?.status !== "connected") return;
+        const me = whatsappManager.getMe(store.user_id);
+        const ownerDigits = storePhone || (me?.id ? me.id.split(":")[0].replace(/\D/g, "") : "");
+        if (!ownerDigits) return;
+        const sellerAlert =
+          `🛒 *Novo pedido na tua loja (${store.display_name})!*\n\n` +
+          `Pedido: *${order.order_number}*\n` +
+          `${summaryLines.join("\n")}\n\n` +
+          `*Total: ${totalAmount.toLocaleString("pt-MZ")} ${currency}*\n` +
+          `${extraLines.join("\n")}`;
+        await whatsappManager.sendMessage(store.user_id, `${ownerDigits}@s.whatsapp.net`, sellerAlert);
+      } catch (notifyErr) {
+        console.warn("[PublicPages] Seller WhatsApp alert skipped:", (notifyErr as Error)?.message || notifyErr);
+      }
+    })();
 
     return res.status(201).json({
       success: true,

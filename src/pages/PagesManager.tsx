@@ -16,6 +16,7 @@ import {
   MessageCircle,
   Monitor,
   Navigation,
+  Printer,
   QrCode,
   Save,
   ShoppingBag,
@@ -108,6 +109,8 @@ export default function PagesManager() {
   const [slugTouched, setSlugTouched] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<StoreSettingsForm>({
     slug: "",
@@ -641,13 +644,58 @@ export default function PagesManager() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
             <div className="space-y-1 sm:col-span-2">
-              <label className="text-xs font-semibold text-slate-600 block">Imagem de capa / Banner (URL opcional)</label>
-              <Input
-                value={form.cover_image_url}
-                onChange={(e) => setForm((p) => ({ ...p, cover_image_url: e.target.value }))}
-                placeholder="https://... (deixa vazio para usar o gradiente automático)"
-                className="rounded-xl"
-              />
+              <label className="text-xs font-semibold text-slate-600 block">Imagem de capa / Banner (opcional)</label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  value={form.cover_image_url}
+                  onChange={(e) => setForm((p) => ({ ...p, cover_image_url: e.target.value }))}
+                  placeholder="https://... ou envia do telemóvel/PC"
+                  className="rounded-xl flex-1"
+                />
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    if (file.size > 5 * 1024 * 1024) {
+                      toast.error("A imagem de capa deve ter no máximo 5 MB.");
+                      return;
+                    }
+                    setUploadingCover(true);
+                    try {
+                      const fd = new FormData();
+                      fd.append("cover", file);
+                      const res = await apiFetch("/api/pages/upload-cover", { method: "POST", body: fd });
+                      if (!res?.success || !res?.data?.url) throw new Error(res?.error || "Erro no upload.");
+                      setForm((p) => ({ ...p, cover_image_url: String(res.data.url) }));
+                      toast.success("Capa carregada! Clica em Guardar para publicar.");
+                    } catch (err: any) {
+                      toast.error(err?.message || "Não foi possível carregar a capa.");
+                    } finally {
+                      setUploadingCover(false);
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={uploadingCover}
+                  onClick={() => coverInputRef.current?.click()}
+                  className="rounded-xl border-emerald-200 text-emerald-700 hover:bg-emerald-50 font-semibold shrink-0"
+                >
+                  <ImagePlus size={15} className="mr-1.5" />
+                  {uploadingCover ? "A enviar…" : "Enviar capa"}
+                </Button>
+              </div>
+              {form.cover_image_url && (
+                <div className="relative mt-2 h-24 rounded-xl overflow-hidden border border-slate-200">
+                  <img src={form.cover_image_url} alt="Pré-visualização da capa" className="w-full h-full object-cover" />
+                </div>
+              )}
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-600 flex items-center gap-1">
@@ -1217,6 +1265,49 @@ export default function PagesManager() {
                 <Download size={13} className="mr-1.5" /> Descarregar PNG
               </Button>
             </div>
+            <Button
+              variant="outline"
+              onClick={() => {
+                const canvas = document.getElementById("agentx-store-qr") as HTMLCanvasElement | null;
+                if (!canvas) return;
+                const qrDataUrl = canvas.toDataURL("image/png");
+                const win = window.open("", "_blank", "width=640,height=820");
+                if (!win) {
+                  toast.error("Permite pop-ups para imprimir o cartão QR.");
+                  return;
+                }
+                const storeTitle = (form.display_name || "A Nossa Loja").replace(/</g, "&lt;");
+                const logoHtml = form.logo_url
+                  ? `<img src="${form.logo_url}" style="width:72px;height:72px;border-radius:18px;object-fit:cover;margin-bottom:12px;" />`
+                  : "";
+                const safeColor = /^#[0-9a-f]{3,8}$/i.test(form.theme_color) ? form.theme_color : "#10b981";
+                win.document.write(`<!doctype html><html><head><title>Cartão QR — ${storeTitle}</title>
+                  <style>
+                    body{font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f8fafc;color:#0f172a;}
+                    .card{width:380px;padding:36px 28px;background:#fff;border-radius:28px;border:3px solid ${safeColor};text-align:center;box-shadow:0 20px 50px rgba(15,23,42,.08);}
+                    .tag{display:inline-block;padding:6px 14px;border-radius:999px;background:${safeColor}18;color:${safeColor};font-size:12px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;margin-bottom:18px;}
+                    h1{margin:0 0 6px;font-size:26px;font-weight:900;}
+                    p{margin:0 0 22px;color:#475569;font-size:14px;line-height:1.45;}
+                    .qr{display:inline-block;padding:16px;border-radius:20px;border:2px dashed #cbd5e1;margin-bottom:16px;}
+                    .url{font-family:ui-monospace,monospace;font-size:12px;color:#64748b;word-break:break-all;}
+                    @media print{body{background:#fff;}.card{box-shadow:none;}}
+                  </style></head><body>
+                  <div class="card">
+                    ${logoHtml}
+                    <h1>${storeTitle}</h1>
+                    <div class="tag">Catálogo & Pedidos WhatsApp</div>
+                    <p>Aponta a câmara do telemóvel para ver os produtos, preços e pedir direto pelo WhatsApp.</p>
+                    <div class="qr"><img src="${qrDataUrl}" width="220" height="220" /></div>
+                    <div class="url">${publicUrl}</div>
+                  </div>
+                  <script>setTimeout(()=>window.print(),300)</script>
+                </body></html>`);
+                win.document.close();
+              }}
+              className="w-full rounded-xl border-slate-200 text-slate-800 hover:bg-slate-50 font-bold text-xs"
+            >
+              <Printer size={13} className="mr-1.5" /> Imprimir cartão QR (Balcão / Mesa)
+            </Button>
           </div>
         </div>
       )}

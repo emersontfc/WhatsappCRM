@@ -11,13 +11,16 @@ import {
   Navigation,
   Plus,
   Search,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Store,
   Trash2,
+  Truck,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { apiFetch, resolveApiUrl } from "../lib/api";
 
 interface PublicStore {
@@ -97,7 +100,91 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
 
   const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("Todas");
-  const [cart, setCart] = useState<Record<string, number>>({});
+  const [cart, setCart] = useState<Record<string, number>>(() => {
+    if (preview || !slug) return {};
+    try {
+      const raw = localStorage.getItem(`agentx_cart_${slug}`);
+      return raw ? (JSON.parse(raw) as Record<string, number>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [sortBy, setSortBy] = useState<"default" | "price_asc" | "price_desc" | "name_asc">("default");
+  const [trackOpen, setTrackOpen] = useState(false);
+  const [trackInput, setTrackInput] = useState("");
+  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackError, setTrackError] = useState<string | null>(null);
+  const [trackData, setTrackData] = useState<{
+    orderNumber: string;
+    status: string;
+    deliveryStage: string;
+    totalAmount: number;
+    currency: string;
+    updatedAt: string;
+    items: Array<{ name: string; quantity: number }>;
+    timeline: Array<{ step: string; label: string; at: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (preview || !slug) return;
+    try {
+      localStorage.setItem(`agentx_cart_${slug}`, JSON.stringify(cart));
+    } catch {}
+  }, [cart, slug, preview]);
+
+  const fetchOrderTrack = async (rawOrderNumber: string) => {
+    const num = rawOrderNumber.trim().toUpperCase();
+    if (!num || !slug) return;
+    setTrackLoading(true);
+    setTrackError(null);
+    setTrackData(null);
+    try {
+      const res = await fetch(
+        resolveApiUrl(`/api/public/pages/${encodeURIComponent(slug)}/orders/${encodeURIComponent(num)}`)
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.success || !json?.data) {
+        setTrackError(json?.error || "Pedido não encontrado.");
+        return;
+      }
+      setTrackData(json.data);
+    } catch {
+      setTrackError("Não foi possível consultar o estado do pedido.");
+    } finally {
+      setTrackLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (preview || !slug) return;
+    const params = new URLSearchParams(window.location.search);
+    const num = params.get("pedido")?.trim();
+    if (num) {
+      setTrackInput(num.toUpperCase());
+      setTrackOpen(true);
+      void fetchOrderTrack(num);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug, preview]);
+
+  const handleShareStore = async () => {
+    const shareUrl = window.location.href;
+    const title = store?.display_name || "Loja Online";
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text: store?.tagline || title, url: shareUrl });
+        return;
+      }
+    } catch {
+      // Fall through to clipboard
+    }
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success("Link copiado para partilhar!");
+    } catch {
+      toast.info(shareUrl);
+    }
+  };
   const [singleQty, setSingleQty] = useState(1);
   const [ordering, setOrdering] = useState(false);
   const [previewProduct, setPreviewProduct] = useState<PublicProduct | null>(null);
@@ -177,12 +264,16 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
 
   const filteredProducts = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return products.filter((p) => {
+    const list = products.filter((p) => {
       const catOk = activeCategory === "Todas" || (p.category || "Geral") === activeCategory;
       const qOk = !term || p.name.toLowerCase().includes(term) || p.description.toLowerCase().includes(term);
       return catOk && qOk;
     });
-  }, [products, query, activeCategory]);
+    if (sortBy === "price_asc") return [...list].sort((a, b) => a.price - b.price);
+    if (sortBy === "price_desc") return [...list].sort((a, b) => b.price - a.price);
+    if (sortBy === "name_asc") return [...list].sort((a, b) => a.name.localeCompare(b.name, "pt"));
+    return list;
+  }, [products, query, activeCategory, sortBy]);
 
   const groupedByCategory = useMemo(() => {
     const map = new Map<string, PublicProduct[]>();
@@ -977,18 +1068,53 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
           </div>
         )}
 
-        {/* Search & Categories */}
+        {/* Search, Sort, Track & Share */}
         {products.length > 0 && (
           <div className="space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-              <input
-                type="text"
-                placeholder="Pesquisar produto..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="w-full h-11 pl-10 pr-4 rounded-2xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                <input
+                  type="text"
+                  placeholder="Pesquisar produto..."
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="w-full h-11 pl-10 pr-4 rounded-2xl bg-white border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+              </div>
+              <div className="flex gap-2">
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  aria-label="Ordenar produtos"
+                  className="h-11 px-3 rounded-2xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 flex-1 sm:flex-none"
+                >
+                  <option value="default">Ordenar</option>
+                  <option value="price_asc">Menor preço</option>
+                  <option value="price_desc">Maior preço</option>
+                  <option value="name_asc">A–Z</option>
+                </select>
+                {!preview && (
+                  <button
+                    type="button"
+                    onClick={() => setTrackOpen(true)}
+                    className="h-11 px-3 rounded-2xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 shrink-0"
+                    title="Rastrear pedido"
+                  >
+                    <Truck size={15} className="text-emerald-600" />
+                    <span className="hidden sm:inline">Rastrear</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleShareStore()}
+                  className="h-11 w-11 rounded-2xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center justify-center shrink-0"
+                  title="Partilhar loja"
+                  aria-label="Partilhar loja"
+                >
+                  <Share2 size={15} />
+                </button>
+              </div>
             </div>
             {categories.length > 2 && (
               <div className="flex items-center gap-2 overflow-x-auto pb-1">
@@ -1200,6 +1326,97 @@ export default function PublicStorePage({ preview = false }: { preview?: boolean
         </div>
       )}
       {checkoutModal}
+
+      {trackOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm p-0 sm:p-4"
+          onClick={() => setTrackOpen(false)}
+        >
+          <div
+            className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                  <Truck size={18} style={{ color: theme }} /> Rastrear pedido
+                </h3>
+                <p className="text-xs text-slate-500">Insere o código do pedido (ex.: WEB-A1B2C3).</p>
+              </div>
+              <button type="button" onClick={() => setTrackOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X size={18} />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void fetchOrderTrack(trackInput);
+              }}
+              className="flex gap-2"
+            >
+              <input
+                type="text"
+                value={trackInput}
+                onChange={(e) => setTrackInput(e.target.value.toUpperCase())}
+                placeholder="Ex.: WEB-A1B2C3"
+                className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              />
+              <button
+                type="submit"
+                disabled={trackLoading || !trackInput.trim()}
+                className="h-11 px-4 rounded-xl text-white font-bold text-xs disabled:opacity-50"
+                style={{ backgroundColor: theme }}
+              >
+                {trackLoading ? "A ver…" : "Ver"}
+              </button>
+            </form>
+            {trackError && <p className="text-xs font-semibold text-rose-600">{trackError}</p>}
+            {trackData && (
+              <div className="space-y-3 rounded-2xl bg-slate-50 border border-slate-200 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-black text-sm text-slate-900">{trackData.orderNumber}</span>
+                  <span
+                    className="px-2.5 py-1 rounded-full text-[11px] font-bold text-white"
+                    style={{ backgroundColor: theme }}
+                  >
+                    {trackData.deliveryStage === "delivered"
+                      ? "Entregue"
+                      : trackData.deliveryStage === "in_transit"
+                        ? "Em transporte (delivery)"
+                        : trackData.deliveryStage === "ready_for_pickup"
+                          ? "Pronto p/ levantamento"
+                          : trackData.deliveryStage === "preparing"
+                            ? "A preparar"
+                            : trackData.deliveryStage === "paid"
+                              ? "Pago"
+                              : trackData.deliveryStage === "cancelled"
+                                ? "Cancelado"
+                                : "Pedido recebido"}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600 space-y-1">
+                  {trackData.items.map((it, i) => (
+                    <div key={i}>• {it.quantity}x {it.name}</div>
+                  ))}
+                </div>
+                <div className="text-sm font-black text-slate-900 border-t border-slate-200 pt-2">
+                  Total: {trackData.totalAmount.toLocaleString("pt-MZ")} {trackData.currency}
+                </div>
+                {trackData.timeline.length > 0 && (
+                  <div className="border-t border-slate-200 pt-2 space-y-1.5">
+                    {trackData.timeline.map((ev, idx) => (
+                      <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
+                        <span className="font-semibold text-slate-800">{ev.label}</span>
+                        <span>{new Date(ev.at).toLocaleString("pt-MZ", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
