@@ -1609,7 +1609,10 @@ export class WhatsAppManager implements IWhatsAppTransport {
         for (const f of files) {
           if (f.endsWith(".json")) {
             const uid = f.replace(".json", "");
-            if (uid && uid.length > 5) userIds.add(uid);
+            // Only treat valid user UUID files as WhatsApp sessions (skip group_messages_*, group_pro_*, etc.)
+            if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uid)) {
+              userIds.add(uid);
+            }
           }
         }
       }
