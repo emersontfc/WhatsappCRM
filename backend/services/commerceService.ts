@@ -24,6 +24,38 @@ export interface CreateOrderParams {
 export const normalizeCatalogText = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 
+export type ManualDeliveryStage = "preparing" | "ready_for_pickup" | "in_transit" | "delivered";
+
+export const MANUAL_DELIVERY_STAGES: Record<ManualDeliveryStage, { label: string; shortLabel: string; step: string }> = {
+  preparing: { label: "A preparar", shortLabel: "Preparando", step: "delivery_preparing" },
+  ready_for_pickup: { label: "Pronto para levantamento", shortLabel: "Pronto p/ levantar", step: "delivery_ready_for_pickup" },
+  in_transit: { label: "Em transporte (delivery)", shortLabel: "No delivery", step: "delivery_in_transit" },
+  delivered: { label: "Entregue", shortLabel: "Entregue", step: "delivery_delivered" },
+};
+
+export function isManualDeliveryStage(value: unknown): value is ManualDeliveryStage {
+  return typeof value === "string" && Object.hasOwn(MANUAL_DELIVERY_STAGES, value);
+}
+
+function buildDeliveryStatusMessage(
+  stage: ManualDeliveryStage,
+  orderNumber: string,
+  note?: string | null,
+): string {
+  const cleanNote = typeof note === "string" ? note.trim().slice(0, 280) : "";
+  const noteBlock = cleanNote ? `\n\n_${cleanNote}_` : "";
+  switch (stage) {
+    case "preparing":
+      return `📦 *Atualização do pedido ${orderNumber}*\n\nO teu pedido já está *em preparação*! Assim que estiver pronto para sair, avisamos-te por aqui.${noteBlock}\n\nObrigado por comprares connosco! ✨`;
+    case "ready_for_pickup":
+      return `🛍️ *Pedido ${orderNumber} pronto!*\n\nO teu pedido já está *pronto para levantamento*.${noteBlock}\n\nQualquer dúvida, responde aqui no WhatsApp. ✨`;
+    case "in_transit":
+      return `🛵 *A caminho! Pedido ${orderNumber}*\n\nBoa notícia: o teu pedido já saiu com o nosso *entregador* (delivery)!${noteBlock}\n\nFica atento ao telefone para receberes a tua encomenda. ✨`;
+    case "delivered":
+      return `✅ *Entrega confirmada — Pedido ${orderNumber}*\n\nO teu pedido foi marcado como *entregue*! Esperamos que adores.${noteBlock}\n\nMuito obrigado pela preferência! Se precisares de alguma coisa, estamos sempre por aqui. 🙌`;
+  }
+}
+
 const sellerOperationDescriptions: Record<string, string> = {
   order_created: "Pedido criado. Aguarda pagamento.",
   verification_pending: "Pagamento em revisão pela equipa financeira.",
@@ -31,6 +63,10 @@ const sellerOperationDescriptions: Record<string, string> = {
   admin_rejected: "A equipa financeira reviu o comprovativo.",
   order_expired: "A reserva expirou.",
   order_cancelled: "Pedido cancelado.",
+  delivery_preparing: "Pedido em preparação.",
+  delivery_ready_for_pickup: "Pedido pronto para levantamento.",
+  delivery_in_transit: "Pedido em transporte com entregador (delivery).",
+  delivery_delivered: "Entrega confirmada ao cliente.",
   fulfilled: "Entrega registada."
 };
 
@@ -383,6 +419,90 @@ export class CommerceService {
     });
     void this.syncLeadStage(userId, order.contact_id ?? null, order.customer_phone, "venda_fechada", orderId);
     return { success: true, delivered: true };
+  }
+
+  /**
+   * Updates manual delivery stage for a paid order and notifies the customer via WhatsApp.
+   */
+  async updateDeliveryStatus(
+    orderId: string,
+    userId: string,
+    stage: ManualDeliveryStage,
+    note?: string | null,
+    team?: { actorId: string; organizationId: string },
+  ) {
+    const { data: order, error } = await supabaseAdmin
+      .from("orders")
+      .select("id, order_number, status, customer_phone, customer_name, contact_id")
+      .eq("id", orderId)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!order) return { success: false, status: 404, error: "Pedido não encontrado." };
+    if (order.status !== "paid" && order.status !== "fulfilled") {
+      return {
+        success: false,
+        status: 409,
+        error: "Confirma o pagamento antes de atualizar o estado de entrega.",
+      };
+    }
+
+    const meta = MANUAL_DELIVERY_STAGES[stage];
+    const cleanNote = typeof note === "string" ? note.trim().slice(0, 280) : "";
+    const phone = normalizeContactPhone(order.customer_phone);
+    let notified = false;
+    if (phone) {
+      try {
+        if (whatsappManager.getSession(userId)?.status === "connected") {
+          const text = buildDeliveryStatusMessage(stage, order.order_number, cleanNote);
+          const sent = await whatsappManager.sendMessage(userId, `${phone}@s.whatsapp.net`, text);
+          notified = Boolean(sent?.key?.id);
+        }
+      } catch (notifyErr) {
+        console.warn("[Commerce] Delivery status WhatsApp notification skipped:", (notifyErr as Error)?.message || notifyErr);
+      }
+    }
+
+    if (stage === "delivered" && order.status === "paid") {
+      const nowIso = new Date().toISOString();
+      await supabaseAdmin
+        .from("orders")
+        .update({ status: "fulfilled", fulfilled_at: nowIso, updated_at: nowIso, delivery_error: null })
+        .eq("id", orderId)
+        .eq("user_id", userId)
+        .eq("status", "paid");
+      void this.syncLeadStage(userId, order.contact_id ?? null, order.customer_phone, "venda_fechada", orderId);
+    }
+
+    const description = cleanNote
+      ? `${meta.label} — ${cleanNote}`
+      : `${meta.label}${notified ? " (cliente avisado no WhatsApp)" : " (sem envio WhatsApp)"}`;
+
+    await this.recordTimelineEvent({
+      userId,
+      orderId,
+      contactId: order.contact_id ?? undefined,
+      phone: order.customer_phone || "",
+      step: meta.step,
+      description,
+      metadata: {
+        deliveryStage: stage,
+        note: cleanNote || null,
+        whatsappNotified: notified,
+        ...(team ? { actorId: team.actorId } : {}),
+      },
+    });
+
+    return {
+      success: true,
+      stage,
+      label: meta.label,
+      notified,
+      orderStatus: stage === "delivered" ? "fulfilled" : order.status,
+      message: notified
+        ? `Estado atualizado para "${meta.label}" e cliente avisado no WhatsApp!`
+        : `Estado atualizado para "${meta.label}" (WhatsApp desligado — cliente não foi avisado).`,
+    };
   }
 
   private async syncLeadStage(

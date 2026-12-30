@@ -20,7 +20,8 @@ import {
   Tag,
   ArrowRight,
   MessageSquare,
-  Trash2
+  Trash2,
+  Truck
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId } from "../supabase";
@@ -297,6 +298,11 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const [confirmingDelivery, setConfirmingDelivery] = useState(false);
   const [deliveryReviewError, setDeliveryReviewError] = useState("");
   const deliveryDialog = useRef<HTMLDialogElement>(null);
+  const [deliveryTracker, setDeliveryTracker] = useState<Order | null>(null);
+  const [deliveryStage, setDeliveryStage] = useState<"preparing" | "ready_for_pickup" | "in_transit" | "delivered">("preparing");
+  const [deliveryNote, setDeliveryNote] = useState("");
+  const [sendingDeliveryStage, setSendingDeliveryStage] = useState(false);
+  const deliveryTrackerDialog = useRef<HTMLDialogElement>(null);
   const [cancellation, setCancellation] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [cancellationError, setCancellationError] = useState<{ message: string; blocked: boolean } | null>(null);
@@ -310,6 +316,12 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   useEffect(() => {
     if (deliveryReview && deliveryDialog.current && !deliveryDialog.current.open) deliveryDialog.current.showModal();
   }, [deliveryReview]);
+
+  useEffect(() => {
+    if (deliveryTracker && deliveryTrackerDialog.current && !deliveryTrackerDialog.current.open) {
+      deliveryTrackerDialog.current.showModal();
+    }
+  }, [deliveryTracker]);
   useEffect(() => {
     if (cancellation && cancellationDialog.current && !cancellationDialog.current.open) cancellationDialog.current.showModal();
   }, [cancellation]);
@@ -744,6 +756,26 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
     }
   };
 
+  async function submitDeliveryStage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!deliveryTracker || sendingDeliveryStage) return;
+    setSendingDeliveryStage(true);
+    try {
+      const result = await commerceFetch(`/api/commerce/orders/${deliveryTracker.id}/delivery/status`, {
+        method: "POST",
+        body: JSON.stringify({ stage: deliveryStage, note: deliveryNote.trim() || undefined }),
+      });
+      toast.success(result?.message || "Estado de entrega atualizado.");
+      setDeliveryTracker(null);
+      setDeliveryNote("");
+      await fetchData(true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o estado de entrega.");
+    } finally {
+      setSendingDeliveryStage(false);
+    }
+  }
+
   async function confirmDelivery(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!deliveryReview || confirmingDelivery || new FormData(event.currentTarget).get("received") !== "on") return;
@@ -1131,6 +1163,22 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                                 setCancellationError(null);
                                 setCancellation(order);
                               }}>Cancelar pedido</Button>}
+                            {canManageSales && (order.status === "paid" || order.status === "fulfilled") && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="whitespace-nowrap text-xs border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                                onClick={() => {
+                                  setDeliveryTracker(order);
+                                  setDeliveryStage(order.status === "fulfilled" ? "delivered" : "preparing");
+                                  setDeliveryNote("");
+                                }}
+                                title="Atualizar estado de entrega e avisar o cliente no WhatsApp"
+                              >
+                                <Truck size={13} className="mr-1" />
+                                Entrega
+                              </Button>
+                            )}
                             {(order.status === "paid" || order.status === "fulfilled") && (
                               <Button
                                 variant="outline"
@@ -1469,6 +1517,56 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="outline" disabled={rejecting} onClick={() => setRejection(null)}>Cancelar</Button>
             <Button type="submit" disabled={rejecting} className="bg-red-700 hover:bg-red-800">{rejecting ? "A rejeitar…" : "Rejeitar comprovativo"}</Button>
+          </div>
+        </form>
+      </dialog>}
+
+      {canManageSales && deliveryTracker && <dialog ref={deliveryTrackerDialog} aria-labelledby="delivery-tracker-title"
+        onCancel={(event) => { event.preventDefault(); if (!sendingDeliveryStage) setDeliveryTracker(null); }}
+        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-900/50">
+        <form onSubmit={submitDeliveryStage} className="grid gap-4">
+          <div>
+            <h2 id="delivery-tracker-title" className="text-lg font-bold">Estado de entrega — {deliveryTracker.order_number}</h2>
+            <p className="text-xs text-slate-500 mt-0.5">O bot envia automaticamente uma mensagem elegante para o cliente no WhatsApp.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-2">
+            {([
+              { id: "preparing", label: "📦 A preparar", desc: "A equipa está a preparar o pedido." },
+              { id: "ready_for_pickup", label: "🛍️ Pronto para levantamento", desc: "Disponível para o cliente levantar." },
+              { id: "in_transit", label: "🛵 Em transporte (delivery)", desc: "Já saiu com o entregador." },
+              { id: "delivered", label: "✅ Entregue", desc: "Confirma entrega final e fecha o pedido." },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setDeliveryStage(opt.id)}
+                className={cn(
+                  "text-left rounded-xl border px-3.5 py-2.5 transition-all",
+                  deliveryStage === opt.id
+                    ? "border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500/30"
+                    : "border-slate-200 hover:bg-slate-50",
+                )}
+              >
+                <div className="text-sm font-semibold text-slate-900">{opt.label}</div>
+                <div className="text-xs text-slate-500">{opt.desc}</div>
+              </button>
+            ))}
+          </div>
+          <label className="grid gap-1 text-sm font-medium text-slate-700">
+            Nota opcional para o cliente
+            <Input
+              value={deliveryNote}
+              onChange={(e) => setDeliveryNote(e.target.value)}
+              maxLength={280}
+              disabled={sendingDeliveryStage}
+              placeholder="Ex.: Entregador Carlos · chega em ~20 min"
+            />
+          </label>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" disabled={sendingDeliveryStage} onClick={() => setDeliveryTracker(null)}>Cancelar</Button>
+            <Button type="submit" disabled={sendingDeliveryStage} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+              {sendingDeliveryStage ? "A enviar…" : "Atualizar e avisar no WhatsApp"}
+            </Button>
           </div>
         </form>
       </dialog>}

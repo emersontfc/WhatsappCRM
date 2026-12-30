@@ -1,7 +1,9 @@
 import { Router, type Response } from "express";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { authenticate, type AuthRequest } from "../middleware/auth.ts";
-import { isPlatformAdmin } from "./plans.ts";
+import { isPlatformAdmin, invalidateCurrentPlanCache } from "./plans.ts";
+import { invalidateSubscriptionCache } from "../services/subscriptionResolver.ts";
+import { PLAN_DEFINITIONS, isBillingTier } from "../config/plans.ts";
 
 const router = Router();
 const VALID_TIERS = new Set(["essential", "growth", "team", "enterprise"]);
@@ -338,12 +340,58 @@ async function handleUpgradeDecision(req: AuthRequest, res: Response, forced?: "
             source_request_id: reqRow.id,
           });
         if (addonErr) throw addonErr;
+        invalidateSubscriptionCache(reqRow.user_id);
+        invalidateCurrentPlanCache(reqRow.user_id);
       } else {
+        const targetTier = String(reqRow.requested_tier || "").trim().toLowerCase();
         const { error: userErr } = await supabaseAdmin
           .from("users")
-          .update({ plan: reqRow.requested_tier, expires_at: endDate.toISOString() })
+          .update({ plan: targetTier, expires_at: endDate.toISOString() })
           .eq("id", reqRow.user_id);
         if (userErr) throw userErr;
+
+        // Keep organizations aligned with the approved plan
+        if (isBillingTier(targetTier)) {
+          const def = PLAN_DEFINITIONS[targetTier];
+          const orgPatch = {
+            plan: def.legacyPlan,
+            billing_tier: targetTier,
+            max_agents: def.maxAgents,
+            max_whatsapp_sessions: def.maxWhatsappSessions,
+            monthly_ai_limit: def.monthlyAiLimit,
+            updated_at: now.toISOString(),
+          };
+          if (reqRow.organization_id) {
+            await supabaseAdmin.from("organizations").update(orgPatch).eq("id", reqRow.organization_id);
+          } else {
+            await supabaseAdmin.from("organizations").update(orgPatch).eq("owner_user_id", reqRow.user_id);
+          }
+        }
+
+        // Keep subscriptions table aligned with the approved plan
+        const { data: existingSub } = await supabaseAdmin
+          .from("subscriptions")
+          .select("id")
+          .eq("user_id", reqRow.user_id)
+          .limit(1)
+          .maybeSingle();
+        if (existingSub?.id) {
+          await supabaseAdmin
+            .from("subscriptions")
+            .update({ plan: targetTier, status: "active", end_date: endDate.toISOString() })
+            .eq("id", existingSub.id);
+        } else {
+          await supabaseAdmin.from("subscriptions").insert({
+            user_id: reqRow.user_id,
+            plan: targetTier,
+            status: "active",
+            start_date: now.toISOString(),
+            end_date: endDate.toISOString(),
+          });
+        }
+
+        invalidateSubscriptionCache(reqRow.user_id);
+        invalidateCurrentPlanCache(reqRow.user_id);
       }
     }
 

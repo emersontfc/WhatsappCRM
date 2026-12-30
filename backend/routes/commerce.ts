@@ -4,7 +4,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { loadCommerceScope, requireCommerceRole, type CommerceRequest } from "../middleware/commerceScope.ts";
-import { commerceService, sellerOperationSummary } from "../services/commerceService.ts";
+import { commerceService, isManualDeliveryStage, sellerOperationSummary } from "../services/commerceService.ts";
 import { supabaseAdmin, supabaseAdminConfigured } from "../supabaseAdmin.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { parseSellerSettings, saveSellerSettings, sellerOverview } from "../services/sellerWorkspace.ts";
@@ -602,6 +602,33 @@ router.post("/orders/:id/delivery", salesTeam, async (req: CommerceRequest, res)
   } catch (error) {
     if ((error as { code?: string })?.code === "42501") return res.status(403).json({ error: "Já não podes gerir entregas desta empresa." });
     return res.status(503).json({ error: "Não foi possível verificar a entrega." });
+  }
+});
+
+router.post("/orders/:id/delivery/status", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId: userId, actorId, organizationId } = req.commerce!;
+  const orderId = req.params.id.toLowerCase();
+  if (!orderUuid.test(orderId)) return res.status(400).json({ error: "Pedido inválido." });
+  const stage = req.body?.stage;
+  if (!isManualDeliveryStage(stage)) {
+    return res.status(400).json({ error: "Escolhe um estado de entrega válido." });
+  }
+  const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 280) : null;
+  try {
+    const result = await commerceService.updateDeliveryStatus(
+      orderId,
+      userId,
+      stage,
+      note,
+      organizationId ? { actorId, organizationId } : undefined,
+    );
+    if (!result.success) {
+      return res.status(result.status ?? 400).json({ error: result.error || "Não foi possível atualizar a entrega." });
+    }
+    return res.json(result);
+  } catch (error) {
+    if ((error as { code?: string })?.code === "42501") return res.status(403).json({ error: "Já não podes gerir entregas desta empresa." });
+    return res.status(503).json({ error: "Não foi possível atualizar o estado de entrega." });
   }
 });
 
