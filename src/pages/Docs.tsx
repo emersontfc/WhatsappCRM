@@ -11,7 +11,9 @@ import { guideGroups, guides, searchGuides } from "../lib/agentxGuides";
 const focusRing = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2";
 
 const startingPoints = [
-  { id: "pos-smart-stock", label: "PDV e Stock Inteligente", icon: ShoppingBag },
+  { id: "barcode-and-deliveries", label: "Código barras & Entregas", icon: ShoppingBag },
+  { id: "copilot-and-calls", label: "Copiloto IA & Chamadas", icon: Sparkles },
+  { id: "pos-smart-stock", label: "PDV Offline e Stock", icon: ShoppingBag },
   { id: "digital-receipts", label: "Recibos PDF (A4/80mm)", icon: FileText },
   { id: "scheduled-niche-reports", label: "Relatórios automáticos", icon: BarChart3 },
   { id: "knowledge-evolution", label: "Base & Evolução IA", icon: Sparkles },

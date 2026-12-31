@@ -313,10 +313,11 @@ export const guides: Guide[] = [
       { title: "Programa promoções que se repetem", detail: "Define a mensagem, a hora de Maputo e os dias da semana em repeat_weekdays. O agendador trata de publicar automaticamente." },
       { title: "Envia transmissões com segurança", detail: "Usa a transmissão multi-grupos para comunicar novidades a vários grupos ao mesmo tempo, com pausa automática entre 2 e 10 segundos para proteger o teu número." },
       { title: "Usa @todos, palavras-chave e sorteios", detail: "Chama todos os membros quando houver aviso importante (limite de 1 vez a cada 10 minutos), configura gatilhos que respondem no grupo ou no privado e faz sorteios justos com menção direta aos vencedores." },
-      { title: "Acompanha despedidas, resumo diário e VIPs", detail: "Personaliza a mensagem de saída com {user}, ativa o resumo diário enviado ao teu WhatsApp privado e consulta o ranking dos membros mais ativos." }
+      { title: "Acompanha despedidas, resumo diário e VIPs", detail: "Personaliza a mensagem de saída com {user}, ativa o resumo diário enviado ao teu WhatsApp privado e consulta o ranking dos membros mais ativos." },
+      { title: "Ferramentas Pro de gestão", detail: "Exporta a lista de membros em CSV, consulta o relatório de 7 dias, usa boas-vindas em privado, anti-spam e menções reais (@todos / @números com JIDs normalizados) diretamente no painel de grupos." }
     ],
-    note: { title: "Regras de proteção contra bloqueios", detail: "Os intervalos de 2–10 s nas transmissões, 10 min no @todos e 30 s nas palavras-chave existem para manter os grupos saudáveis e reduzir o risco de restrições no WhatsApp." },
-    keywords: "polls votação enquete promoção recorrente repeat_weekdays broadcast transmissão todos tag-all palavra-chave dm sorteio crypto.randomInt despedida resumo diário processDailyGroupSummaries vip group_member_stats maputo"
+    note: { title: "Regras de proteção contra bloqueios", detail: "Os intervalos de 2–10 s nas transmissões (2.5 s por defeito no painel Pro), 10 min no @todos e 30 s nas palavras-chave existem para manter os grupos saudáveis e reduzir o risco de restrições no WhatsApp." },
+    keywords: "polls votação enquete promoção recorrente repeat_weekdays broadcast transmissão todos tag-all menções @números csv relatório 7 dias anti-spam boas-vindas privado palavra-chave dm sorteio crypto.randomInt despedida resumo diário vip maputo"
   },
   {
     id: "schedule-messages",
@@ -327,11 +328,11 @@ export const guides: Guide[] = [
     action: { label: "Abrir Mensagens e publicações", to: "/schedule" },
     steps: [
       { title: "Escolhe o destino", detail: "Abre Mensagens e publicações e seleciona Novo Agendamento. Escolhe um contacto, um grupo autorizado ou o Status do WhatsApp." },
-      { title: "Confere conteúdo e data", detail: "Preenche o texto ou escolhe um anexo aceite para o destino. Para Status, usa texto, imagem ou vídeo. Confere a data e a hora no fuso indicado. Quando disponível, usa Repetir publicação para grupos ou Status." },
-      { title: "Consulta a Agenda", detail: "Depois de guardar, verifica o envio na lista. O servidor processa a publicação na data marcada. Edita ou cancela enquanto estiver pendente. Se o envio ficar por confirmar, revê a conversa ou o Status antes de voltar a enviar." }
+      { title: "Confere conteúdo e data", detail: "Preenche o texto ou escolhe um anexo aceite para o destino. Para Status, podes enviar vídeos até 50 MB: o servidor comprime automaticamente para 720p H.264 e divide em partes de 30s (até 4 partes) via ffmpeg. A pré-visualização ajusta a imagem sem cortes." },
+      { title: "Consulta a Agenda e gere envios", detail: "Depois de guardar, acompanha na Agenda com miniaturas, badge de duração/partes, atalhos rápidos de hora/legenda, aba Falhados e botão Duplicar. Envios manuais para grupos e contactos não são travados pelo pacing de campanhas frias." }
     ],
-    note: { title: "Agendar a partir do chat", detail: "Em Mensagens, escreve uma resposta de texto e escolhe Agendar mensagem. Podes manter uma citação de texto da mesma conversa." },
-    keywords: "status stories post envio data programar recorrência calendário hora maputo"
+    note: { title: "Armazenamento limpo no VPS", detail: "Os anexos agendados são carregados via /api/media/upload para o disco do VPS e apagados automaticamente após o envio (sent), evitando encher a memória do servidor." },
+    keywords: "status stories post vídeo 50mb ffmpeg 30s partes falhados duplicar miniatura upload vps limpeza automática data programar recorrência maputo"
   },
   {
     id: "appointments-system",
@@ -355,9 +356,10 @@ export const guides: Guide[] = [
       { title: "Define o que pode ser marcado", detail: "Cria um serviço ativo em Serviços & Preços, com duração e preço. Regista os profissionais e os períodos de atendimento, incluindo dias de descanso ou pausas.", link: { label: "Abrir Serviços & Preços", to: "/appointments?tab=services" } },
       { title: "Agenda o atendimento", detail: "Em Agenda & Horários, cria a marcação com cliente, contacto, serviço, data e hora. Partilha o endereço em Link de Agendamento para o cliente escolher um horário livre.", link: { label: "Abrir Link de Agendamento", to: "/appointments?tab=share" } },
       { title: "Remarca ou cancela pelo link privado", detail: "Depois de marcar pelo link público, o cliente guarda o endereço privado Gerir marcação. Nesse ecrã, usa Remarcar para escolher um novo horário livre ou Cancelar marcação. A equipa vê o novo estado em Agenda & Horários." },
-      { title: "Acompanha os lembretes", detail: "Com um número de cliente válido e o WhatsApp ligado, consulta no painel os lembretes de 24 h e 2 h. Também podes enviar um aviso manual. A marcação fica guardada enquanto o aviso aguarda envio.", link: { label: "Consultar lembretes", to: "/appointments?tab=reminders" } }
+      { title: "Acompanha os lembretes e respostas 1 / 2 / 3", detail: "Com um número de cliente válido e o WhatsApp ligado, consulta no painel os lembretes de 24 h e 2 h ou envia um aviso manual. Quando o cliente responde 1 (confirmar), 2 (remarcar) ou 3 (cancelar), o sistema atualiza a marcação automaticamente — mesmo após restart do servidor ou sem contact_id ligado (fallback na BD).", link: { label: "Consultar lembretes", to: "/appointments?tab=reminders" } },
+      { title: "Vista de 7 dias e exportação CSV", detail: "Em Agenda & Horários, alterna entre Dia e Próx. 7 dias para ver a semana inteira e usa Exportar CSV para descarregar as marcações visíveis. Os rótulos adaptam-se ao modo (ex.: Reservas de mesa em Restaurante, pacientes em Clínica) com datas em DD/MM/YYYY." }
     ],
-    keywords: "clínica salão saúde consultas horários atendimento reservas público link privado remarcar reagendar cancelar lembrete 24h 2h"
+    keywords: "clínica salão saúde restaurante reservas mesa pacientes consultas horários atendimento 7 dias csv público link privado remarcar reagendar cancelar lembrete 24h 2h confirmar 1 2 3"
   },
   {
     id: "automations-menus",
@@ -378,10 +380,10 @@ export const guides: Guide[] = [
     },
     steps: [
       { title: "Escolhe palavras para o gatilho", detail: "Em Automações, prepara uma resposta para quando o cliente escrever uma palavra como catálogo ou horário. Confere se a regra deve corresponder ao texto completo ou apenas a uma parte." },
-      { title: "Prepara atalhos e menus", detail: "Usa Respostas Rápidas para guardar mensagens que repetes ao atender. Quando o teu plano incluir Menu Inteligente, podes preparar opções para orientar o cliente." },
+      { title: "Hub unificado e atalhos manuais", detail: "Automações e Menu Inteligente partilham o mesmo hub com abas claras (Gatilhos e Menus Numéricos). Em Respostas Rápidas podes criar atalhos manuais com + Nova resposta rápida, e em Modelos os packs recomendados para o teu modo aparecem primeiro com pesquisa e filtros." },
       { title: "Testa a regra", detail: "Envia uma mensagem a partir de outro número e confirma na conversa se o gatilho certo disparou. Ajusta as palavras que provocarem respostas fora de contexto." }
     ],
-    keywords: "gatilhos filtro atalhos menu automação palavras-chave respostas bot"
+    keywords: "gatilhos filtro atalhos menu inteligente automação hub unificado modelos packs respostas rápidas manual bot pt-mz"
   },
   {
     id: "whatsapp-commands",
@@ -485,6 +487,8 @@ export const guides: Guide[] = [
       { title: "Configura as regras de stock no catálogo", detail: "Em Pedidos e catálogo → Catálogo de Produtos, abre o painel Stock Inteligente para definir SKU / Código, Stock mínimo (para alertas), Custo unitário (MT) e a opção Controlar stock deste produto. Quando desativada, o produto pode ser vendido sem limite de unidades." },
       { title: "Regista uma venda no balcão", detail: "Abre PDV / Balcão (/pos), pesquisa o produto por nome, SKU ou categoria, toca no cartão, escolhe a quantidade e o método de pagamento (Dinheiro, M-Pesa, e-Mola, Cartão ou Transferência). Opcionalmente escreve uma nota e clica em Registar Venda (Pago)." },
       { title: "Confirmação e atualização de stock", detail: "Logo após registar, aparece o número do pedido (ex.: PDV-XXXX), o total pago e o stock atualizado (antes → depois). A grelha e o histórico recente atualizam na hora." },
+      { title: "Funções Pro de balcão", detail: "Usa a calculadora de troco, descontos em MT ou %, filtros por categoria, vendas em espera (localStorage), pagamento dividido (split payment), atalhos de teclado (F2, F4, F8, Esc) e abertura automática do talão térmico PDF. O fecho de caixa está adaptado para telemóvel." },
+      { title: "Funciona mesmo offline", detail: "O catálogo fica em cache local (agentx_pos_products_cache). Sem internet, as vendas ficam guardadas numa fila segura (agentx_pos_offline_queue) e sincronizam automaticamente quando a ligação volta — com um botão discreto Sincronizar (N) apenas quando há vendas pendentes." },
       { title: "Reposições, quebras e histórico", detail: "No painel Stock Inteligente em /orders?tab=products, clica em Repor / Ajustar Stock para registar entradas (+), devoluções (+), quebras/perdas (-) ou ajustes (+/-). Usa Histórico para filtrar os movimentos por produto." }
     ],
     simpleSummary: "Vendas de balcão e WhatsApp abatem do mesmo stock automaticamente, evitando vender produtos esgotados.",
@@ -567,10 +571,12 @@ export const guides: Guide[] = [
       { title: "Proteção sem perda de dados", detail: "Quando um plano expira, as rotas protegidas devolvem erro de plano expirado e os agendadores (posts, grupos, cobranças recorrentes e relatórios) pausam automaticamente sem apagar nenhum dado. Ao renovar, tudo volta a funcionar." },
       { title: "Confirmação de email e recuperação", detail: "Novas contas recebem email de confirmação pelo domínio próprio agentx.kazix.site antes de iniciar sessão. No /login, o botão Esqueceste-te? envia um link seguro de redefinição para /reset-password." },
       { title: "Mensagens temporárias sem aviso 'i'", detail: "O AgentX guarda automaticamente o tempo de mensagens temporárias (ephemeralExpiration) da conversa e reenvia-o nas respostas do bot para evitar o aviso de 'versão antiga' no WhatsApp." },
-      { title: "Contactos apenas de conversas ativas", detail: "Ao ligar um WhatsApp, o sistema sincroniza mensagens e apenas contactos que já têm conversa ativa (nunca a agenda inteira). Em /contacts, usa o botão Limpar sem conversa para remover excessos antigos, mantendo os contactos com lead." }
+      { title: "Contactos apenas de conversas ativas", detail: "Ao ligar um WhatsApp, o sistema sincroniza mensagens e apenas contactos que já têm conversa ativa (nunca a agenda inteira). Em /contacts, usa o botão Limpar sem conversa para remover excessos antigos, mantendo os contactos com lead." },
+      { title: "Cabeçalhos de segurança e rate limit", detail: "O servidor aplica cabeçalhos HTTP de segurança e limites de pedidos (rate limiting) nas rotas públicas de encomendas/rastreio e no chat/upload do Copiloto IA para evitar abuso." },
+      { title: "Sessões WhatsApp e produtos digitais no VPS", detail: "As sessões Baileys são guardadas no volume Docker local (./whatsapp_sessions_data) com backup diário automático às 03:15 UTC (retenção de 7 dias), aliviando a RAM e o Disk IO do Supabase. Os ficheiros de produtos digitais ficam em ./uploads/digital_products e são removidos ao apagar ou substituir o produto." }
     ],
     note: { title: "Alertas de desconexão do WhatsApp", detail: "Em caso de queda inesperada (logout no telemóvel, sessão substituída ou fim das tentativas de reconexão), o AgentX envia um alerta imediato por email (com cooldown de 6 h por incidente). Reset manual pelo painel não dispara alarme falso." },
-    keywords: "expiração plano aviso email resend senha recuperação reset-password privacidade contactos limpar temporárias ephemeral"
+    keywords: "expiração plano aviso email resend senha recuperação reset-password privacidade contactos limpar temporárias ephemeral segurança headers rate limit backup sessões vps docker"
   },
   {
     id: "agentx-pages-pro",
@@ -582,8 +588,8 @@ export const guides: Guide[] = [
     steps: [
       { title: "Escolhe template, cores e capa", detail: "Em AgentX Pages (/pages), escolhe Loja (grelha), Oferta (destaque) ou Menu (lista por categoria), personaliza a cor principal, envia a logo e, se quiseres, adiciona imagem de capa, horário (Aberto agora / Fechado em Africa/Maputo) e redes sociais." },
       { title: "Pré-visualiza antes de publicar", detail: "Usa o painel Pré-visualização ao vivo (Telemóvel / Desktop) ou clica em Pré-visualizar (/pages/preview) para rever a loja e clicar nos produtos em modo rascunho." },
-      { title: "Publica e gera o QR Code", detail: "Clica em Publicar Loja Agora para ativar o link público /loja/<slug>. Clica em QR Code para descarregar o PNG e colar no balcão ou no PDV." },
-      { title: "Mini-checkout e métricas", detail: "Os clientes revêm o carrinho, escolhem Entrega ou Levantamento, indicam M-Pesa/e-Mola/Dinheiro e enviam o pedido pronto para o teu WhatsApp (também fica gravado em /orders). No topo de /pages acompanhas visualizações, cliques no WhatsApp e pedidos dos últimos 30 dias." }
+      { title: "Publica, gera QR imprimível e carrega capa", detail: "Clica em Publicar Loja Agora para ativar /loja/<slug>. Faz upload direto da capa, imprime o cartão QR Code para o balcão e partilha o link com um clique." },
+      { title: "Carrinho persistente, rastreio e métricas", detail: "Os clientes mantêm o carrinho mesmo ao recarregar a página, podem ordenar/partilhar produtos e acompanhar o estado do pedido em /api/public/pages/:slug/orders/:orderNumber. Os pedidos chegam ao WhatsApp e ficam em /orders com alerta não bloqueante ao vendedor." }
     ],
     technicalDetails: {
       summary: "Migrações 65_agentx_pages.sql e 67_agentx_pages_pro.sql",
@@ -623,6 +629,37 @@ export const guides: Guide[] = [
       { title: "Logout automático por inatividade", detail: "O IdleSessionGuard encerra a sessão após 4 horas sem atividade (utilizadores normais) ou 60 minutos (admin/superadmin), mostrando um aviso de 60 segundos com botão Continuar sessão." }
     ],
     keywords: "admin catálogo add-ons toggle pdv pages feature_overrides inatividade timeout logout segurança"
+  },
+  {
+    id: "barcode-and-deliveries",
+    group: "Atendimento e vendas",
+    title: "Código de barras, Entregas e Filtros",
+    summary: "Lê códigos de barras pela câmara do telemóvel ou leitor USB, acompanha entregas com entregador e filtra pedidos por entregar.",
+    icon: Package,
+    action: { label: "Abrir Pedidos e catálogo", to: "/orders" },
+    steps: [
+      { title: "Registo rápido por código de barras", detail: "Em /orders, usa o fluxo dedicado Por código de barras (escondido automaticamente em Imobiliária e Escola). Aponta a câmara do telemóvel (motor quagga2 para códigos 1D), usa captura por foto ou liga um leitor USB/Bluetooth." },
+      { title: "Atualiza o estado da entrega", detail: "No pedido pago, clica em Entrega para atualizar entre Preparando, Pronto p/ levantamento, Em transporte e Entregue. O cliente recebe confirmação no WhatsApp." },
+      { title: "Envia dados ao entregador", detail: "Preenche a Taxa / Bairro opcional e o WhatsApp do entregador (fica guardado no navegador para não teres de repetir). Usa Copiar ou Enviar p/ entregador (wa.me) com um toque." },
+      { title: "Filtra Por entregar e exporta CSV", detail: "Usa o filtro Por entregar (com contador de pendentes; Por concluir em modos não-retalho), filtra por canal (WhatsApp/Web/PDV) ou período (Hoje/7d/30d), vê o total filtrado e descarrega em CSV." }
+    ],
+    simpleSummary: "Menos trabalho manual na loja: lê o código, dá baixa no stock, avisa o entregador no WhatsApp e confirma a entrega ao cliente.",
+    keywords: "código de barras barcode quagga2 câmara telemóvel usb entregas entregador delivery taxa bairro whatsapp por entregar filtro csv canal"
+  },
+  {
+    id: "copilot-and-calls",
+    group: "Operação diária",
+    title: "Copiloto IA & Resposta a Chamadas",
+    summary: "Usa o Copiloto dentro do painel para executar tarefas e responde automaticamente a chamadas recebidas no WhatsApp.",
+    icon: Bot,
+    action: { label: "Abrir Configurações", to: "/settings" },
+    steps: [
+      { title: "Copiloto IA ciente da página", detail: "O assistente flutuante reconhece a página onde estás e oferece atalhos contextuais. Podes pedir para cadastrar produtos ou atualizar entregas por conversa." },
+      { title: "Texto multi-linha, fotos e memória", detail: "Usa Shift+Enter para quebrar linha no chat, anexa fotos de produtos diretamente (POST /api/agent/chat/upload) e deixa o Copiloto guardar preferências do teu negócio para se lembrar nas próximas sessões." },
+      { title: "Resposta automática a chamadas", detail: "Em Configurações, ativa o bloqueio/resposta a chamadas recebidas: o AgentX rejeita chamadas de voz/vídeo no WhatsApp e envia imediatamente a tua mensagem humana personalizada." }
+    ],
+    note: { title: "Modelos IA atualizados", detail: "O Copiloto e a transcrição de áudio usam gemini-3.5-flash-lite com contexto da tua conta e rate limiting." },
+    keywords: "copiloto ia assistente shift enter upload foto memória preferências chamadas rejeitar auto-resposta voz vídeo gemini"
   }
 ];
 
