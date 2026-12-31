@@ -5,6 +5,8 @@ import {
   ScanBarcode,
   PauseCircle,
   PlayCircle,
+  WifiOff,
+  CloudUpload,
   ShoppingBag,
   ShoppingCart,
   Plus,
@@ -227,6 +229,89 @@ export default function Pos() {
     }
   };
 
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === "undefined" ? true : navigator.onLine
+  );
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [offlineQueue, setOfflineQueue] = useState<
+    Array<{
+      localId: string;
+      createdAt: string;
+      total: number;
+      itemsSummary: string;
+      payload: {
+        items: Array<{ product_id: string; quantity: number }>;
+        payment_method: string;
+        pos_note?: string;
+        customer_phone?: string;
+        send_whatsapp_receipt?: boolean;
+        allow_negative: boolean;
+      };
+    }>
+  >(() => {
+    try {
+      const raw = localStorage.getItem("agentx_pos_offline_queue");
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("agentx_pos_offline_queue", JSON.stringify(offlineQueue));
+    } catch {}
+  }, [offlineQueue]);
+
+  const syncOfflineQueue = async () => {
+    if (syncingOffline || offlineQueue.length === 0) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.info("Ainda sem internet. Tenta novamente quando voltar a ligação.");
+      return;
+    }
+    setSyncingOffline(true);
+    let synced = 0;
+    const remaining: typeof offlineQueue = [];
+    for (const entry of offlineQueue) {
+      try {
+        const res = await apiFetch("/api/pos/sales", {
+          method: "POST",
+          body: JSON.stringify(entry.payload),
+        });
+        if (res?.success) {
+          synced += 1;
+        } else {
+          remaining.push(entry);
+        }
+      } catch {
+        remaining.push(entry);
+      }
+    }
+    setOfflineQueue(remaining);
+    setSyncingOffline(false);
+    if (synced > 0) {
+      toast.success(`${synced} venda(s) offline sincronizada(s) com o servidor!`);
+      void loadData();
+    } else if (remaining.length > 0) {
+      toast.error("Não foi possível sincronizar agora. As vendas continuam guardadas offline.");
+    }
+  };
+
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      void syncOfflineQueue();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offlineQueue, syncingOffline]);
+
   async function loadData() {
     setLoading(true);
     try {
@@ -235,10 +320,28 @@ export default function Pos() {
         apiFetch("/api/pos/sales?limit=15").catch(() => ({ success: false, data: [] })),
         apiFetch(`/api/pos/today-summary?date=${encodeURIComponent(summaryDate)}`).catch(() => ({ success: false, data: null })),
       ]);
-      if (prodJson?.success) setProducts(prodJson.data ?? []);
+      if (prodJson?.success) {
+        const list = prodJson.data ?? [];
+        setProducts(list);
+        try {
+          localStorage.setItem("agentx_pos_products_cache", JSON.stringify(list));
+        } catch {}
+      }
       if (salesJson?.success) setRecentSales(salesJson.data ?? []);
       if (sumJson?.success && sumJson?.data) setTodaySummary(sumJson.data);
     } catch (err: any) {
+      try {
+        const cached = localStorage.getItem("agentx_pos_products_cache");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setProducts(parsed);
+            toast.info("Sem ligação ao servidor — a usar catálogo em cache offline.");
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {}
       toast.error(err?.message || "Não foi possível carregar os produtos.");
     } finally {
       setLoading(false);
@@ -529,17 +632,64 @@ export default function Pos() {
       if (paymentMethod === "cash" && cashReceivedNum > finalTotal) {
         noteExtras.push(`Recebido: ${cashReceivedNum} ${cartCurrency} · Troco: ${changeAmount} ${cartCurrency}`);
       }
-      const res = await apiFetch("/api/pos/sales", {
-        method: "POST",
-        body: JSON.stringify({
-          items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
-          payment_method: paymentMethod,
-          pos_note: noteExtras.join(" | ") || undefined,
-          customer_phone: cleanPhone || undefined,
-          send_whatsapp_receipt: Boolean(cleanPhone),
-          allow_negative: false,
-        }),
-      });
+      const salePayload = {
+        items: cart.map((c) => ({ product_id: c.product.id, quantity: c.quantity })),
+        payment_method: paymentMethod,
+        pos_note: noteExtras.join(" | ") || undefined,
+        customer_phone: cleanPhone || undefined,
+        send_whatsapp_receipt: Boolean(cleanPhone),
+        allow_negative: false,
+      };
+      const itemsSummary = cart.map((c) => `${c.quantity}× ${c.product.name}`).join(", ");
+      const queueOfflineSale = () => {
+        const localId = `OFF-${Date.now().toString(36).slice(-5).toUpperCase()}`;
+        setOfflineQueue((prev) => [
+          {
+            localId,
+            createdAt: new Date().toISOString(),
+            total: finalTotal,
+            itemsSummary,
+            payload: salePayload,
+          },
+          ...prev,
+        ]);
+        const qtyByProd = new Map(cart.map((c) => [c.product.id, c.quantity]));
+        setProducts((prev) =>
+          prev.map((p) => {
+            const sold = qtyByProd.get(p.id);
+            if (!sold || p.track_stock === false) return p;
+            return { ...p, stock: Math.max(0, Number(p.stock ?? 0) - sold) };
+          })
+        );
+        setCart([]);
+        setPosNote("");
+        setCustomerPhone("");
+        setDiscountValue("");
+        setCashReceived("");
+        setSplitEnabled(false);
+        setSplitFirstAmount("");
+        toast.warning(`Guardada offline (${localId}). Será sincronizada quando a internet voltar.`);
+      };
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        queueOfflineSale();
+        return;
+      }
+
+      let res: any;
+      try {
+        res = await apiFetch("/api/pos/sales", {
+          method: "POST",
+          body: JSON.stringify(salePayload),
+        });
+      } catch (netErr: any) {
+        const msg = String(netErr?.message || "");
+        if (/Não foi possível ligar|demorou a responder|Failed to fetch|NetworkError/i.test(msg)) {
+          queueOfflineSale();
+          return;
+        }
+        throw netErr;
+      }
       if (!res?.success || !res?.data) {
         throw new Error(res?.error || "Não foi possível registar a venda.");
       }
@@ -555,7 +705,6 @@ export default function Pos() {
         );
       }
 
-      const itemsSummary = cart.map((c) => `${c.quantity}× ${c.product.name}`).join(", ");
       const receiptSent = Boolean(res.summary?.receipt_sent);
 
       setConfirmation({
@@ -665,6 +814,37 @@ export default function Pos() {
           </Link>
         </div>
       </div>
+
+      {/* Offline mode / pending sync queue banner */}
+      {(!isOnline || offlineQueue.length > 0) && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 text-amber-900">
+            <WifiOff size={18} className="shrink-0 mt-0.5 text-amber-600" />
+            <div className="text-xs">
+              <p className="font-bold">
+                {!isOnline ? "Modo offline ativo" : `${offlineQueue.length} venda(s) offline por sincronizar`}
+              </p>
+              <p className="text-amber-800">
+                {!isOnline
+                  ? "Podes continuar a vender normalmente. As vendas ficam guardadas aqui e sobem quando a internet voltar."
+                  : "A ligação voltou! Clica em sincronizar para enviar as vendas pendentes ao servidor."}
+              </p>
+            </div>
+          </div>
+          {offlineQueue.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={!isOnline || syncingOffline}
+              onClick={() => void syncOfflineQueue()}
+              className="rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shrink-0"
+            >
+              <CloudUpload size={14} className="mr-1.5" />
+              {syncingOffline ? "A sincronizar…" : `Sincronizar (${offlineQueue.length})`}
+            </Button>
+          )}
+        </div>
+      )}
 
       {/* Fecho de caixa por data */}
       {todaySummary && (
