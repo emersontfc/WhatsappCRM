@@ -17,7 +17,9 @@ import {
   Settings2,
   Mic,
   Sparkles,
-  Smartphone
+  Smartphone,
+  Copy,
+  Video
 } from "lucide-react";
 import { VoiceRecorder } from "../components/VoiceRecorder";
 import { VoicePreview } from "../components/VoicePreview";
@@ -106,10 +108,11 @@ function ScheduleUnlocked() {
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [listView, setListView] = useState<"active" | "sent">("active");
+  const [listView, setListView] = useState<"active" | "failed" | "sent">("active");
   const [clearingSent, setClearingSent] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [videoDurationSec, setVideoDurationSec] = useState<number | null>(null);
   const { isActivated, planDetails, plan, loading: activationLoading } = useActivation();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
@@ -236,6 +239,24 @@ function ScheduleUnlocked() {
     if (file.size > maxBytes) {
       toast.error(isVideo ? "O vídeo deve ter no máximo 50MB." : "O ficheiro deve ter no máximo 10MB.");
       return;
+    }
+
+    if (isVideo) {
+      const objUrl = URL.createObjectURL(file);
+      const vid = document.createElement("video");
+      vid.preload = "metadata";
+      vid.onloadedmetadata = () => {
+        const dur = Number(vid.duration);
+        setVideoDurationSec(Number.isFinite(dur) && dur > 0 ? Math.round(dur) : null);
+        URL.revokeObjectURL(objUrl);
+      };
+      vid.onerror = () => {
+        setVideoDurationSec(null);
+        URL.revokeObjectURL(objUrl);
+      };
+      vid.src = objUrl;
+    } else {
+      setVideoDurationSec(null);
     }
 
     setUploadingMedia(true);
@@ -620,6 +641,23 @@ function ScheduleUnlocked() {
                       value={newMessage.scheduled_at}
                       onChange={e => setNewMessage({...newMessage, scheduled_at: e.target.value})}
                     />
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {[
+                        { label: "+1 hora", get: () => new Date(Date.now() + 3600_000) },
+                        { label: "Hoje 18h", get: () => { const d = new Date(); d.setHours(18, 0, 0, 0); return d.getTime() > Date.now() ? d : new Date(Date.now() + 3600_000); } },
+                        { label: "Amanhã 09h", get: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d; } },
+                        { label: "Amanhã 12h", get: () => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(12, 0, 0, 0); return d; } },
+                      ].map((chip) => (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => setNewMessage((prev) => ({ ...prev, scheduled_at: formatForDateTimeInput(chip.get()) }))}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-[11px] font-semibold text-slate-600 transition-colors"
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
@@ -648,7 +686,36 @@ function ScheduleUnlocked() {
                 )}
 
                 <div className="space-y-2">
-                  <label className="text-xs font-bold uppercase text-slate-500">Legenda / Mensagem</label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-bold uppercase text-slate-500">Legenda / Mensagem</label>
+                    {newMessage.target_type === "status" && (
+                      <div className="flex flex-wrap gap-1">
+                        {[
+                          { label: "Promoção", text: "🔥 Promoção do dia! Aproveita enquanto dura — envia mensagem para pedir." },
+                          { label: "Últimas un.", text: "⚠️ Últimas unidades disponíveis! Garante já a tua no WhatsApp." },
+                          { label: "Aberto hoje", text: "✅ Estamos abertos hoje! Envia mensagem para ver o catálogo e fazer o teu pedido." },
+                          { label: "Novidade", text: "✨ Novidade acabada de chegar! Responde aqui para saber o preço." },
+                        ].map((tpl) => (
+                          <button
+                            key={tpl.label}
+                            type="button"
+                            onClick={() => setNewMessage((prev) => ({ ...prev, message: tpl.text }))}
+                            className="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[10px] font-bold text-emerald-700"
+                          >
+                            + {tpl.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {videoDurationSec && newMessage.media_type === "video" && (
+                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 font-medium">
+                      🎬 Vídeo de <strong>{videoDurationSec}s</strong>
+                      {videoDurationSec > 30
+                        ? ` · será comprimido e dividido em ${Math.min(4, Math.ceil(videoDurationSec / 30))} partes de 30s (igual ao WhatsApp).`
+                        : " · pronto para publicar em 1 único Status."}
+                    </div>
+                  )}
                   {isRecording ? (
                     <VoiceRecorder actionLabel="Anexar gravação"
                       onSend={(url) => {
@@ -812,9 +879,10 @@ function ScheduleUnlocked() {
             }
           };
 
+          const failedCount = messages.filter((m) => m.status === "failed").length;
           return (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 p-1">
+              <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100 p-1">
                 <button
                   type="button"
                   onClick={() => setListView("active")}
@@ -826,6 +894,18 @@ function ScheduleUnlocked() {
                   )}
                 >
                   Pendentes ({activeCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setListView("failed")}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all",
+                    listView === "failed"
+                      ? "bg-white text-rose-700 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  Falhados ({failedCount})
                 </button>
                 <button
                   type="button"
@@ -859,7 +939,11 @@ function ScheduleUnlocked() {
 
         {(() => {
           const visibleMessages = messages.filter((m) =>
-            listView === "active" ? m.status !== "sent" : m.status === "sent"
+            listView === "active"
+              ? m.status === "pending" || m.status === "processing"
+              : listView === "failed"
+                ? m.status === "failed"
+                : m.status === "sent"
           );
           if (visibleMessages.length === 0) {
             return (
@@ -867,12 +951,18 @@ function ScheduleUnlocked() {
                 <CalendarIcon size={48} strokeWidth={1} />
                 <div className="text-center">
                   <p className="font-medium">
-                    {listView === "active" ? "Nenhum agendamento pendente" : "Nenhum envio no histórico"}
+                    {listView === "active"
+                      ? "Nenhum agendamento pendente"
+                      : listView === "failed"
+                        ? "Nenhum envio falhado"
+                        : "Nenhum envio no histórico"}
                   </p>
                   <p className="text-sm">
                     {listView === "active"
                       ? "Posts publicados saem automaticamente desta lista."
-                      : "Os envios concluídos aparecem aqui até serem limpos."}
+                      : listView === "failed"
+                        ? "Se algum envio falhar, aparece aqui para poderes repetir."
+                        : "Os envios concluídos aparecem aqui até serem limpos."}
                   </p>
                 </div>
                 {listView === "active" && (
@@ -882,20 +972,32 @@ function ScheduleUnlocked() {
             );
           }
           return visibleMessages.map((msg) => (
-            <Card key={msg.id} className={cn("transition-all", msg.status !== 'pending' && "opacity-60")}>
+            <Card key={msg.id} className={cn("transition-all", msg.status === 'sent' && "opacity-75")}>
               <CardContent className="p-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className={cn(
-                      "h-12 w-12 rounded-2xl flex items-center justify-center shrink-0",
-                      msg.status === 'pending' ? "bg-amber-100 text-amber-600" : 
-                      msg.status === 'sent' ? "bg-emerald-100 text-emerald-600" : 
-                      "bg-red-100 text-red-600"
-                    )}>
-                      {msg.status === 'pending' ? <Clock size={24} /> : 
-                       msg.status === 'sent' ? <Send size={24} /> : 
-                       <AlertCircle size={24} />}
-                    </div>
+                    {msg.media_url && msg.media_type === "image" ? (
+                      <img
+                        src={mediaPreview(msg.media_url)}
+                        alt=""
+                        className="h-12 w-12 rounded-2xl object-cover border border-slate-200 shrink-0"
+                      />
+                    ) : msg.media_url && msg.media_type === "video" ? (
+                      <div className="h-12 w-12 rounded-2xl bg-slate-900 text-emerald-400 flex items-center justify-center shrink-0">
+                        <Video size={20} />
+                      </div>
+                    ) : (
+                      <div className={cn(
+                        "h-12 w-12 rounded-2xl flex items-center justify-center shrink-0",
+                        msg.status === 'pending' ? "bg-amber-100 text-amber-600" : 
+                        msg.status === 'sent' ? "bg-emerald-100 text-emerald-600" : 
+                        "bg-red-100 text-red-600"
+                      )}>
+                        {msg.status === 'pending' ? <Clock size={24} /> : 
+                         msg.status === 'sent' ? <Send size={24} /> : 
+                         <AlertCircle size={24} />}
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 mb-1">
@@ -944,6 +1046,37 @@ function ScheduleUnlocked() {
                         title="Enviar agora"
                       >
                         <Send size={14} />
+                      </Button>
+                    )}
+                    {(msg.status === "sent" || msg.status === "failed") && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50"
+                        onClick={() => {
+                          setEditingId(null);
+                          setNewMessage({
+                            contact_id: msg.contact_id || "",
+                            contact_name: msg.contact_name || "",
+                            phone: msg.phone || "",
+                            message: msg.message || "",
+                            target_type: msg.target_type || "status",
+                            group_jid: msg.group_jid || "",
+                            group_name: msg.group_name || "",
+                            media_url: msg.status === "failed" ? msg.media_url : undefined,
+                            media_type: msg.status === "failed" ? msg.media_type : undefined,
+                            media_filename: msg.status === "failed" ? msg.media_filename : undefined,
+                            media_mimetype: msg.status === "failed" ? msg.media_mimetype : undefined,
+                            scheduled_at: formatForDateTimeInput(new Date(Date.now() + 3600_000)),
+                            repeat_days: msg.repeat_days || 0,
+                          });
+                          setIsAdding(true);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                          toast.info("Publicação duplicada — escolhe a nova data e guarda.");
+                        }}
+                        title="Duplicar / Reagendar"
+                      >
+                        <Copy size={14} />
                       </Button>
                     )}
                     <Button
