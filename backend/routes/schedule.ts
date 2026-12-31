@@ -130,6 +130,7 @@ async function save(req: AuthRequest, res: Response) {
   const mediaType = text(body.media_type);
   const mediaUrl = submittedMedia ? scheduleAttachment(submittedMedia, userId, mediaType) : null;
   const repeatDays = body.repeat_days ?? 0;
+  const quoteSubmitted = Object.hasOwn(body, "reply_to_message_id");
   const submittedQuote = body.reply_to_message_id;
   if (submittedQuote != null && (type !== "contact" || typeof submittedQuote !== "string" || !scheduleUuid.test(submittedQuote))) {
     return res.status(400).json({ error: "Seleciona uma mensagem de texto da conversa para citar." });
