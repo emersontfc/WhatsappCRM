@@ -1,4 +1,4 @@
-import { getSession } from "../supabase";
+import { getSession, refreshSessionOnce } from "../supabase";
 
 interface FetchOptions extends RequestInit {
   accountId?: string;
@@ -52,7 +52,7 @@ export async function apiFetch(path: string, options: FetchOptions = {}) {
   else callerSignal?.addEventListener("abort", cancel, { once: true });
   try {
     const session = authenticate ? await getSessionBefore(signal) : null;
-    if (accountId && session?.user?.id !== accountId) {
+    if (accountId && session && session.user?.id !== accountId) {
       throw new ApiError("A sessão mudou. Inicia sessão novamente para continuar.", 401);
     }
     const headers = new Headers(fetchOptions.headers);
@@ -60,7 +60,15 @@ export async function apiFetch(path: string, options: FetchOptions = {}) {
     headers.set("Accept", responseType === "blob" ? "*/*" : "application/json");
     if (typeof fetchOptions.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
 
-    const response = await fetch(url, { ...fetchOptions, headers, signal });
+    let response = await fetch(url, { ...fetchOptions, headers, signal });
+    if (authenticate && response.status === 401 && !signal.aborted && (typeof navigator === "undefined" || navigator.onLine)) {
+      const refreshed = await refreshSessionOnce();
+      if (refreshed?.access_token && (!accountId || refreshed.user?.id === accountId)) {
+        const retryHeaders = new Headers(headers);
+        retryHeaders.set("Authorization", `Bearer ${refreshed.access_token}`);
+        response = await fetch(url, { ...fetchOptions, headers: retryHeaders, signal });
+      }
+    }
     const requestId = response.headers.get("x-request-id") ?? undefined;
     if (response.ok && responseType === "blob") return await response.blob();
     if (response.status === 204 && response.ok) return undefined;

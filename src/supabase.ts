@@ -101,6 +101,22 @@ if (!supabaseConfigured) {
 
 // Reuse the in-flight lookup while bounding how long each caller waits for it.
 let sessionPromise: Promise<Session | null> | null = null;
+let refreshPromise: Promise<Session | null> | null = null;
+
+export const refreshSessionOnce = async (): Promise<Session | null> => {
+  if (!supabaseConfigured) return null;
+  if (!refreshPromise) {
+    refreshPromise = supabase.auth.refreshSession()
+      .then(({ data: { session }, error }) => (error ? null : session))
+      .catch(() => null)
+      .finally(() => { refreshPromise = null; });
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), SUPABASE_REQUEST_TIMEOUT_MS);
+  });
+  return Promise.race([refreshPromise, deadline]).finally(() => clearTimeout(timer));
+};
 
 export const getSession = async (): Promise<Session | null> => {
   if (!sessionPromise) {
@@ -114,7 +130,12 @@ export const getSession = async (): Promise<Session | null> => {
   const deadline = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), SESSION_TIMEOUT_MS);
   });
-  return Promise.race([sessionPromise, deadline]).finally(() => clearTimeout(timer));
+  const session = await Promise.race([sessionPromise, deadline]).finally(() => clearTimeout(timer));
+  if (session?.expires_at && session.expires_at * 1000 <= Date.now() + 30_000) {
+    const refreshed = await refreshSessionOnce();
+    if (refreshed) return refreshed;
+  }
+  return session;
 };
 
 export const getUser = async () => {
