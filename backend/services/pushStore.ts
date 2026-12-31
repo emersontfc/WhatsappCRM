@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import webpush, { type PushSubscription } from "web-push";
+import { createRequire } from "node:module";
+import type { PushSubscription } from "web-push";
+
+const require = createRequire(import.meta.url);
+const webpush = require("web-push") as typeof import("web-push");
 
 const STORE_FILE = path.join(process.cwd(), "whatsapp_sessions_data", "_push_subscriptions.json");
 
