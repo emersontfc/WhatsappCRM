@@ -33,6 +33,7 @@ const Activate = lazy(() => import("./pages/Activate"));
 const Onboarding = lazy(() => import("./pages/Onboarding"));
 const Contacts = lazy(() => import("./pages/Contacts"));
 const Messages = lazy(() => import("./pages/Messages"));
+const ShareTarget = lazy(() => import("./pages/ShareTarget"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Connectors = lazy(() => import("./pages/Connectors"));
 const Automations = lazy(() => import("./pages/Automations"));
@@ -153,6 +154,10 @@ export default function App() {
           <Route
             path="/dashboard"
             element={user ? <Layout user={user}><Dashboard key={user.id} user={user} /></Layout> : <Navigate to="/login" replace />}
+          />
+          <Route
+            path="/share"
+            element={user ? <Layout user={user} pageTitle="Partilhado"><ShareTarget /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/appointments"

@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { PwaInstallButton } from "./PwaInstallButton";
 import { MobileAppNav } from "./MobileAppNav";
+import { NetworkStatusBanner } from "./NetworkStatusBanner";
+import { PwaUpdateToast } from "./PwaUpdateToast";
+import { OperatorPinGate } from "./OperatorPinGate";
+import { PWA_START_ROUTE_KEY } from "./PwaSettingsCard";
 import type { User } from "@supabase/supabase-js";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
@@ -384,6 +388,23 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  // Optional custom start screen when launching installed PWA (once per session)
+  useEffect(() => {
+    if (!isStandalone || planLoading) return;
+    if (location.pathname !== "/dashboard") return;
+    try {
+      const doneKey = "agentx_pwa_start_redirected";
+      if (sessionStorage.getItem(doneKey) === "1") return;
+      sessionStorage.setItem(doneKey, "1");
+      const preferred = localStorage.getItem(PWA_START_ROUTE_KEY);
+      if (!preferred || preferred === "/dashboard") return;
+      if (preferred === "/pos" && !(isPlanAdmin || hasPlanFeature("pos"))) return;
+      navigate(preferred, { replace: true });
+    } catch {
+      // ignore
+    }
+  }, [isStandalone, planLoading, location.pathname, isPlanAdmin, hasPlanFeature, navigate]);
+
   return (
     <div className="flex h-screen h-[100dvh] bg-slate-50 overflow-hidden relative font-sans text-slate-900 transition-colors duration-300">
       {/* Background Glows */}
@@ -531,6 +552,8 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
           </div>
         </header>
         
+        <NetworkStatusBanner hasPosAccess={isPlanAdmin || hasPlanFeature("pos")} />
+
         {/* Global WhatsApp Disconnected Banner */}
         {waDisconnected && !waBannerDismissed && !location.pathname.startsWith("/settings") && (
           <div className="bg-amber-50 border-b border-amber-200 px-3 sm:px-8 py-2 flex items-center justify-between gap-3 text-xs text-amber-900 shrink-0 z-20">
@@ -572,10 +595,12 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
               ? cn("flex-1 flex flex-col min-h-0 min-w-0", isStandalone && "pb-16 lg:pb-0")
               : cn(isStandalone ? "pb-28 lg:pb-12" : "pb-24 sm:pb-28")
           )}>
-            {children}
+            <OperatorPinGate>{children}</OperatorPinGate>
           </div>
         </div>
       </main>
+
+      <PwaUpdateToast />
 
       {/* Native-style mobile bottom navigation when installed as PWA */}
       {isStandalone && (

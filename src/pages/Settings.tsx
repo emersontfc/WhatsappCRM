@@ -14,6 +14,7 @@ import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
 import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
 import { CallAutoReplyCard } from "../components/CallAutoReplyCard";
+import { PwaSettingsCard } from "../components/PwaSettingsCard";
 
 const PLAN_LABELS: Record<string, string> = {
   free: "Gratuito",
@@ -813,6 +814,7 @@ export default function Settings() {
 
                   <WhatsAppOperatorCard agendaLink={true} />
                   <CallAutoReplyCard />
+                  <PwaSettingsCard />
                 </div>
               </div>
             ) : (
