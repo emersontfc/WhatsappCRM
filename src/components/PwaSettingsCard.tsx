@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Bell, Lock, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "./ui/Button";
+import { apiFetch } from "../lib/api";
 import {
   hashOperatorPin,
   lockOperatorSession,
@@ -12,6 +13,55 @@ import { usePlanAccess } from "../lib/usePlanAccess";
 
 export const PWA_START_ROUTE_KEY = "agentx_pwa_start_route";
 export const PWA_PUSH_ENABLED_KEY = "agentx_push_enabled";
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
+async function syncPushSubscription() {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    const cfg = await apiFetch("/api/push/config", { timeout: 6_000 }).catch(() => null);
+    if (!cfg?.enabled || !cfg?.publicKey) return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(cfg.publicKey) as unknown as BufferSource,
+      });
+    }
+    await apiFetch("/api/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify({ subscription: sub.toJSON() }),
+      timeout: 8_000,
+    });
+  } catch {
+    // Soft-fail: local notifications still work even without VAPID push
+  }
+}
+
+async function clearPushSubscription() {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) return;
+    await apiFetch("/api/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+      timeout: 6_000,
+    }).catch(() => undefined);
+    await sub.unsubscribe().catch(() => undefined);
+  } catch {
+    // ignore
+  }
+}
 
 export async function showPwaNotification(title: string, body: string, url = "/dashboard") {
   try {
@@ -91,13 +141,15 @@ export function PwaSettingsCard() {
     if (pushEnabled) {
       localStorage.setItem(PWA_PUSH_ENABLED_KEY, "0");
       setPushEnabled(false);
-      toast.info("Alertas locais desativados.");
+      void clearPushSubscription();
+      toast.info("Alertas desativados.");
       return;
     }
     const perm = await Notification.requestPermission();
     if (perm === "granted") {
       localStorage.setItem(PWA_PUSH_ENABLED_KEY, "1");
       setPushEnabled(true);
+      await syncPushSubscription();
       await showPwaNotification("AgentX", "Notificações ativadas com sucesso!");
       toast.success("Notificações ativadas.");
     } else {

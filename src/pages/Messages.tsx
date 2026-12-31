@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useLocation, useSearchParams, useNavigate } from "react-router-dom";
 import {
   Send,
   User,
@@ -320,6 +320,18 @@ export default function Messages() {
       ? value(inConversation(previous) ? previous!.text : "") : value }));
   };
   const [showChatOnMobile, setShowChatOnMobile] = useState(false);
+  const location = useLocation();
+  const pendingShareTextRef = useRef<string | null>(
+    (location.state as { prefillText?: string } | null)?.prefillText || null
+  );
+
+  useEffect(() => {
+    if (!pendingShareTextRef.current || !contactId || !userId) return;
+    const text = pendingShareTextRef.current;
+    pendingShareTextRef.current = null;
+    setDraft({ userId, contactId, text });
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [contactId, userId, location.pathname, location.search, navigate]);
   const [showCrmPanel, setShowCrmPanel] = useState(false);
 
   const [selectedAgentId, setSelectedAgentId] = useState<string>("");

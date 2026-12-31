@@ -1,4 +1,6 @@
-const CACHE_NAME = "agentx-pwa-v3";
+const CACHE_NAME = "agentx-pwa-v4";
+const SHARE_CACHE_NAME = "agentx-share-target-v1";
+const SHARE_MEDIA_KEY = "/__agentx_shared_media__";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
@@ -24,8 +26,36 @@ self.addEventListener("message", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== SHARE_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      ))
       .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let payload = { title: "AgentX", body: "Tens uma nova atualização.", url: "/dashboard" };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      payload = {
+        title: parsed.title || payload.title,
+        body: parsed.body || payload.body,
+        url: parsed.url || payload.url,
+      };
+    }
+  } catch {
+    if (event.data) payload.body = event.data.text() || payload.body;
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/pwa-192.png",
+      badge: "/pwa-192.png",
+      data: { url: payload.url },
+    })
   );
 });
 
@@ -48,9 +78,42 @@ self.addEventListener("notificationclick", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
+
+  // Handle Web Share Target POST /share (images, videos, text)
+  if (request.method === "POST" && url.origin === self.location.origin && url.pathname === "/share") {
+    event.respondWith((async () => {
+      try {
+        const formData = await request.formData();
+        const title = String(formData.get("title") || "");
+        const text = String(formData.get("text") || "");
+        const linkUrl = String(formData.get("url") || "");
+        const files = formData.getAll("media").filter((item) => item && typeof item !== "string");
+        let hasMedia = "0";
+        if (files.length > 0) {
+          const file = files[0];
+          const cache = await caches.open(SHARE_CACHE_NAME);
+          const headers = new Headers({
+            "Content-Type": file.type || "application/octet-stream",
+            "X-AgentX-File-Name": encodeURIComponent(file.name || "ficheiro"),
+          });
+          await cache.put(SHARE_MEDIA_KEY, new Response(file, { headers }));
+          hasMedia = "1";
+        }
+        const redirect = new URL("/share", url.origin);
+        if (title) redirect.searchParams.set("title", title);
+        if (text) redirect.searchParams.set("text", text);
+        if (linkUrl) redirect.searchParams.set("url", linkUrl);
+        if (hasMedia === "1") redirect.searchParams.set("hasMedia", "1");
+        return Response.redirect(redirect.toString(), 303);
+      } catch {
+        return Response.redirect(new URL("/share", url.origin).toString(), 303);
+      }
+    })());
+    return;
+  }
+
+  if (request.method !== "GET") return;
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) return;
 

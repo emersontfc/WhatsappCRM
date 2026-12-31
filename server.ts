@@ -33,6 +33,7 @@ import integrationRoutes from "./backend/routes/integrations.ts";
 import analyticsRoutes from "./backend/routes/analytics.ts";
 import webhookRoutes from "./backend/routes/webhooks.ts";
 import reportsRoutes from "./backend/routes/reports.ts";
+import pushRoutes from "./backend/routes/push.ts";
 import { knowledgeRoutes, aiEvolutionRoutes } from "./backend/routes/knowledge.ts";
 import { createRadarRouter } from "./backend/routes/radar.ts";
 import subscriptionRoutes from "./backend/routes/subscriptions.ts";
@@ -211,6 +212,7 @@ async function startServer() {
   app.use("/api/templates", authenticate, templateRoutes);
   app.use("/api/packs", authenticate, packRoutes);
   app.use("/api/media", authenticate, mediaRoutes);
+app.use("/api/push", authenticate, pushRoutes);
   app.use("/api/menus", authenticate, menuRoutes);
   app.use("/api/appointments", appointmentRoutes);
   app.use("/api/schedule", authenticate, requireFeature("schedule_posts"), scheduleRoutes);

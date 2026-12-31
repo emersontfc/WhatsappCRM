@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { 
   Calendar as CalendarIcon, 
   Clock, 
@@ -91,6 +91,7 @@ function mediaPreview(url: string | undefined) {
 }
 
 function ScheduleUnlocked() {
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedType = searchParams.get("new");
@@ -132,6 +133,24 @@ function ScheduleUnlocked() {
     target_type: "contact",
     scheduled_at: formatForDateTimeInput(new Date(Date.now() + 15 * 60 * 1000))
   });
+
+  useEffect(() => {
+    const state = location.state as {
+      prefillText?: string;
+      prefillMediaUrl?: string;
+      prefillMediaType?: string;
+    } | null;
+    if (!state?.prefillText && !state?.prefillMediaUrl) return;
+    setNewMessage((previous) => ({
+      ...previous,
+      target_type: state.prefillMediaUrl ? "status" : (previous.target_type || "status"),
+      message: state.prefillText ?? previous.message,
+      media_url: state.prefillMediaUrl ?? previous.media_url,
+      media_type: state.prefillMediaType ?? previous.media_type,
+    }));
+    setIsAdding(true);
+    navigate(location.pathname + location.search, { replace: true, state: null });
+  }, [location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     if (requestedType !== "group" && requestedType !== "status" && requestedType !== "contact") return;

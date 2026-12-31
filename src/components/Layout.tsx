@@ -5,6 +5,7 @@ import { NetworkStatusBanner } from "./NetworkStatusBanner";
 import { PwaUpdateToast } from "./PwaUpdateToast";
 import { OperatorPinGate } from "./OperatorPinGate";
 import { PWA_START_ROUTE_KEY } from "./PwaSettingsCard";
+import { updateAppBadge } from "../lib/pwaBadge";
 import type { User } from "@supabase/supabase-js";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
@@ -387,6 +388,24 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, []);
+
+  // Pre-cache POS chunk when online for accounts with POS access (instant offline opening)
+  useEffect(() => {
+    if (planLoading) return;
+    if (!(isPlanAdmin || hasPlanFeature("pos"))) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    const timer = window.setTimeout(() => {
+      void import("../pages/Pos").catch(() => undefined);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [planLoading, isPlanAdmin, hasPlanFeature]);
+
+  // Clear app badge cleanly when leaving Messages or on mount if browser supports Badging API
+  useEffect(() => {
+    if (location.pathname === "/messages") {
+      void updateAppBadge(0);
+    }
+  }, [location.pathname]);
 
   // Optional custom start screen when launching installed PWA (once per session)
   useEffect(() => {
