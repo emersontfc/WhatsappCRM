@@ -31,11 +31,44 @@ interface PlanAccessState {
 }
 
 const CACHE_TTL_MS = 60_000;
+const OFFLINE_CACHE_KEY = "agentx_plan_access_cache";
+const OFFLINE_CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 let cached: { data: PlanAccessState; expiresAt: number } | null = null;
 let inFlight: Promise<PlanAccessState> | null = null;
 
+function readOfflinePlanCache(): PlanAccessState | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const raw = localStorage.getItem(OFFLINE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: PlanAccessState; savedAt?: number };
+    if (!parsed?.data || typeof parsed.savedAt !== "number") return null;
+    if (Date.now() - parsed.savedAt > OFFLINE_CACHE_MAX_AGE_MS) {
+      localStorage.removeItem(OFFLINE_CACHE_KEY);
+      return null;
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
+function writeOfflinePlanCache(data: PlanAccessState) {
+  try {
+    if (typeof window === "undefined") return;
+    localStorage.setItem(OFFLINE_CACHE_KEY, JSON.stringify({ data, savedAt: Date.now() }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 export function invalidatePlanAccessCache() {
   cached = null;
+  try {
+    if (typeof window !== "undefined") localStorage.removeItem(OFFLINE_CACHE_KEY);
+  } catch {
+    // ignore
+  }
 }
 
 export function broadcastPlanUpdated() {
@@ -62,8 +95,20 @@ async function fetchPlanAccess(): Promise<PlanAccessState> {
         failOpen: false,
       };
       cached = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+      writeOfflinePlanCache(data);
       return data;
     } catch (err) {
+      const status = (err as { status?: number })?.status;
+      const msg = String((err as { message?: string })?.message || err || "");
+      const isNetworkFailure =
+        (typeof navigator !== "undefined" && !navigator.onLine) ||
+        (!status && /fetch|network|abort|timeout|offline/i.test(msg));
+      const offlineFallback = isNetworkFailure ? readOfflinePlanCache() : null;
+      if (offlineFallback) {
+        // Strictly preserve cached permissions (e.g. pos: false stays false offline)
+        console.warn("[usePlanAccess] Using cached plan access while offline:", err);
+        return offlineFallback;
+      }
       console.warn("[usePlanAccess] Fail-closed on /api/plans/me error:", err);
       return {
         tier: "free",
@@ -81,9 +126,11 @@ async function fetchPlanAccess(): Promise<PlanAccessState> {
 }
 
 export function usePlanAccess() {
-  const [state, setState] = useState<PlanAccessState | null>(() =>
-    cached && Date.now() < cached.expiresAt ? cached.data : null,
-  );
+  const [state, setState] = useState<PlanAccessState | null>(() => {
+    if (cached && Date.now() < cached.expiresAt) return cached.data;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return readOfflinePlanCache();
+    return null;
+  });
   const [loading, setLoading] = useState<boolean>(() => !state);
 
   const load = useCallback(async (force = false) => {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { PwaInstallButton } from "./PwaInstallButton";
 import type { User } from "@supabase/supabase-js";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
@@ -183,6 +184,16 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
 
   const handleLogout = async () => {
     try {
+      const rawQueue = localStorage.getItem("agentx_pos_offline_queue");
+      if (rawQueue) {
+        const queue = JSON.parse(rawQueue);
+        if (Array.isArray(queue) && queue.length > 0) {
+          const confirmed = window.confirm(
+            `Tens ${queue.length} venda(s) offline por sincronizar no PDV. Se saíres agora, essas vendas serão apagadas. Queres sair mesmo assim?`,
+          );
+          if (!confirmed) return;
+        }
+      }
       cachedSubscription = null;
       cachedNiche = null;
       await supabase.auth.signOut();
@@ -434,6 +445,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
               </span>
             </Link>
           )}
+          <PwaInstallButton />
           <Button
             variant="ghost"
             className="w-full justify-start gap-3 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all font-medium text-sm"
