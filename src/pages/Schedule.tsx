@@ -249,21 +249,17 @@ function ScheduleUnlocked() {
         return;
       }
 
-      const userId = await getUserId();
-      if (!userId || userId === "guest-user") throw new Error("Inicia sessão para guardar o agendamento.");
-
-      const fileExt = file.name.split(".").pop()?.replace(/[^a-z0-9]/gi, "").slice(0, 10) || "bin";
-      const fileName = `${userId}/${crypto.randomUUID()}.${fileExt}`;
-
-      const { error } = await supabase.storage
-        .from('media')
-        .upload(fileName, file);
-
-      if (error) throw error;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('media')
-        .getPublicUrl(fileName);
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploadRes = await apiFetch("/api/media/upload", {
+        method: "POST",
+        body: formData,
+        timeout: 120_000,
+      });
+      if (!uploadRes?.success || !uploadRes?.url) {
+        throw new Error(uploadRes?.error || "Não foi possível carregar o ficheiro.");
+      }
+      const publicUrl = String(uploadRes.url);
 
       let mediaType = "document";
       if (file.type.startsWith("image/")) mediaType = "image";
