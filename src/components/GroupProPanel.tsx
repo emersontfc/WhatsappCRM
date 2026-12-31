@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, BookmarkPlus, Gift, Plus, Send, Sparkles, Trash2, Trophy, X } from "lucide-react";
+import { BarChart3, BookmarkPlus, Download, FileBarChart2, Gift, Megaphone, Plus, Send, ShieldAlert, Sparkles, Trash2, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "../lib/api";
 import { Button } from "./ui/Button";
@@ -41,8 +41,33 @@ export function GroupProPanel({ groupJid, groupName }: { groupJid: string; group
   const [welcomeEnabled, setWelcomeEnabled] = useState(false);
   const [welcomeMsg, setWelcomeMsg] = useState("");
   const [includeStoreLink, setIncludeStoreLink] = useState(true);
+  const [sendInPrivate, setSendInPrivate] = useState(false);
   const [storeUrl, setStoreUrl] = useState<string | null>(null);
   const [savingWelcome, setSavingWelcome] = useState(false);
+
+  // Extras state (keywords, anti-spam, weekly report, broadcast)
+  const [keywords, setKeywords] = useState<Array<{ id?: string; keyword: string; reply: string; replyInPrivate: boolean }>>([]);
+  const [kwWord, setKwWord] = useState("");
+  const [kwReply, setKwReply] = useState("");
+  const [kwPrivate, setKwPrivate] = useState(false);
+  const [antiSpamEnabled, setAntiSpamEnabled] = useState(false);
+  const [blockedWordsText, setBlockedWordsText] = useState("");
+  const [maxMsgsPerMin, setMaxMsgsPerMin] = useState(6);
+  const [savingExtras, setSavingExtras] = useState(false);
+  const [report, setReport] = useState<{
+    groupName: string;
+    totalMembers: number;
+    adminCount: number;
+    messagesLast7Days: number;
+    inbound: number;
+    outbound: number;
+    topActive: Array<{ name: string; count: number }>;
+  } | null>(null);
+  const [loadingReport, setLoadingReport] = useState(false);
+  const [allGroups, setAllGroups] = useState<Array<{ id: string; subject: string }>>([]);
+  const [broadcastSelected, setBroadcastSelected] = useState<string[]>([]);
+  const [broadcastText, setBroadcastText] = useState("");
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [tRes, aRes, wRes] = await Promise.all([
@@ -63,7 +88,17 @@ export function GroupProPanel({ groupJid, groupName }: { groupJid: string; group
       setWelcomeEnabled(Boolean(wRes.config.enabled));
       setWelcomeMsg(String(wRes.config.message || ""));
       setIncludeStoreLink(wRes.config.includeStoreLink !== false);
+      setSendInPrivate(Boolean(wRes.config.sendInPrivate));
       setStoreUrl(wRes.storeUrl || null);
+    }
+    const eRes = await apiFetch(`/api/whatsapp/groups/${encodeURIComponent(groupJid)}/extras`).catch(() => null);
+    if (eRes?.success) {
+      setKeywords(Array.isArray(eRes.keywords) ? eRes.keywords : []);
+      if (eRes.antiSpam) {
+        setAntiSpamEnabled(Boolean(eRes.antiSpam.enabled));
+        setBlockedWordsText(Array.isArray(eRes.antiSpam.blockedWords) ? eRes.antiSpam.blockedWords.join(", ") : "");
+        setMaxMsgsPerMin(Number(eRes.antiSpam.maxMessagesPerMinute || 6));
+      }
     }
   }, [groupJid]);
 
@@ -396,6 +431,15 @@ export function GroupProPanel({ groupJid, groupName }: { groupJid: string; group
               {storeUrl ? <code className="text-emerald-700 font-semibold">{storeUrl}</code> : "(publica em /pages)"}
             </span>
           </label>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={sendInPrivate}
+              onChange={(e) => setSendInPrivate(e.target.checked)}
+              className="h-4 w-4 accent-emerald-600 rounded"
+            />
+            <span>Enviar boas-vindas também no privado do novo membro</span>
+          </label>
           <div className="flex justify-end">
             <Button
               type="button"
@@ -410,6 +454,262 @@ export function GroupProPanel({ groupJid, groupName }: { groupJid: string; group
           </div>
         </CardContent>
       </Card>
+
+      {/* Organized collapsible extras */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <details className="rounded-2xl border border-slate-200 bg-white p-4">
+          <summary className="cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900">
+            <FileBarChart2 size={16} className="text-emerald-600" /> Relatório semanal &amp; Exportar CSV
+          </summary>
+          <div className="mt-3 space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={loadingReport}
+                onClick={async () => {
+                  setLoadingReport(true);
+                  try {
+                    const r = await apiFetch(`/api/whatsapp/groups/${encodeURIComponent(groupJid)}/report`);
+                    if (r?.success && r.report) setReport(r.report);
+                  } catch {
+                    toast.error("Não foi possível gerar o relatório.");
+                  } finally {
+                    setLoadingReport(false);
+                  }
+                }}
+                className="rounded-xl text-xs font-semibold"
+              >
+                <FileBarChart2 size={13} className="mr-1.5" />
+                {loadingReport ? "A gerar…" : "Gerar relatório (7 dias)"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={async () => {
+                  try {
+                    const blob = await apiFetch(`/api/whatsapp/groups/${encodeURIComponent(groupJid)}/members/csv`, {
+                      responseType: "blob",
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = `membros-${groupName.replace(/[^a-zA-Z0-9_-]/g, "_")}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    toast.success("Lista de membros exportada em CSV!");
+                  } catch {
+                    toast.error("Não foi possível exportar membros.");
+                  }
+                }}
+                className="rounded-xl text-xs font-semibold"
+              >
+                <Download size={13} className="mr-1.5" /> Exportar membros CSV
+              </Button>
+            </div>
+            {report && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs space-y-1.5">
+                <p><strong>{report.totalMembers}</strong> membros ({report.adminCount} admin)</p>
+                <p><strong>{report.messagesLast7Days}</strong> mensagens nos últimos 7 dias ({report.inbound} recebidas · {report.outbound} enviadas)</p>
+                {report.topActive.length > 0 && (
+                  <p>Top ativos: {report.topActive.map((u, i) => `${i + 1}. ${u.name} (${u.count})`).join(" · ")}</p>
+                )}
+              </div>
+            )}
+          </div>
+        </details>
+
+        <details
+          className="rounded-2xl border border-slate-200 bg-white p-4"
+          onToggle={(e) => {
+            if ((e.target as HTMLDetailsElement).open && allGroups.length === 0) {
+              void apiFetch("/api/whatsapp/groups")
+                .then((r) => {
+                  if (r?.success && Array.isArray(r.groups)) {
+                    setAllGroups(r.groups.map((g: any) => ({ id: String(g.id), subject: String(g.subject || g.id) })));
+                  }
+                })
+                .catch(() => {});
+            }
+          }}
+        >
+          <summary className="cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900">
+            <Megaphone size={16} className="text-emerald-600" /> Publicar em vários grupos
+          </summary>
+          <div className="mt-3 space-y-2.5">
+            <textarea
+              rows={2}
+              value={broadcastText}
+              onChange={(e) => setBroadcastText(e.target.value)}
+              placeholder="Escreve a promoção ou aviso para os grupos selecionados..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+            />
+            <div className="max-h-32 overflow-y-auto space-y-1 rounded-xl border border-slate-200 p-2 bg-slate-50">
+              {allGroups.length === 0 ? (
+                <p className="text-[11px] text-slate-500">A carregar grupos…</p>
+              ) : (
+                allGroups.map((g) => (
+                  <label key={g.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={broadcastSelected.includes(g.id)}
+                      onChange={(e) => {
+                        setBroadcastSelected((prev) =>
+                          e.target.checked ? [...prev, g.id] : prev.filter((id) => id !== g.id)
+                        );
+                      }}
+                      className="h-3.5 w-3.5 rounded accent-emerald-600"
+                    />
+                    <span className="truncate">{g.subject}</span>
+                  </label>
+                ))
+              )}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={sendingBroadcast || !broadcastText.trim() || broadcastSelected.length === 0}
+              onClick={async () => {
+                setSendingBroadcast(true);
+                try {
+                  const res = await apiFetch("/api/whatsapp/groups/broadcast", {
+                    method: "POST",
+                    body: JSON.stringify({ text: broadcastText.trim(), groupJids: broadcastSelected }),
+                  });
+                  if (!res?.success) throw new Error(res?.error || "Erro ao enviar.");
+                  toast.success(`Enviado para ${res.sentCount} grupo(s)!${res.failedCount ? ` (${res.failedCount} falharam)` : ""}`);
+                  setBroadcastText("");
+                  setBroadcastSelected([]);
+                } catch (err: any) {
+                  toast.error(err?.message || "Falha no envio múltiplo.");
+                } finally {
+                  setSendingBroadcast(false);
+                }
+              }}
+              className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            >
+              <Send size={13} className="mr-1.5" />
+              {sendingBroadcast ? "A enviar com pausa segura…" : `Enviar para ${broadcastSelected.length} grupo(s)`}
+            </Button>
+          </div>
+        </details>
+
+        <details className="rounded-2xl border border-slate-200 bg-white p-4 md:col-span-2">
+          <summary className="cursor-pointer flex items-center gap-2 text-sm font-bold text-slate-900">
+            <ShieldAlert size={16} className="text-emerald-600" /> Auto-resposta por palavra-chave &amp; Anti-spam
+          </summary>
+          <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2.5">
+              <p className="text-xs font-bold text-slate-700">Palavras-chave do grupo</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <Input value={kwWord} onChange={(e) => setKwWord(e.target.value)} placeholder="Ex.: preco" className="h-9 text-xs rounded-xl" />
+                <Input value={kwReply} onChange={(e) => setKwReply(e.target.value)} placeholder="Resposta automática..." className="h-9 text-xs rounded-xl" />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={kwPrivate} onChange={(e) => setKwPrivate(e.target.checked)} className="h-3.5 w-3.5 rounded accent-emerald-600" />
+                  Responder no privado
+                </label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (!kwWord.trim() || !kwReply.trim()) return;
+                    setKeywords((prev) => [...prev, { keyword: kwWord.trim(), reply: kwReply.trim(), replyInPrivate: kwPrivate }]);
+                    setKwWord("");
+                    setKwReply("");
+                  }}
+                  className="rounded-xl text-xs font-semibold h-8"
+                >
+                  <Plus size={13} className="mr-1" /> Adicionar
+                </Button>
+              </div>
+              {keywords.length > 0 && (
+                <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                  {keywords.map((k, idx) => (
+                    <div key={idx} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-1.5 text-xs">
+                      <span className="truncate">
+                        <strong>{k.keyword}</strong> → {k.reply} {k.replyInPrivate ? "(privado)" : ""}
+                      </span>
+                      <button type="button" onClick={() => setKeywords((prev) => prev.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-600">
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-slate-700">Anti-spam &amp; palavras proibidas</p>
+                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={antiSpamEnabled} onChange={(e) => setAntiSpamEnabled(e.target.checked)} className="h-3.5 w-3.5 rounded accent-emerald-600" />
+                  Ativo
+                </label>
+              </div>
+              <Input
+                value={blockedWordsText}
+                onChange={(e) => setBlockedWordsText(e.target.value)}
+                placeholder="Palavras proibidas separadas por vírgula..."
+                className="h-9 text-xs rounded-xl"
+              />
+              <div className="flex items-center gap-2 text-xs text-slate-600">
+                <span>Máx. msgs/min por membro:</span>
+                <Input
+                  type="number"
+                  min={2}
+                  max={30}
+                  value={maxMsgsPerMin}
+                  onChange={(e) => setMaxMsgsPerMin(Number(e.target.value) || 6)}
+                  className="h-8 w-20 text-xs rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end pt-1">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={savingExtras}
+                  onClick={async () => {
+                    setSavingExtras(true);
+                    try {
+                      const res = await apiFetch(`/api/whatsapp/groups/${encodeURIComponent(groupJid)}/extras`, {
+                        method: "PUT",
+                        body: JSON.stringify({
+                          keywords,
+                          antiSpam: {
+                            enabled: antiSpamEnabled,
+                            blockedWords: blockedWordsText.split(",").map((w) => w.trim()).filter(Boolean),
+                            maxMessagesPerMinute: maxMsgsPerMin,
+                          },
+                          welcome: {
+                            enabled: welcomeEnabled,
+                            message: welcomeMsg,
+                            includeStoreLink,
+                            sendInPrivate,
+                          },
+                        }),
+                      });
+                      if (!res?.success) throw new Error(res?.error || "Erro ao guardar.");
+                      toast.success("Regras extras do grupo guardadas!");
+                    } catch (err: any) {
+                      toast.error(err?.message || "Não foi possível guardar.");
+                    } finally {
+                      setSavingExtras(false);
+                    }
+                  }}
+                  className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  {savingExtras ? "A guardar…" : "Guardar regras extras"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
     </div>
   );
 }

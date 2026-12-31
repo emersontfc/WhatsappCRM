@@ -11,8 +11,12 @@ import { whatsappManager } from "../whatsappManager.ts";
 import {
   createGroupTemplate,
   deleteGroupTemplate,
+  getGroupAntiSpam,
+  getGroupKeywords,
   getGroupWelcomeConfig,
   listGroupTemplates,
+  setGroupAntiSpam,
+  setGroupKeywords,
   setGroupWelcomeConfig,
 } from "../services/groupProStore.ts";
 
@@ -642,6 +646,119 @@ groups.delete("/:jid/scheduled-promotions/:id", forGroupPost(async (req, res, { 
   } catch {
     return res.status(503).json({ error: "Não foi possível cancelar a promoção agendada." });
   }
+}));
+
+// Broadcast an announcement to multiple groups with safe pacing delay
+groups.post("/broadcast", async (req: AuthRequest, res: Response) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+  const groupJids: string[] = Array.isArray(req.body?.groupJids)
+    ? Array.from(new Set<string>(req.body.groupJids.map((j: unknown) => String(j || "").trim()).filter(isGroupJid))).slice(0, 15)
+    : [];
+  if (!text || text.length > 4096) return res.status(400).json({ error: "Escreve a mensagem (até 4096 caracteres)." });
+  if (!groupJids.length) return res.status(400).json({ error: "Escolhe pelo menos 1 grupo." });
+
+  const sent: string[] = [];
+  const failed: Array<{ jid: string; error: string }> = [];
+
+  for (let i = 0; i < groupJids.length; i++) {
+    const gjid = groupJids[i];
+    try {
+      const result = await whatsappManager.sendMessage(userId, gjid, text);
+      if (result?.key?.id) {
+        sent.push(gjid);
+      } else {
+        failed.push({ jid: gjid, error: "Sem confirmação do WhatsApp." });
+      }
+    } catch (err: any) {
+      failed.push({ jid: gjid, error: err?.message || "Falha ao enviar." });
+    }
+    if (i < groupJids.length - 1) {
+      await new Promise((r) => setTimeout(r, 2_500));
+    }
+  }
+
+  return res.json({ success: true, sentCount: sent.length, failedCount: failed.length, sent, failed });
+});
+
+// Export group members as CSV
+groups.get("/:jid/members/csv", forGroup(false, async (_req, res, { group }) => {
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const header = ["Nome", "Telefone", "Funcao"].join(",");
+  const rows = (group.participants ?? []).map((p) => {
+    const raw = String((p as any).phoneNumber || (p as any).jid || p.id || "");
+    const digits = raw.split("@")[0].split(":")[0].replace(/\D/g, "");
+    const role = p.admin === "superadmin" ? "Super Admin" : p.admin === "admin" ? "Admin" : "Membro";
+    const name = String((p as any).notify || (p as any).name || digits || "Membro");
+    return [esc(name), esc(digits), esc(role)].join(",");
+  });
+  const safeName = String(group.subject || "grupo").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 40);
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="membros-${safeName}.csv"`);
+  return res.send([header, ...rows].join("\n"));
+}));
+
+// Weekly group report
+groups.get("/:jid/report", forGroup(false, async (_req, res, { userId, jid, group }) => {
+  const participants = group.participants ?? [];
+  const adminCount = participants.filter((p) => p.admin === "admin" || p.admin === "superadmin").length;
+  const msgs = whatsappManager.getGroupMessages(userId, jid) ?? [];
+  const cutoff = Date.now() - 7 * 86_400_000;
+  const weekMsgs = msgs.filter((m: any) => {
+    const ts = m?.timestamp ? Date.parse(m.timestamp) : 0;
+    return ts >= cutoff;
+  });
+  const inbound = weekMsgs.filter((m: any) => m.type === "inbound").length;
+  const outbound = weekMsgs.filter((m: any) => m.type === "outbound").length;
+  const counts = new Map<string, number>();
+  for (const m of weekMsgs) {
+    if (m.type !== "inbound") continue;
+    const sender = String(m.sender || "Membro");
+    counts.set(sender, (counts.get(sender) || 0) + 1);
+  }
+  const topActive = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, count]) => ({ name, count }));
+
+  return res.json({
+    success: true,
+    report: {
+      groupName: group.subject || "Grupo",
+      totalMembers: participants.length,
+      adminCount,
+      messagesLast7Days: weekMsgs.length,
+      inbound,
+      outbound,
+      topActive,
+      generatedAt: new Date().toISOString(),
+    },
+  });
+}));
+
+// Group extras (keyword auto-replies, anti-spam, private welcome)
+groups.get("/:jid/extras", forGroup(false, async (_req, res, { userId, jid }) => {
+  return res.json({
+    success: true,
+    keywords: getGroupKeywords(userId, jid),
+    antiSpam: getGroupAntiSpam(userId, jid),
+    welcome: getGroupWelcomeConfig(userId, jid),
+  });
+}));
+
+groups.put("/:jid/extras", forGroup(true, async (req, res, { userId, jid }) => {
+  const keywords = Array.isArray(req.body?.keywords)
+    ? setGroupKeywords(userId, jid, req.body.keywords)
+    : getGroupKeywords(userId, jid);
+  const antiSpam = req.body?.antiSpam && typeof req.body.antiSpam === "object"
+    ? setGroupAntiSpam(userId, jid, req.body.antiSpam)
+    : getGroupAntiSpam(userId, jid);
+  const welcome = req.body?.welcome && typeof req.body.welcome === "object"
+    ? setGroupWelcomeConfig(userId, jid, req.body.welcome)
+    : getGroupWelcomeConfig(userId, jid);
+
+  return res.json({ success: true, keywords, antiSpam, welcome });
 }));
 
 groups.post("/:jid/leave", forGroup(false, async (_req, res, { userId, jid }) => {
