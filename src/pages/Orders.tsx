@@ -226,7 +226,7 @@ interface TimelineEvent {
 
 const orderStatusFilters = [
   ["all", "Todos"], ["awaiting_payment", "Aguardam pagamento"], ["verification_pending", "Em revisão"],
-  ["paid", "Pagos"], ["fulfilled", "Entregues"], ["expired", "Expirados"], ["cancelled", "Cancelados"]
+  ["paid", "Pagos"], ["to_deliver", "Por entregar"], ["fulfilled", "Entregues"], ["expired", "Expirados"], ["cancelled", "Cancelados"]
 ] as const;
 
 function safeProofUrl(value: string) {
@@ -915,7 +915,8 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       o.customer_name?.toLowerCase().includes(search.toLowerCase()) ||
       o.customer_phone?.includes(search);
     const matchesStatus = statusFilter === "all" || o.status === statusFilter ||
-      (statusFilter === "awaiting_payment" && o.status === "created");
+      (statusFilter === "awaiting_payment" && o.status === "created") ||
+      (statusFilter === "to_deliver" && o.status === "paid");
     const matchesChannel = channelFilter === "all" || getOrderChannel(o) === channelFilter;
     let matchesDate = true;
     if (dateFilter !== "all" && o.created_at) {
@@ -1157,10 +1158,14 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             </div>
             <div className="flex flex-wrap gap-2 w-full sm:w-auto pb-1">
               {orderStatusFilters.map(([st, label]) => {
+                const isNonRetailMode = activeNiche === "real_estate" || activeNiche === "education" || activeNiche === "clinic" || activeNiche === "auto";
+                const pendingDeliveryCount = st === "to_deliver" ? orders.filter((o) => o.status === "paid").length : 0;
                 const displayLabel =
-                  st === "fulfilled" && (activeNiche === "real_estate" || activeNiche === "education" || activeNiche === "clinic" || activeNiche === "auto")
+                  st === "fulfilled" && isNonRetailMode
                     ? "Concluídos"
-                    : label;
+                    : st === "to_deliver" && isNonRetailMode
+                      ? "Por concluir"
+                      : label;
                 return (
                 <button
                   key={st}
@@ -1171,7 +1176,7 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
                     statusFilter === st ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   )}
                 >
-                  {displayLabel}
+                  {displayLabel}{pendingDeliveryCount > 0 ? ` (${pendingDeliveryCount})` : ""}
                 </button>
               );})}
             </div>

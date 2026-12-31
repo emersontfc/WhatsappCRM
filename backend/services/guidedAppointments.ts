@@ -168,11 +168,51 @@ export async function processGuidedAppointmentStep(params: {
 }): Promise<string | null> {
   const { userId, contactId, customerName, customerPhone, text } = params;
   if (!contactId) return null;
-  const state = loadState(userId, contactId);
-  if (!state) return null;
-
   const trimmed = text.trim();
   const normalized = trimmed.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+  let state = loadState(userId, contactId);
+  if (!state && (trimmed === "1" || trimmed === "2" || trimmed === "3")) {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+      const normalizedPhone = readContactPhone(customerPhone || "");
+      const { data: candidates } = await supabaseAdmin
+        .from("appointments")
+        .select("id,time_zone,appointment_date,start_time,contact_id,customer_phone,status")
+        .eq("user_id", userId)
+        .in("status", ["scheduled", "confirmed"])
+        .gte("appointment_date", today)
+        .lte("appointment_date", tomorrow)
+        .or("reminder_24h_sent.eq.true,reminder_2h_sent.eq.true")
+        .order("appointment_date", { ascending: true })
+        .order("start_time", { ascending: true })
+        .limit(25)
+        .abortSignal(AbortSignal.timeout(6_000));
+      const matched = (candidates ?? []).find((row) => {
+        if (row.contact_id && row.contact_id === contactId) return true;
+        if (normalizedPhone && row.customer_phone) {
+          return readContactPhone(row.customer_phone) === normalizedPhone;
+        }
+        return false;
+      });
+      if (matched) {
+        const tz = appointmentZone(matched.time_zone || (await getAppointmentTimeZone(userId)));
+        state = {
+          userId,
+          contactId,
+          step: "reminder_action",
+          appointmentId: matched.id,
+          timeZone: tz,
+          expiresAt: Date.now() + TTL_MS,
+        };
+        saveState(state);
+      }
+    } catch (err) {
+      console.warn("[GuidedAppointments] Reminder DB fallback failed:", err instanceof Error ? err.message : err);
+    }
+  }
+  if (!state) return null;
 
   if (normalized === "0" || normalized === "cancelar") {
     clearGuidedAppointmentState(userId, contactId);
