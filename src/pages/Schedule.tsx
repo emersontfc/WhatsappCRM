@@ -231,8 +231,10 @@ function ScheduleUnlocked() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error("O arquivo deve ter no máximo 10MB.");
+    const isVideo = file.type.startsWith("video/");
+    const maxBytes = isVideo ? 50 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      toast.error(isVideo ? "O vídeo deve ter no máximo 50MB." : "O ficheiro deve ter no máximo 10MB.");
       return;
     }
 

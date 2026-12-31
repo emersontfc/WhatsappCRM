@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { prepareStatusVideoSegments } from "../utils/statusVideo.ts";
 import { whatsappManager } from "../whatsappManager.ts";
 import { normalizeContactPhone } from "../../shared/contactPhone.ts";
 import { disconnectedSchedule, scheduleAttachment, scheduleDeadline, writableScheduleGroup, type ScheduleTable } from "./schedulePolicy.ts";
@@ -160,12 +161,44 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
 
   let receipt: string;
   try {
-    const sendArgs: Parameters<typeof whatsappManager.sendMessage> = [userId, jid, message,
-      media ?? undefined, mediaType ?? undefined, undefined, mimetype, filename, contactId];
-    if (quote) sendArgs.push(quote);
-    const result = await scheduleDeadline(whatsappManager.sendMessage(...sendArgs), 45_000);
-    if (!result?.key?.id) throw new Error("O WhatsApp não devolveu um identificador.");
-    receipt = result.key.id;
+    if (statusPost && mediaType === "video" && typeof media === "string") {
+      const { segments, cleanup } = await prepareStatusVideoSegments(media);
+      try {
+        let lastReceipt = "";
+        for (let i = 0; i < segments.length; i++) {
+          const partCaption = i === 0 ? message : "";
+          const partResult = await scheduleDeadline(
+            whatsappManager.sendMessage(
+              userId,
+              jid,
+              partCaption,
+              segments[i],
+              "video",
+              undefined,
+              "video/mp4",
+              filename || `status_part_${i + 1}.mp4`,
+              contactId,
+            ),
+            60_000,
+          );
+          if (!partResult?.key?.id) throw new Error("O WhatsApp não devolveu um identificador.");
+          lastReceipt = partResult.key.id;
+          if (i < segments.length - 1) {
+            await new Promise((r) => setTimeout(r, 1_500));
+          }
+        }
+        receipt = lastReceipt;
+      } finally {
+        cleanup();
+      }
+    } else {
+      const sendArgs: Parameters<typeof whatsappManager.sendMessage> = [userId, jid, message,
+        media ?? undefined, mediaType ?? undefined, undefined, mimetype, filename, contactId];
+      if (quote) sendArgs.push(quote);
+      const result = await scheduleDeadline(whatsappManager.sendMessage(...sendArgs), 45_000);
+      if (!result?.key?.id) throw new Error("O WhatsApp não devolveu um identificador.");
+      receipt = result.key.id;
+    }
     if (!statusPost) {
       void recordPacingLedger({ userId, organizationId: pacingOrgId, resposta: false, abordagem: true });
     }
