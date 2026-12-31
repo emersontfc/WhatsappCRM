@@ -160,6 +160,7 @@ function AppointmentsUnlocked() {
 
   // Filters & State
   const [filterDate, setFilterDate] = useState<string>(today);
+  const [dateView, setDateView] = useState<"day" | "week">("day");
   const [filterProf, setFilterProf] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -487,9 +488,17 @@ function AppointmentsUnlocked() {
     }
   };
 
-  // Filtered Appointments
+  // Filtered Appointments (supports single day OR next 7 days)
   const filteredAppointments = appointments.filter(app => {
-    if (filterDate && app.appointment_date !== filterDate) return false;
+    if (dateView === "week") {
+      const start = filterDate || today;
+      const startMs = new Date(`${start}T00:00:00`).getTime();
+      const endMs = startMs + 7 * 86_400_000;
+      const appMs = new Date(`${app.appointment_date}T00:00:00`).getTime();
+      if (Number.isFinite(startMs) && Number.isFinite(appMs) && (appMs < startMs || appMs >= endMs)) return false;
+    } else if (filterDate && app.appointment_date !== filterDate) {
+      return false;
+    }
     if (filterProf !== "all" && app.professional_id !== filterProf) return false;
     if (filterStatus !== "all" && app.status !== filterStatus) return false;
     if (searchQuery) {
@@ -501,6 +510,33 @@ function AppointmentsUnlocked() {
     }
     return true;
   }).sort((first, second) => first.appointment_date.localeCompare(second.appointment_date) || first.start_time.localeCompare(second.start_time));
+
+  const exportAppointmentsCsv = () => {
+    if (!filteredAppointments.length) {
+      toast.info("Sem marcações neste período para exportar.");
+      return;
+    }
+    const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const header = ["Data", "Hora", "Nome", "Telefone", "Servico", "Responsavel", "Estado", "Notas"].join(",");
+    const rows = filteredAppointments.map((a) => [
+      esc(a.appointment_date ? a.appointment_date.split("-").reverse().join("/") : ""),
+      esc(a.start_time || ""),
+      esc(a.customer_name || ""),
+      esc(a.customer_phone || ""),
+      esc(a.services?.name || ""),
+      esc(a.professionals?.name || ""),
+      esc(a.status || ""),
+      esc(a.notes || ""),
+    ].join(","));
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `agenda-${filterDate || today}-${dateView}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast.success(`${filteredAppointments.length} marcação(ões) exportadas em CSV.`);
+  };
 
   // Booking URL
   const bookingUrl = typeof window !== "undefined" && userId
@@ -709,6 +745,24 @@ function AppointmentsUnlocked() {
                 ))}
               </select>
 
+              {/* Day / Next 7 Days toggle */}
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setDateView("day")}
+                  className={`px-2.5 py-1.5 rounded-lg transition-colors ${dateView === "day" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"}`}
+                >
+                  Dia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateView("week")}
+                  className={`px-2.5 py-1.5 rounded-lg transition-colors ${dateView === "week" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500 hover:text-slate-800"}`}
+                >
+                  Próx. 7 dias
+                </button>
+              </div>
+
               {/* Status filter */}
               <select
                 value={filterStatus}
@@ -721,6 +775,17 @@ function AppointmentsUnlocked() {
                 <option value="completed">Concluído</option>
                 <option value="cancelled">Cancelado</option>
               </select>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={exportAppointmentsCsv}
+                disabled={filteredAppointments.length === 0}
+                className="rounded-xl text-xs font-bold h-8 px-3"
+              >
+                Exportar CSV
+              </Button>
             </div>
 
             {/* Search */}

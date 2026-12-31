@@ -305,6 +305,19 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const [deliveryTracker, setDeliveryTracker] = useState<Order | null>(null);
   const [deliveryStage, setDeliveryStage] = useState<"preparing" | "ready_for_pickup" | "in_transit" | "delivered">("preparing");
   const [deliveryNote, setDeliveryNote] = useState("");
+  const [deliveryFeeText, setDeliveryFeeText] = useState("");
+  const [courierPhone, setCourierPhone] = useState<string>(() => {
+    try {
+      return localStorage.getItem("agentx_courier_phone") || "";
+    } catch {
+      return "";
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("agentx_courier_phone", courierPhone);
+    } catch {}
+  }, [courierPhone]);
   const [sendingDeliveryStage, setSendingDeliveryStage] = useState(false);
   const deliveryTrackerDialog = useRef<HTMLDialogElement>(null);
   const [cancellation, setCancellation] = useState<Order | null>(null);
@@ -1871,34 +1884,84 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               placeholder="Ex.: Entregador Carlos · chega em ~20 min"
             />
           </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label className="grid gap-1 text-xs font-semibold text-slate-600">
+              Taxa / Bairro (opcional)
+              <Input
+                value={deliveryFeeText}
+                onChange={(e) => setDeliveryFeeText(e.target.value)}
+                maxLength={80}
+                placeholder="Ex.: 150 MT · Polana"
+                className="h-9 text-xs"
+              />
+            </label>
+            <label className="grid gap-1 text-xs font-semibold text-slate-600">
+              WhatsApp do entregador (guardado)
+              <Input
+                value={courierPhone}
+                onChange={(e) => setCourierPhone(e.target.value)}
+                maxLength={20}
+                placeholder="Ex.: 258841234567"
+                className="h-9 text-xs"
+              />
+            </label>
+          </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={async () => {
-                const itemsText = (deliveryTracker.order_items ?? [])
-                  .map((it) => `${it.quantity}x ${it.product_name}`)
-                  .join(", ");
-                const courierText = [
-                  `Entrega #${deliveryTracker.order_number}`,
-                  `Cliente: ${deliveryTracker.customer_name || "Cliente"}`,
-                  deliveryTracker.customer_phone ? `Tel: ${deliveryTracker.customer_phone}` : null,
-                  itemsText ? `Itens: ${itemsText}` : null,
-                  `Total: ${Number(deliveryTracker.total_amount).toLocaleString("pt-MZ")} ${deliveryTracker.currency || "MT"} (${deliveryTracker.status === "fulfilled" ? "Entregue" : "Pago"})`,
-                  deliveryNote.trim() ? `Obs: ${deliveryNote.trim()}` : null,
-                ].filter(Boolean).join("\n");
-                try {
-                  await navigator.clipboard.writeText(courierText);
-                  toast.success("Resumo copiado para enviar ao entregador!");
-                } catch {
-                  toast.info(courierText);
-                }
-              }}
-              className="rounded-xl text-xs font-semibold gap-1.5"
-            >
-              <Copy size={13} /> Copiar para entregador
-            </Button>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={async () => {
+                  const itemsText = (deliveryTracker.order_items ?? [])
+                    .map((it) => `${it.quantity}x ${it.product_name}`)
+                    .join(", ");
+                  const courierText = [
+                    `Entrega #${deliveryTracker.order_number}`,
+                    `Cliente: ${deliveryTracker.customer_name || "Cliente"}`,
+                    deliveryTracker.customer_phone ? `Tel: ${deliveryTracker.customer_phone}` : null,
+                    itemsText ? `Itens: ${itemsText}` : null,
+                    `Total: ${Number(deliveryTracker.total_amount).toLocaleString("pt-MZ")} ${deliveryTracker.currency || "MT"} (${deliveryTracker.status === "fulfilled" ? "Entregue" : "Pago"})`,
+                    deliveryFeeText.trim() ? `Taxa/Bairro: ${deliveryFeeText.trim()}` : null,
+                    deliveryNote.trim() ? `Obs: ${deliveryNote.trim()}` : null,
+                  ].filter(Boolean).join("\n");
+                  try {
+                    await navigator.clipboard.writeText(courierText);
+                    toast.success("Resumo copiado para enviar ao entregador!");
+                  } catch {
+                    toast.info(courierText);
+                  }
+                }}
+                className="rounded-xl text-xs font-semibold gap-1.5"
+              >
+                <Copy size={13} /> Copiar
+              </Button>
+              {courierPhone.replace(/\D/g, "").length >= 9 && (
+                <a
+                  href={(() => {
+                    const itemsText = (deliveryTracker.order_items ?? [])
+                      .map((it) => `${it.quantity}x ${it.product_name}`)
+                      .join(", ");
+                    const courierText = [
+                      `Entrega #${deliveryTracker.order_number}`,
+                      `Cliente: ${deliveryTracker.customer_name || "Cliente"}`,
+                      deliveryTracker.customer_phone ? `Tel: ${deliveryTracker.customer_phone}` : null,
+                      itemsText ? `Itens: ${itemsText}` : null,
+                      `Total: ${Number(deliveryTracker.total_amount).toLocaleString("pt-MZ")} ${deliveryTracker.currency || "MT"} (${deliveryTracker.status === "fulfilled" ? "Entregue" : "Pago"})`,
+                      deliveryFeeText.trim() ? `Taxa/Bairro: ${deliveryFeeText.trim()}` : null,
+                      deliveryNote.trim() ? `Obs: ${deliveryNote.trim()}` : null,
+                    ].filter(Boolean).join("\n");
+                    const digits = courierPhone.replace(/\D/g, "");
+                    return `https://wa.me/${digits.length === 9 ? "258" + digits : digits}?text=${encodeURIComponent(courierText)}`;
+                  })()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold"
+                >
+                  <MessageSquare size={13} /> Enviar p/ entregador
+                </a>
+              )}
+            </div>
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" disabled={sendingDeliveryStage} onClick={() => setDeliveryTracker(null)}>Cancelar</Button>
               <Button type="submit" disabled={sendingDeliveryStage} className="bg-emerald-600 hover:bg-emerald-700 text-white">
