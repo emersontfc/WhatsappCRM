@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { prepareStatusVideoSegments } from "../utils/statusVideo.ts";
 import { whatsappManager } from "../whatsappManager.ts";
@@ -208,5 +210,22 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
   }
   // A gateway response alone is insufficient. Record the acknowledgement and
   // create a recurring successor (where configured) in the same DB update.
-  return finish("sent", null, { attempts, dispatch_receipt_id: receipt });
+  const sentResult = await finish("sent", null, { attempts, dispatch_receipt_id: receipt });
+
+  // Clean up one-off uploaded media from VPS disk so scheduled videos/images don't fill it up
+  const isRecurring = Number(item.repeat_days || 0) > 0 || Boolean((item as any).repeat_rule);
+  if (!isRecurring && !campaignId && typeof item.media_url === "string" && item.media_url.includes("/uploads/")) {
+    const filename = path.basename(item.media_url.slice(item.media_url.indexOf("/uploads/") + "/uploads/".length).split("?")[0]);
+    if (filename && !filename.startsWith("product-") && !filename.startsWith("cover-") && !filename.startsWith("logo-")) {
+      const localPath = path.join(process.cwd(), "uploads", filename);
+      if (fs.existsSync(localPath)) {
+        try {
+          fs.unlinkSync(localPath);
+          console.log(`[Scheduler] Cleaned up sent one-off media from VPS disk: ${filename}`);
+        } catch {}
+      }
+    }
+  }
+
+  return sentResult;
 }
