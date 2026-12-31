@@ -33,6 +33,7 @@ import { transcribeVoiceNote } from "./services/audioTranscription.ts";
 import { handleBotTrialRequest } from "./services/trialCampaign.ts";
 import { clearDisconnectAlert, notifyWhatsAppDisconnected } from "./services/disconnectAlertEmail.ts";
 import { messageDebounce } from "./services/messageDebounce.ts";
+import { getCallAutoReplyConfig, shouldSendCallReply } from "./services/callAutoReplyStore.ts";
 import { evaluateHandoffGates, recordHandoffGateEvent } from "./services/handoffGates.ts";
 import { recordPacingLedger, touchLeadActivity } from "./services/pacingIntegration.ts";
 import { claimWhatsAppAction } from "./services/whatsappActionClaims.ts";
@@ -432,6 +433,33 @@ export class WhatsAppManager implements IWhatsAppTransport {
         if (action !== "add") return;
         void welcomeGroupParticipants(socket, userId, id, participants.map((member) => member.id))
           .catch(() => console.warn("[WhatsApp] Group welcome could not be processed"));
+      });
+
+      socket.ev.on("call", (calls) => {
+        if (this.sessions.get(userId)?.socket !== socket) return;
+        void (async () => {
+          const cfg = getCallAutoReplyConfig(userId);
+          if (!cfg.enabled && !cfg.rejectCall) return;
+          for (const call of calls) {
+            if (call.status !== "offer" || call.isGroup || !call.from) continue;
+            if (cfg.rejectCall) {
+              try {
+                await socket.rejectCall(call.id, call.from);
+                console.log(`[WhatsApp] Auto-rejected ${call.isVideo ? "video" : "voice"} call from ${call.from}`);
+              } catch (rejectErr) {
+                console.warn("[WhatsApp] Could not reject call:", (rejectErr as Error)?.message || rejectErr);
+              }
+            }
+            if (cfg.enabled && cfg.message.trim() && shouldSendCallReply(userId, call.from)) {
+              try {
+                await socket.sendMessage(call.from, { text: cfg.message.trim() });
+                console.log(`[WhatsApp] Sent human auto-reply for missed/rejected call to ${call.from}`);
+              } catch (sendErr) {
+                console.warn("[WhatsApp] Could not send call auto-reply:", (sendErr as Error)?.message || sendErr);
+              }
+            }
+          }
+        })();
       });
 
       socket.ev.on("messages.upsert", (update) => {

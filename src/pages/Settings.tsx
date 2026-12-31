@@ -13,6 +13,7 @@ import { confirmAction } from "../components/ConfirmDialog";
 import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
 import { WhatsAppOperatorCard } from "../components/WhatsAppOperatorCard";
+import { CallAutoReplyCard } from "../components/CallAutoReplyCard";
 
 const PLAN_LABELS: Record<string, string> = {
   free: "Gratuito",
@@ -811,6 +812,7 @@ export default function Settings() {
                   </div>
 
                   <WhatsAppOperatorCard agendaLink={true} />
+                  <CallAutoReplyCard />
                 </div>
               </div>
             ) : (

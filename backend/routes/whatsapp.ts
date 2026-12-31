@@ -5,6 +5,7 @@ import { dispatchScheduled, scheduledContactJid } from "../services/scheduledDis
 import { loadWhatsAppQuote } from "../services/whatsappQuote.ts";
 import express from "express";
 import { whatsappManager } from "../whatsappManager.ts";
+import { getCallAutoReplyConfig, setCallAutoReplyConfig } from "../services/callAutoReplyStore.ts";
 import { AuthRequest } from "../middleware/auth.ts";
 import { getPlan } from "../lib/plan.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
@@ -641,6 +642,21 @@ router.get("/groups/:jid/events", async (req: AuthRequest, res) => {
   } catch {
     return res.status(503).json({ error: "Histórico de moderação indisponível." });
   }
+});
+
+// Call auto-reject & human reply settings
+router.get("/call-auto-reply", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  return res.json({ success: true, data: getCallAutoReplyConfig(userId) });
+});
+
+router.put("/call-auto-reply", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const { enabled, rejectCall, message } = req.body ?? {};
+  const updated = setCallAutoReplyConfig(userId, { enabled, rejectCall, message });
+  return res.json({ success: true, data: updated, message: "Configuração de chamadas guardada!" });
 });
 
 // Catch-all for unmatched WhatsApp routes to help debug 404s
