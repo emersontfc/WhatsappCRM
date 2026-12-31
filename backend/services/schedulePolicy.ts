@@ -23,6 +23,11 @@ export function scheduleAttachment(value: string, userId: string, type: string |
       }
       return null;
     }
+    // Allow general media uploaded directly to VPS `/uploads/<filename>` (safe basename, no traversal)
+    const localUpload = /^\/uploads\/([a-zA-Z0-9][a-zA-Z0-9._-]*)$/.exec(url.pathname)?.[1];
+    if (localUpload && !localUpload.includes("..")) {
+      return "/uploads/" + localUpload;
+    }
     const base = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
     if (!base || !scheduleUuid.test(userId) || url.origin !== new URL(base).origin) return null;
     const prefix = `/storage/v1/object/public/media/${userId}/`;
