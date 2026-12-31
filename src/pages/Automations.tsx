@@ -599,7 +599,7 @@ export default function Automations() {
 
                 <div className="space-y-2">
                   <label className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Tipo de Resposta</label>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {[
                       { id: 'text', label: 'Texto', icon: MessageSquare },
                       { id: 'audio', label: 'Áudio', icon: Music },

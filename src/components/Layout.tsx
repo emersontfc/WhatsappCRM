@@ -358,7 +358,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   const allNavItems = visibleSections.flatMap(s => s.items);
 
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden relative font-sans text-slate-900 transition-colors duration-300">
+    <div className="flex h-screen h-[100dvh] bg-slate-50 overflow-hidden relative font-sans text-slate-900 transition-colors duration-300">
       {/* Background Glows */}
       <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-emerald-500/5 blur-[120px] rounded-full" />

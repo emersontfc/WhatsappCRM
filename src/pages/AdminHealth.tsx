@@ -402,7 +402,7 @@ export default function AdminHealth() {
             </CardTitle>
             <CardDescription>Estado dos envios agendados e relatórios de hoje.</CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-3 gap-3">
+          <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
               <p className="text-[11px] font-semibold text-slate-500">Posts pendentes</p>
               <p className="text-lg font-black text-slate-900 mt-1">

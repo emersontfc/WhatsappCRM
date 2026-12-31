@@ -794,7 +794,8 @@ export default function Leads() {
       ) : (
         /* TABLE VIEW */
         <div className="overflow-hidden bg-white border border-slate-200 rounded-2xl shadow-sm">
-          <table className="w-full text-left border-collapse">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200">
                 <th className="px-5 py-3.5 text-xs font-bold uppercase tracking-wider text-slate-500">Lead / Contacto</th>
@@ -875,6 +876,7 @@ export default function Leads() {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
