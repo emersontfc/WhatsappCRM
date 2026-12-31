@@ -2,7 +2,7 @@
 <html lang="pt-MZ">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%agentx-mark-v2.svg" />
     <link rel="apple-touch-icon" href="%BASE_URL%agentx-touch-v2.png" />
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
@@ -14,8 +14,49 @@
     <meta name="apple-mobile-web-app-title" content="AgentX" />
     <title>AgentX 2.0 by Kazix — Plataforma de Agentes Autónomos & CRM</title>
     <meta name="description" content="AgentX by Kazix: Plataforma SaaS de Agentes Autónomos Comerciais, CRM e Automação para WhatsApp em Moçambique." />
+    <style>
+      #agentx-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #f8fafc;
+        transition: opacity 0.35s ease, visibility 0.35s ease;
+      }
+      #agentx-splash.is-hidden {
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+      }
+      #agentx-splash img {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        box-shadow: 0 12px 32px rgba(5, 150, 105, 0.2);
+        animation: agentx-splash-pulse 1.5s ease-in-out infinite;
+      }
+      #agentx-splash span {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #0f172a;
+      }
+      @keyframes agentx-splash-pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.05); }
+      }
+    </style>
   </head>
   <body>
+    <div id="agentx-splash" aria-hidden="true">
+      <img src="%BASE_URL%agentx-mark-v2.svg" alt="AgentX" />
+      <span>AgentX</span>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

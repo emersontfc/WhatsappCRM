@@ -32,6 +32,16 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
+const splash = document.getElementById('agentx-splash');
+if (splash) {
+  window.requestAnimationFrame(() => {
+    setTimeout(() => {
+      splash.classList.add('is-hidden');
+      setTimeout(() => splash.remove(), 400);
+    }, 220);
+  });
+}
+
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => undefined);

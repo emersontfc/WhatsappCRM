@@ -117,6 +117,39 @@
   @apply text-4xl font-bold tracking-tight text-slate-900;
 }
 
+/* Native-like PWA standalone polish (iOS, Android, Desktop executable) */
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  nav,
+  aside,
+  header,
+  button {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+.pwa-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pwa-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pwa-drag {
+  -webkit-app-region: drag;
+}
+
+.pwa-no-drag {
+  -webkit-app-region: no-drag;
+}
+
 .text-muted {
   @apply text-slate-500 text-sm;
 }

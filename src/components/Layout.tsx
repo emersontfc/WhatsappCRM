@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { PwaInstallButton } from "./PwaInstallButton";
+import { MobileAppNav } from "./MobileAppNav";
 import type { User } from "@supabase/supabase-js";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { 
@@ -367,6 +368,21 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   }
 
   const allNavItems = visibleSections.flatMap(s => s.items);
+  const [isStandalone, setIsStandalone] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.matchMedia?.("(display-mode: standalone)").matches ||
+      (window.navigator as { standalone?: boolean }).standalone === true
+    );
+  });
+
+  useEffect(() => {
+    const mq = window.matchMedia?.("(display-mode: standalone)");
+    if (!mq?.addEventListener) return;
+    const onChange = () => setIsStandalone(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   return (
     <div className="flex h-screen h-[100dvh] bg-slate-50 overflow-hidden relative font-sans text-slate-900 transition-colors duration-300">
@@ -387,9 +403,10 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       {/* Sidebar */}
       <aside className={cn(
         "fixed inset-y-0 left-0 z-50 w-72 border-r-2 border-slate-100 bg-white flex flex-col transition-all duration-500 lg:relative lg:translate-x-0 shadow-2xl lg:shadow-none",
+        isStandalone && "lg:w-64 lg:border-r lg:border-slate-200/80 pwa-safe-top pwa-safe-bottom",
         isSidebarOpen ? "translate-x-0" : "-translate-x-full"
       )}>
-        <div className="p-8 flex items-center justify-between">
+        <div className={cn("flex items-center justify-between", isStandalone ? "px-6 py-4 lg:py-3.5" : "p-8")}>
           <div className="cursor-pointer" onClick={() => navigate("/dashboard")}>
             <AgentXLogo size="md" />
           </div>
@@ -459,12 +476,20 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative h-[100dvh]">
-        <header className="h-16 sm:h-20 border-b-2 border-slate-50 bg-white/80 backdrop-blur-xl sticky top-0 z-30 flex items-center px-3 sm:px-8 lg:px-12 justify-between shrink-0">
-          <div className="flex items-center gap-3 sm:gap-6 min-w-0">
+        <header className={cn(
+          "border-b-2 border-slate-50 bg-white/80 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between shrink-0",
+          isStandalone
+            ? "h-14 lg:h-14 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 pwa-safe-top pwa-drag"
+            : "h-16 sm:h-20 px-3 sm:px-8 lg:px-12"
+        )}>
+          <div className="flex items-center gap-3 sm:gap-6 min-w-0 pwa-no-drag">
             <Button 
               variant="ghost" 
               size="icon" 
-              className="lg:hidden text-slate-500 hover:bg-slate-50 rounded-xl shrink-0" 
+              className={cn(
+                "text-slate-500 hover:bg-slate-50 rounded-xl shrink-0",
+                isStandalone ? "hidden" : "lg:hidden"
+              )}
               onClick={() => setIsSidebarOpen(true)}
             >
               <Menu size={22} />
@@ -495,7 +520,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
             </div>
           </div>
           
-          <div className="flex items-center gap-3 sm:gap-6 shrink-0">
+          <div className="flex items-center gap-3 sm:gap-6 shrink-0 pwa-no-drag">
             <div className="text-right hidden md:block">
               <p className="text-sm font-bold text-slate-900 leading-none mb-1">{userName}</p>
               <p className="text-[10px] text-slate-400 font-medium">{userEmail}</p>
@@ -543,12 +568,22 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         )}>
           <div className={cn(
             "max-w-7xl mx-auto w-full",
-            location.pathname.startsWith("/messages") ? "flex-1 flex flex-col min-h-0 min-w-0" : "pb-24 sm:pb-28"
+            location.pathname.startsWith("/messages")
+              ? cn("flex-1 flex flex-col min-h-0 min-w-0", isStandalone && "pb-16 lg:pb-0")
+              : cn(isStandalone ? "pb-28 lg:pb-12" : "pb-24 sm:pb-28")
           )}>
             {children}
           </div>
         </div>
       </main>
+
+      {/* Native-style mobile bottom navigation when installed as PWA */}
+      {isStandalone && (
+        <MobileAppNav
+          hasPosAccess={isPlanAdmin || hasPlanFeature("pos")}
+          onOpenMenu={() => setIsSidebarOpen(true)}
+        />
+      )}
 
       {/* Agentex Copilot Slide-over and Floating Trigger */}
       <AgentexCopilot />
