@@ -144,7 +144,9 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
   }
 
   let pacingOrgId: string | null = null;
-  if (!statusPost) {
+  // Apply strict proactive pacing ONLY to automated bulk campaigns,
+  // NOT to explicitly user-scheduled Status, group posts, or 1-on-1 contact messages.
+  if (!statusPost && Boolean(campaignId)) {
     const pacing = await checkProactivePacing({ userId, message });
     if (pacing.allowed === false) {
       const holdLabels: Record<string, string> = {
