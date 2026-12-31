@@ -1,6 +1,4 @@
-import React from 'react';
-import { Smartphone, X } from 'lucide-react';
-import { cn } from '../lib/utils';
+import React from "react";
 
 interface StatusPreviewProps {
   mediaUrl?: string;
@@ -27,31 +25,40 @@ export function StatusPreview({ mediaUrl, mediaType, caption }: StatusPreviewPro
         <div className="flex-1 bg-white/20 rounded-full" />
       </div>
 
-      {/* Status Content */}
-      <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-900">
-        {mediaType === 'image' ? (
-          <img 
-            src={mediaUrl} 
-            alt="Status Preview" 
-            className="w-full h-full object-cover"
-          />
-        ) : mediaType === 'video' ? (
-          <video 
-            src={mediaUrl} 
-            className="w-full h-full object-cover"
-            autoPlay 
-            muted 
+      {/* Status Content (object-contain matches real WhatsApp Status — zero weird cropping!) */}
+      <div className="absolute inset-0 z-10 flex items-center justify-center bg-black">
+        {mediaType === "image" ? (
+          <>
+            <img
+              src={mediaUrl}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 w-full h-full object-cover blur-2xl scale-110 opacity-35 pointer-events-none"
+            />
+            <img
+              src={mediaUrl}
+              alt="Pré-visualização do Status"
+              className="relative z-10 max-w-full max-h-full w-auto h-auto object-contain"
+            />
+          </>
+        ) : mediaType === "video" ? (
+          <video
+            src={mediaUrl}
+            className="relative z-10 max-w-full max-h-full w-auto h-auto object-contain"
+            autoPlay
+            muted
             loop
+            playsInline
           />
         ) : (
-          <div className="text-white text-center p-4 italic">
-            Visualização não disponível para este tipo de mídia
+          <div className="text-white text-center p-4 italic text-xs">
+            Pré-visualização não disponível para este tipo de ficheiro.
           </div>
         )}
 
         {/* Caption Overlay */}
         {caption && (
-          <div className="absolute bottom-16 inset-x-0 p-4 bg-gradient-to-t from-black/60 to-transparent">
+          <div className="absolute bottom-14 inset-x-0 z-20 p-4 bg-gradient-to-t from-black/85 via-black/45 to-transparent">
             <p className="text-white text-sm text-center line-clamp-3 leading-relaxed drop-shadow-lg">
               {caption}
             </p>
@@ -60,12 +67,12 @@ export function StatusPreview({ mediaUrl, mediaType, caption }: StatusPreviewPro
       </div>
 
       {/* WhatsApp Status Bottom Bar */}
-      <div className="absolute bottom-0 inset-x-0 h-12 bg-black/20 backdrop-blur-sm z-20 flex items-center justify-center">
-        <div className="text-white/80 text-[10px] font-medium tracking-wider uppercase">
+      <div className="absolute bottom-0 inset-x-0 h-12 bg-black/40 backdrop-blur-sm z-20 flex items-center justify-center">
+        <div className="text-white/85 text-[10px] font-medium tracking-wider uppercase">
           Responder
         </div>
       </div>
-      
+
       {/* Mobile Frame Decoration */}
       <div className="absolute top-1/2 -left-2 h-12 w-1 bg-slate-800 rounded-r-full" />
       <div className="absolute top-1/4 -right-2 h-16 w-1 bg-slate-800 rounded-l-full" />
