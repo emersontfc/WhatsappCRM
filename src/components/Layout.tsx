@@ -5,6 +5,7 @@ import { NetworkStatusBanner } from "./NetworkStatusBanner";
 import { PwaUpdateToast } from "./PwaUpdateToast";
 import { OperatorPinGate } from "./OperatorPinGate";
 import { PWA_START_ROUTE_KEY } from "./PwaSettingsCard";
+import { CommandPalette, type CommandItem } from "./CommandPalette";
 import { updateAppBadge } from "../lib/pwaBadge";
 import type { User } from "@supabase/supabase-js";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -18,6 +19,7 @@ import {
   Zap,
   ShieldCheck,
   Menu,
+  Search,
   X,
   Bot,
   Calendar as CalendarIcon,
@@ -373,6 +375,26 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   }
 
   const allNavItems = visibleSections.flatMap(s => s.items);
+  const commandItems: CommandItem[] = visibleSections.flatMap((section) =>
+    section.items.map((item) => ({
+      name: item.name,
+      path: item.path,
+      section: section.title,
+      icon: item.icon,
+    }))
+  );
+  const [commandOpen, setCommandOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [isStandalone, setIsStandalone] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return (
@@ -563,7 +585,33 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
             </div>
           </div>
           
-          <div className="flex items-center gap-3 sm:gap-6 shrink-0 pwa-no-drag">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 pwa-no-drag">
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              title="Pesquisa rápida (Ctrl+K)"
+              aria-label="Pesquisa rápida"
+              className="inline-flex items-center gap-2 h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 bg-slate-50/80 hover:bg-white text-slate-500 hover:text-slate-900 text-xs font-medium transition-colors"
+            >
+              <Search size={14} className="shrink-0" />
+              <span className="hidden lg:inline">Ir para…</span>
+              <kbd className="hidden lg:inline rounded bg-white border border-slate-200 px-1 py-0.5 text-[9px] font-bold text-slate-400">
+                ⌘K
+              </kbd>
+            </button>
+            <Link
+              to="/dashboard#ligar-whatsapp"
+              title={waDisconnected ? "WhatsApp desconectado — clica para ligar" : "WhatsApp ativo"}
+              className={cn(
+                "hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-[10px] font-bold transition-colors",
+                waDisconnected
+                  ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                  : "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+              )}
+            >
+              <span className={cn("h-1.5 w-1.5 rounded-full", waDisconnected ? "bg-amber-500 animate-pulse" : "bg-emerald-500")} />
+              <span>{waDisconnected ? "WA Off" : "WA Online"}</span>
+            </Link>
             <div className="text-right hidden md:block">
               <p className="text-sm font-bold text-slate-900 leading-none mb-1">{userName}</p>
               <p className="text-[10px] text-slate-400 font-medium">{userEmail}</p>
@@ -623,6 +671,12 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       </main>
 
       <PwaUpdateToast />
+
+      <CommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        items={commandItems}
+      />
 
       {/* Native-style mobile bottom navigation when installed as PWA */}
       {isStandalone && (
