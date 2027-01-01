@@ -495,50 +495,57 @@ export default function Agent() {
       {activeTab === "resumo" && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card className="bg-emerald-900 text-white border-none overflow-hidden relative lg:col-span-2">
-              <div className="absolute top-0 right-0 p-4 opacity-10 pointer-events-none">
-                <Bot size={120} />
-              </div>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-white text-lg">
-                  Estado do Agente
-                </CardTitle>
-                <CardDescription className="text-emerald-200">
-                  {statusBadge.detail}
-                </CardDescription>
+            <Card className="bg-white border border-slate-200 overflow-hidden relative lg:col-span-2">
+              <CardHeader className="pb-3 flex flex-row items-start justify-between gap-3">
+                <div>
+                  <CardTitle className="text-slate-900 text-lg">
+                    Estado do Agente
+                  </CardTitle>
+                  <CardDescription className="text-slate-500 mt-0.5">
+                    {statusBadge.detail}
+                  </CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => document.getElementById("agent-simulator")?.scrollIntoView({ behavior: "smooth" })}
+                  className="shrink-0"
+                >
+                  Testar
+                </Button>
               </CardHeader>
-              <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-4 relative z-10">
-                <div className="rounded-xl bg-white/10 p-3.5">
-                  <p className="text-[10px] text-emerald-300 uppercase font-bold">
+              <CardContent className="grid grid-cols-1 sm:grid-cols-3 gap-3 relative z-10">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+                  <p className="text-[10px] text-slate-500 uppercase font-bold">
                     Estado atual
                   </p>
-                  <p className="text-sm font-semibold mt-1 flex items-center gap-2">
+                  <p className="text-sm font-semibold text-slate-900 mt-1 flex items-center gap-2">
                     <span
                       className={cn(
                         "h-2.5 w-2.5 rounded-full shrink-0",
                         !config.is_active
                           ? "bg-slate-400"
                           : hasProviderCredentials
-                            ? "bg-emerald-400"
+                            ? "bg-emerald-500"
                             : "bg-amber-400"
                       )}
                     />
                     {statusBadge.label}
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/10 p-3.5">
-                  <p className="text-[10px] text-emerald-300 uppercase font-bold">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+                  <p className="text-[10px] text-slate-500 uppercase font-bold">
                     Provedor ativo
                   </p>
-                  <p className="text-sm font-semibold capitalize mt-1">
+                  <p className="text-sm font-semibold text-slate-900 capitalize mt-1">
                     {config.provider}
                   </p>
                 </div>
-                <div className="rounded-xl bg-white/10 p-3.5">
-                  <p className="text-[10px] text-emerald-300 uppercase font-bold">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5">
+                  <p className="text-[10px] text-slate-500 uppercase font-bold">
                     Modelo
                   </p>
-                  <p className="text-sm font-semibold mt-1 truncate">
+                  <p className="text-sm font-semibold text-slate-900 mt-1 truncate">
                     {config.model || "N/A"}
                   </p>
                 </div>
@@ -1418,6 +1425,7 @@ export default function Agent() {
             <CardContent className="space-y-4">
               <div className="flex flex-col sm:flex-row gap-2">
                 <Input
+                  id="agent-simulator"
                   placeholder="Escreve uma mensagem de teste..."
                   value={testMessage}
                   onChange={(e) => setTestMessage(e.target.value)}
