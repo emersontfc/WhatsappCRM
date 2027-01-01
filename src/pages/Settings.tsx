@@ -561,7 +561,7 @@ export default function Settings() {
                   onClick={() => { setActiveTab("keys"); setSearchParams({ tab: "keys" }); }}
                   className="h-8 text-xs flex-1 md:flex-none"
                 >
-                  Senhas
+                  Chaves de Acesso
                 </Button>
                 <Button 
                   variant={activeTab === "users" ? "primary" : "ghost"} 
@@ -569,13 +569,6 @@ export default function Settings() {
                   className="h-8 text-xs flex-1 md:flex-none"
                 >
                   Utilizadores
-                </Button>
-                <Button 
-                  variant={activeTab === "plans" ? "primary" : "ghost"} 
-                  onClick={() => { setActiveTab("plans"); setSearchParams({ tab: "plans" }); }}
-                  className="h-8 text-xs flex-1 md:flex-none"
-                >
-                  Planos
                 </Button>
                 <Button 
                   variant={activeTab === "settings" ? "primary" : "ghost"} 
@@ -812,7 +805,6 @@ export default function Settings() {
                     </div>
                   </div>
 
-                  <WhatsAppOperatorCard agendaLink={true} />
                   <CallAutoReplyCard />
                   <PwaSettingsCard />
                 </div>
@@ -1035,10 +1027,10 @@ export default function Settings() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Key className="text-emerald-600" />
-                Gerador de Senhas de Acesso
+                Gerador de Chaves de Acesso
               </CardTitle>
               <CardDescription>
-                Crie novas senhas de ativação para vender aos usuários.
+                Cria novas chaves de ativação para vender aos utilizadores.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -1067,7 +1059,7 @@ export default function Settings() {
                 </div>
                 <Button onClick={generateKey} disabled={loading} className="gap-2">
                   <Plus size={18} />
-                  Gerar Senha
+                  Gerar Chave
                 </Button>
               </div>
             </CardContent>
@@ -1075,8 +1067,8 @@ export default function Settings() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg">Senhas Geradas</CardTitle>
-              <CardDescription>Lista de todas as senhas no sistema.</CardDescription>
+              <CardTitle className="text-lg">Chaves Geradas</CardTitle>
+              <CardDescription>Lista de todas as chaves de acesso no sistema.</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
