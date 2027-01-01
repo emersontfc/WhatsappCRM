@@ -241,7 +241,6 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "AgentX Pages", path: "/pages", icon: Globe },
         { name: "Automações", path: "/automations", icon: Zap },
         { name: "Agente IA", path: "/agent", icon: Bot, premiumOnly: true },
-        { name: "Respostas Rápidas", path: "/quick-replies", icon: MessageSquareText },
         { name: "Grupos", path: "/groups", icon: Users2, premiumOnly: true },
       ]
     },
