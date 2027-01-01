@@ -22,6 +22,13 @@ function privateIdentity(jid?: string | null) {
   return `${match[1]}@${match[2] === "c.us" ? "s.whatsapp.net" : match[2]}`;
 }
 
+function normalizeOperatorPhone(value?: string | null): string | null {
+  if (!value || value.includes("@")) return null;
+  const digits = value.replace(/\D/g, "");
+  if (/^8[2-7]\d{7}$/.test(digits)) return `258${digits}`;
+  return readContactPhone(digits) ?? readContactPhone(value);
+}
+
 function phoneFromOperatorJid(jid?: string | null) {
   return /^([1-9]\d{7,14})@s\.whatsapp\.net$/.exec(privateIdentity(jid) ?? "")?.[1] ?? null;
 }
@@ -92,8 +99,18 @@ async function authorizedOperator(transport: OperatorTransport, userId: string, 
   if (!sender) return null;
   if (fromMe === true) {
     const identity = transport.getMe(userId);
-    if (!isOperatorSelfChat(jid, true, identity)) return null;
-    return { phone: phoneFromOperatorJid(identity?.id) ?? phoneFromOperatorJid(sender) ?? readContactPhone(identity?.phoneNumber) ?? "" };
+    if (isOperatorSelfChat(jid, true, identity)) {
+      return { phone: phoneFromOperatorJid(identity?.id) ?? phoneFromOperatorJid(sender) ?? normalizeOperatorPhone(identity?.phoneNumber) ?? "" };
+    }
+    // Handle self-chat sent via @lid when identity.lid wasn't populated yet
+    if (sender.endsWith("@lid")) {
+      const myPhone = phoneFromOperatorJid(identity?.id) ?? normalizeOperatorPhone(identity?.phoneNumber);
+      const resolvedPhone = phoneFromOperatorJid(evidence.remoteJidAlt) ?? phoneFromOperatorJid(await evidence.resolveLid?.(sender));
+      if (myPhone && resolvedPhone && myPhone === resolvedPhone) {
+        return { phone: myPhone };
+      }
+    }
+    return null;
   }
   if (fromMe !== false) return null;
 
@@ -112,8 +129,18 @@ async function authorizedOperator(transport: OperatorTransport, userId: string, 
       .eq("user_id", userId).abortSignal(AbortSignal.timeout(5_000)).maybeSingle(),
   ]);
   if (error) throw error;
-  const configured = [data?.phone, seller?.notification_phone, ...(data?.admin_phones ?? "").split(/[\n,;]+/)];
-  return configured.some((value) => !value?.includes("@") && readContactPhone(value) === phone) ? { phone } : null;
+  const identity = transport.getMe(userId);
+  const myPhone = phoneFromOperatorJid(identity?.id) ?? normalizeOperatorPhone(identity?.phoneNumber);
+  const configured = [myPhone, data?.phone, seller?.notification_phone, ...(data?.admin_phones ?? "").split(/[\n,;]+/)];
+  const ok = configured.some((value) => {
+    const norm = normalizeOperatorPhone(value);
+    return Boolean(norm && norm === phone);
+  });
+  if (!ok) {
+    console.warn("[Operator] Ignored command from unauthorized sender", { userId, sender: phone });
+    return null;
+  }
+  return { phone };
 }
 
 export async function handleOperatorCommand(
