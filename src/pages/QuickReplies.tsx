@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { BookOpen, MessageSquare, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { AutomationHubNav } from "../components/AutomationHubNav";
 import { Card, CardContent } from "../components/ui/Card";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -93,6 +94,7 @@ export default function QuickReplies() {
 
   return (
     <div className="space-y-6 pb-28">
+      <AutomationHubNav />
       <div className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4 text-sm text-emerald-950">
         Atalhos de texto prontos para a tua equipa responder mais rápido nas conversas do WhatsApp sem escrever tudo de novo.
       </div>

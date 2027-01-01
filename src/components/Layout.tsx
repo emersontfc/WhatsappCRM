@@ -482,7 +482,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
                   const isActive =
                     location.pathname === item.path ||
                     (item.path === "/automations" &&
-                      (location.pathname === "/menu-builder" || location.pathname === "/models"));
+                      (location.pathname === "/menu-builder" || location.pathname === "/models" || location.pathname === "/quick-replies"));
                   return (
                     <Link
                       key={item.path}

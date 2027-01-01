@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { Search, Sparkles } from "lucide-react";
 import { Button } from "../components/ui/Button";
 import { Badge } from "../components/ui/Badge";
+import { AutomationHubNav } from "../components/AutomationHubNav";
 import { Input } from "../components/ui/Input";
 import { apiFetch } from "../lib/api";
 import { fetchBusinessProfile, getStoredNiche, NICHE_CONFIGS, toCanonicalNiche, type CanonicalBusinessType } from "../lib/niches";
@@ -108,6 +109,7 @@ export default function UserModels() {
 
   return (
     <div className="space-y-6 pb-28">
+      <AutomationHubNav />
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
           Conjuntos recomendados para o teu modo <strong>{NICHE_CONFIGS[activeNiche]?.label}</strong> aparecem em primeiro lugar.
