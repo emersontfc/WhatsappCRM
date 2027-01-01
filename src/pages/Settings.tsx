@@ -524,60 +524,65 @@ export default function Settings() {
         </div>
       ) : (
         <>
-          <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1 bg-slate-100 rounded-xl w-full md:w-fit">
-            <Button 
-              variant={activeTab === "profile" ? "primary" : "ghost"} 
-              onClick={() => { setActiveTab("profile"); setSearchParams({ tab: "profile" }); }}
-              className="h-8 text-xs flex-1 md:flex-none"
-            >
-              Meu Perfil
-            </Button>
-            <Button 
-              variant={activeTab === "company" ? "primary" : "ghost"} 
-              onClick={() => { setActiveTab("company"); setSearchParams({ tab: "company" }); }}
-              className="h-8 text-xs flex-1 md:flex-none"
-            >
-              Dados da Empresa
-            </Button>
-            <Button 
-              variant={activeTab === "niche" ? "primary" : "ghost"} 
-              onClick={() => { setActiveTab("niche"); setSearchParams({ tab: "niche" }); }}
-              className="h-8 text-xs flex-1 md:flex-none gap-1.5"
-            >
-              <Building2 size={13} />
-              Modo do Negócio
-            </Button>
-            <Button 
-              variant={activeTab === "reports" ? "primary" : "ghost"} 
-              onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }}
-              className="h-8 text-xs flex-1 md:flex-none"
-            >
-              Relatórios
-            </Button>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1 p-1 bg-white border border-slate-200 rounded-2xl w-full lg:w-fit shadow-xs">
+              <Button 
+                variant={activeTab === "profile" ? "primary" : "ghost"} 
+                onClick={() => { setActiveTab("profile"); setSearchParams({ tab: "profile" }); }}
+                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+              >
+                Meu Perfil
+              </Button>
+              <Button 
+                variant={activeTab === "company" ? "primary" : "ghost"} 
+                onClick={() => { setActiveTab("company"); setSearchParams({ tab: "company" }); }}
+                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+              >
+                Negócio
+              </Button>
+              <Button 
+                variant={activeTab === "niche" ? "primary" : "ghost"} 
+                onClick={() => { setActiveTab("niche"); setSearchParams({ tab: "niche" }); }}
+                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl gap-1.5"
+              >
+                <Building2 size={13} />
+                Modo do Negócio
+              </Button>
+              <Button 
+                variant={activeTab === "reports" ? "primary" : "ghost"} 
+                onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }}
+                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+              >
+                Notificações & Relatórios
+              </Button>
+            </div>
             {isAdmin && (
-              <>
+              <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 bg-slate-900/5 border border-slate-200 rounded-2xl w-full lg:w-fit">
+                <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+                  Admin
+                </span>
                 <Button 
                   variant={activeTab === "keys" ? "primary" : "ghost"} 
                   onClick={() => { setActiveTab("keys"); setSearchParams({ tab: "keys" }); }}
-                  className="h-8 text-xs flex-1 md:flex-none"
+                  className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
                 >
                   Chaves de Acesso
                 </Button>
                 <Button 
                   variant={activeTab === "users" ? "primary" : "ghost"} 
                   onClick={() => { setActiveTab("users"); setSearchParams({ tab: "users" }); }}
-                  className="h-8 text-xs flex-1 md:flex-none"
+                  className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
                 >
                   Utilizadores
                 </Button>
                 <Button 
                   variant={activeTab === "settings" ? "primary" : "ghost"} 
                   onClick={() => { setActiveTab("settings"); setSearchParams({ tab: "settings" }); }}
-                  className="h-8 text-xs flex-1 md:flex-none"
+                  className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
                 >
                   Config. Globais
                 </Button>
-              </>
+              </div>
             )}
           </div>
 
@@ -816,55 +821,59 @@ export default function Settings() {
               </div>
             )
           ) : activeTab === "company" ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 max-w-3xl">
-              <div>
-                <h2 className="text-xl font-black text-slate-900">Dados da Empresa</h2>
-                <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Fonte única para o Agente IA, Recibos PDF e AgentX Pages (nome, morada, logótipo e WhatsApp comercial).
-                </p>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-5">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Perfil do Negócio</h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Fonte única para o Agente IA, Recibos PDF e AgentX Pages (nome, morada, logótipo e WhatsApp comercial).
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">Nome da empresa</label>
+                    <Input value={companyForm.name} onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })} placeholder="Ex: Loja Kazix" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">Horário de atendimento</label>
+                    <Input value={companyForm.business_hours} onChange={(e) => setCompanyForm({ ...companyForm, business_hours: e.target.value })} placeholder="Ex: Seg–Sáb 08:00–18:00" />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700">Localização / Morada</label>
+                    <Input value={companyForm.address} onChange={(e) => setCompanyForm({ ...companyForm, address: e.target.value })} placeholder="Ex: Av. Julius Nyerere, Maputo" />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700">Política de entregas</label>
+                    <Input value={companyForm.delivery_info} onChange={(e) => setCompanyForm({ ...companyForm, delivery_info: e.target.value })} placeholder="Ex: Entregas em Maputo e Matola em 24h" />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700">Sobre o negócio</label>
+                    <textarea
+                      rows={2}
+                      className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      value={companyForm.description}
+                      onChange={(e) => setCompanyForm({ ...companyForm, description: e.target.value })}
+                      placeholder="Resume em 1–2 frases o que a tua empresa vende ou faz..."
+                    />
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <label className="text-xs font-semibold text-slate-700">Perguntas frequentes (FAQ)</label>
+                    <textarea
+                      rows={3}
+                      className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                      value={companyForm.faq}
+                      onChange={(e) => setCompanyForm({ ...companyForm, faq: e.target.value })}
+                      placeholder="Ex: Aceitam pagamento na entrega? Têm garantia de 3 meses?"
+                    />
+                  </div>
+                </div>
+                <Button onClick={() => void handleSaveCompany()} disabled={savingCompany}>
+                  {savingCompany ? "A guardar..." : "Guardar alterações"}
+                </Button>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Nome da empresa</label>
-                  <Input value={companyForm.name} onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })} placeholder="Ex: Loja Kazix" />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-slate-700">Horário de atendimento</label>
-                  <Input value={companyForm.business_hours} onChange={(e) => setCompanyForm({ ...companyForm, business_hours: e.target.value })} placeholder="Ex: Seg–Sáb 08:00–18:00" />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Localização / Morada</label>
-                  <Input value={companyForm.address} onChange={(e) => setCompanyForm({ ...companyForm, address: e.target.value })} placeholder="Ex: Av. Julius Nyerere, Maputo" />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Política de entregas</label>
-                  <Input value={companyForm.delivery_info} onChange={(e) => setCompanyForm({ ...companyForm, delivery_info: e.target.value })} placeholder="Ex: Entregas em Maputo e Matola em 24h" />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Sobre o negócio</label>
-                  <textarea
-                    rows={2}
-                    className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                    value={companyForm.description}
-                    onChange={(e) => setCompanyForm({ ...companyForm, description: e.target.value })}
-                    placeholder="Resume em 1–2 frases o que a tua empresa vende ou faz..."
-                  />
-                </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Perguntas frequentes (FAQ)</label>
-                  <textarea
-                    rows={3}
-                    className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                    value={companyForm.faq}
-                    onChange={(e) => setCompanyForm({ ...companyForm, faq: e.target.value })}
-                    placeholder="Ex: Aceitam pagamento na entrega? Têm garantia de 3 meses?"
-                  />
-                </div>
+              <div className="lg:col-span-5">
+                <ReceiptSettingsCard />
               </div>
-              <Button onClick={() => void handleSaveCompany()} disabled={savingCompany} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
-                {savingCompany ? "A guardar..." : "Guardar dados da empresa"}
-              </Button>
-              <ReceiptSettingsCard />
             </div>
           ) : activeTab === "reports" ? (
             <NicheReportsCard />
