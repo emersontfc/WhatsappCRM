@@ -790,18 +790,16 @@ export default function Settings() {
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-bold text-slate-900">Alertas e Relatório Diário</h3>
-                          <p className="text-xs text-slate-500 mt-0.5">
-                            Email de queda: <strong>{profile.email}</strong> · Relatório às 20:00 (Africa/Maputo)
-                          </p>
-                        </div>
-                        <Button type="button" variant="outline" size="sm" disabled={testingReport} onClick={() => void handleSendTestReport()} className="text-xs shrink-0">
-                          {testingReport ? "A enviar..." : "Testar relatório"}
-                        </Button>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">Alertas e Relatório Diário</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Configura horários, canal e envia testes na aba <strong>Relatórios</strong>.
+                        </p>
                       </div>
+                      <Button type="button" variant="outline" size="sm" onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }} className="text-xs shrink-0">
+                        Abrir Relatórios
+                      </Button>
                     </div>
                   </div>
 
@@ -822,7 +820,7 @@ export default function Settings() {
               <div>
                 <h2 className="text-xl font-black text-slate-900">Dados da Empresa</h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Estas informações alimentam automaticamente as respostas do teu Agente IA no WhatsApp.
+                  Fonte única para o Agente IA, Recibos PDF e AgentX Pages (nome, morada, logótipo e WhatsApp comercial).
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

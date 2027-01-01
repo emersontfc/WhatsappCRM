@@ -11,11 +11,11 @@ export function MobileAppNav({ hasPosAccess, onOpenMenu }: MobileAppNavProps) {
   const location = useLocation();
 
   const items = [
-    { name: "Início", path: "/dashboard", icon: LayoutDashboard },
-    { name: "Mensagens", path: "/messages", icon: MessageSquare },
+    { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+    { name: "Conversas", path: "/messages", icon: MessageSquare },
     hasPosAccess
       ? { name: "PDV", path: "/pos", icon: ShoppingCart }
-      : { name: "Pedidos", path: "/orders", icon: ShoppingBag },
+      : { name: "Catálogo", path: "/orders", icon: ShoppingBag },
     { name: "Grupos", path: "/groups", icon: Users2 },
   ];
 

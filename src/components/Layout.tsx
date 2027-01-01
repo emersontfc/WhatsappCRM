@@ -223,9 +223,9 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
     {
       title: "Operação",
       items: [
-        { name: "Início", path: "/dashboard", icon: LayoutDashboard },
-        { name: "Mensagens", path: "/messages", icon: MessageCircle },
-        { name: navLabels?.orders || "Pedidos e catálogo", path: "/orders", icon: ShoppingCart },
+        { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+        { name: "Conversas", path: "/messages", icon: MessageCircle },
+        { name: navLabels?.orders || "Catálogo", path: "/orders", icon: ShoppingCart },
         { name: "PDV / Balcão", path: "/pos", icon: ShoppingBag },
         { name: "AgentX Pages", path: "/pages", icon: Globe },
         { name: navLabels?.appointments || "Marcações", path: "/appointments", icon: CalendarCheck },
@@ -663,7 +663,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
             "max-w-7xl mx-auto w-full",
             location.pathname.startsWith("/messages")
               ? cn("flex-1 flex flex-col min-h-0 min-w-0", isStandalone && "pb-16 lg:pb-0")
-              : cn(isStandalone ? "pb-28 lg:pb-12" : "pb-24 sm:pb-28")
+              : cn(isStandalone ? "pb-28 lg:pb-24" : "pb-24 sm:pb-28")
           )}>
             <OperatorPinGate>{children}</OperatorPinGate>
           </div>

@@ -210,6 +210,17 @@ export function NicheAnalyticsPanel({ niche }: { niche: BusinessNiche }) {
                 <p className="text-[11px] font-bold text-slate-600 mb-3">
                   {isSales ? "Receita por período (MT)" : isBookings ? "Marcações por período" : "Mensagens por período"}
                 </p>
+                {series.every((point) => point.value <= 0) ? (
+                  <div className="h-28 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
+                    <p className="text-xs text-slate-500">
+                      {isSales
+                        ? "Sem vendas registadas neste período. Assim que registares uma venda, o gráfico aparece aqui."
+                        : isBookings
+                          ? "Sem marcações neste período."
+                          : "Sem mensagens neste período."}
+                    </p>
+                  </div>
+                ) : (
                 <div className="flex items-end gap-1.5 h-28">
                   {series.map((point) => {
                     const pct = Math.max(4, Math.round((point.value / maxVal) * 100));
@@ -231,6 +242,7 @@ export function NicheAnalyticsPanel({ niche }: { niche: BusinessNiche }) {
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 
