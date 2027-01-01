@@ -464,11 +464,11 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
 
       {/* Sidebar */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 w-72 border-r-2 border-slate-100 bg-white flex flex-col transition-all duration-500 lg:relative lg:translate-x-0 shadow-2xl lg:shadow-none",
-        isStandalone && "lg:w-64 lg:border-r lg:border-slate-200/80 pwa-safe-top pwa-safe-bottom",
+        "fixed inset-y-0 left-0 z-50 w-64 border-r border-slate-200/80 bg-white flex flex-col transition-all duration-300 lg:relative lg:translate-x-0 shadow-2xl lg:shadow-none",
+        isStandalone && "pwa-safe-top pwa-safe-bottom",
         isSidebarOpen ? "translate-x-0" : "-translate-x-full"
       )}>
-        <div className={cn("flex items-center justify-between", isStandalone ? "px-6 py-4 lg:py-3.5" : "p-8")}>
+        <div className={cn("flex items-center justify-between border-b border-slate-100/80", isStandalone ? "px-5 py-4 lg:py-3.5" : "px-5 py-5")}>
           <div className="cursor-pointer" onClick={() => navigate("/dashboard")}>
             <AgentXLogo size="md" />
           </div>
@@ -482,11 +482,11 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
           </Button>
         </div>
 
-        <nav className="flex-1 px-6 py-4 space-y-8 overflow-y-auto custom-scrollbar">
+        <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto custom-scrollbar">
           {visibleSections.map((section) => (
-            <div key={section.title} className="space-y-2">
-              <div className="px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">{section.title}</div>
-              <div className="space-y-1">
+            <div key={section.title} className="space-y-1">
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">{section.title}</div>
+              <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const isActive =
                     location.pathname === item.path ||
@@ -497,14 +497,14 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
                       key={item.path}
                       to={item.path}
                       className={cn(
-                        "flex items-center gap-3 px-6 py-3 rounded-xl text-sm font-medium transition-all duration-200 group relative",
+                        "flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] transition-colors duration-150 group relative",
                         isActive
-                          ? "bg-emerald-600 text-white shadow-lg shadow-emerald-600/20"
-                          : "text-slate-500 hover:text-slate-900 hover:bg-slate-50"
+                          ? "bg-emerald-50 text-emerald-700 font-semibold"
+                          : "text-slate-600 font-medium hover:text-slate-900 hover:bg-slate-50"
                       )}
                     >
-                      <item.icon size={18} className={cn("transition-all duration-200", isActive ? "text-white" : "text-slate-400 group-hover:text-emerald-600")} />
-                      {item.name}
+                      <item.icon size={18} strokeWidth={isActive ? 2.2 : 1.8} className={cn("transition-colors shrink-0", isActive ? "text-emerald-600" : "text-slate-400 group-hover:text-slate-600")} />
+                      <span className="truncate">{item.name}</span>
                     </Link>
                   );
                 })}
@@ -513,7 +513,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
           ))}
         </nav>
 
-        <div className="p-6 border-t-2 border-slate-50 bg-slate-50/30">
+        <div className="p-4 border-t border-slate-100 bg-white">
           {!isAdmin && (
             <Link
               to="/settings?tab=niche"
