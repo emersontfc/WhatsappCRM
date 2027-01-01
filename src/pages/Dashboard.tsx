@@ -55,6 +55,7 @@ import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
 import { QuickStartBanner } from "../components/QuickStartBanner";
+import { AxSectionCard, AxStatCard, AxEmptyState } from "../components/ui/ax3";
 import { useActivation } from "../lib/useActivation";
 import { ApiError, apiFetch } from "../lib/api";
 import { startDashboardPolling } from "../lib/dashboardPolling";
@@ -816,60 +817,39 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
         hasMessages={stats.messages > 0}
       />
 
-      {/* 4 Clean Minimalist KPI Cards */}
+      {/* 4 Clean Minimalist KPI Cards (AxStatCard primitives) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* KPI 1 */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Clientes</p>
-            <Kpi1Icon size={16} className="text-emerald-600 shrink-0" />
-          </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{stats.contacts.toLocaleString("pt-MZ")}</p>
-            <p className="text-[11px] font-medium text-emerald-600 mt-0.5">Base registada</p>
-          </div>
-        </div>
-
-        {/* KPI 2 */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Mensagens (total)</p>
-            <Kpi2Icon size={16} className="text-emerald-600 shrink-0" />
-          </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{stats.messages.toLocaleString("pt-MZ")}</p>
-            <p className="text-[11px] font-medium text-slate-500 mt-0.5">Histórico sincronizado</p>
-          </div>
-        </div>
-
-        {/* KPI 3 */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-semibold text-slate-500">Ações do agente</p>
-            <Kpi3Icon size={16} className="text-emerald-600 shrink-0" />
-          </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{stats.actions.toLocaleString("pt-MZ")}</p>
-            <p className="text-[11px] font-medium text-emerald-600 mt-0.5">Automação ativa</p>
-          </div>
-        </div>
-
-        {/* KPI 4: Daily Plan Limit */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
-          <div className="flex items-center justify-between gap-1">
-            <span className="text-xs font-semibold text-slate-500 truncate">Limite Diário</span>
-            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
-              {String(plan || "").toLowerCase() === "admin" || String(plan || "").toLowerCase() === "superadmin" ? "Enterprise" : plan}
-            </span>
-          </div>
-          <div className="space-y-1.5">
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">
-                {currentMessagesUsed.toLocaleString("pt-MZ")}
-                <span className="text-xs font-medium text-slate-400"> / {dailyMessageLimit.toLocaleString("pt-MZ")}</span>
-              </span>
-              <span className="text-xs font-bold text-emerald-600 shrink-0">{usagePercentage}%</span>
-            </div>
+        <AxStatCard
+          label="Clientes"
+          value={stats.contacts.toLocaleString("pt-MZ")}
+          hint="Base registada"
+          hintTone="emerald"
+          icon={Kpi1Icon}
+        />
+        <AxStatCard
+          label="Mensagens (total)"
+          value={stats.messages.toLocaleString("pt-MZ")}
+          hint="Histórico sincronizado"
+          icon={Kpi2Icon}
+        />
+        <AxStatCard
+          label="Ações do agente"
+          value={stats.actions.toLocaleString("pt-MZ")}
+          hint="Automação ativa"
+          hintTone="emerald"
+          icon={Kpi3Icon}
+        />
+        <AxStatCard
+          label="Limite diário"
+          value={
+            <>
+              {currentMessagesUsed.toLocaleString("pt-MZ")}
+              <span className="text-xs font-medium text-slate-400"> / {dailyMessageLimit.toLocaleString("pt-MZ")}</span>
+            </>
+          }
+          hint={`${usagePercentage}% usado · ${String(plan || "").toLowerCase() === "admin" || String(plan || "").toLowerCase() === "superadmin" ? "Enterprise" : plan}`}
+          hintTone={usagePercentage > 90 ? "amber" : "emerald"}
+          footer={
             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
               <div
                 className={cn(
@@ -879,73 +859,72 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                 style={{ width: `${usagePercentage}%` }}
               />
             </div>
-          </div>
-        </div>
+          }
+        />
       </div>
 
       {/* Blueprint 2-column Bento: Modelos prontos + Atividade recente */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Modelos prontos</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Explora fluxos recomendados para o teu modo de negócio</p>
-            </div>
+        <AxSectionCard
+          className="lg:col-span-7"
+          title="Modelos prontos"
+          subtitle="Explora fluxos recomendados para o teu modo de negócio"
+          action={
             <button
               type="button"
               onClick={() => navigate("/models")}
-              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700"
             >
               Ver todos
             </button>
-          </div>
-          <div className="space-y-2.5">
-            {[
-              { title: "Boas-vindas & Qualificação", desc: "Saudação imediata e perguntas para qualificar clientes", path: "/models" },
-              { title: "Lembrete & Seguimento", desc: "Recuperação de pedidos pendentes e resposta rápida", path: "/automations" },
-            ].map((tpl) => (
-              <div key={tpl.title} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-slate-900 truncate">{tpl.title}</p>
-                  <p className="text-xs text-slate-500 truncate mt-0.5">{tpl.desc}</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => navigate("/models")}
-                    className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 transition-colors"
-                  >
-                    Ver prévia
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate(tpl.path)}
-                    className="rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 transition-colors"
-                  >
-                    Importar modelo
-                  </button>
-                </div>
+          }
+          contentClassName="space-y-2.5"
+        >
+          {[
+            { title: "Boas-vindas & Qualificação", desc: "Saudação imediata e perguntas para qualificar clientes", path: "/models" },
+            { title: "Lembrete & Seguimento", desc: "Recuperação de pedidos pendentes e resposta rápida", path: "/automations" },
+          ].map((tpl) => (
+            <div key={tpl.title} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-slate-900 truncate">{tpl.title}</p>
+                <p className="text-xs text-slate-500 truncate mt-0.5">{tpl.desc}</p>
               </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col gap-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Atividade recente</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Últimas interações no WhatsApp</p>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigate("/models")}
+                  className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 transition-colors cursor-pointer"
+                >
+                  Ver prévia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate(tpl.path)}
+                  className="rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 transition-colors cursor-pointer"
+                >
+                  Importar
+                </button>
+              </div>
             </div>
+          ))}
+        </AxSectionCard>
+
+        <AxSectionCard
+          className="lg:col-span-5"
+          title="Atividade recente"
+          subtitle="Últimas interações no WhatsApp"
+          action={
             <button
               type="button"
               onClick={() => navigate("/messages")}
-              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700"
             >
               Abrir
             </button>
-          </div>
+          }
+        >
           {leads.length > 0 ? (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-slate-100 -my-1">
               {leads.slice(0, 4).map((lead) => {
                 const rawName = (lead.name || "").trim();
                 const displayName = !rawName || /^\d+$/.test(rawName) ? (lead.phone || "Cliente") : rawName;
@@ -955,14 +934,14 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                     key={lead.id}
                     type="button"
                     onClick={() => navigate("/messages")}
-                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 rounded-xl px-2 -mx-2 transition-colors"
+                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 rounded-xl px-2 -mx-2 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="h-8 w-8 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-bold flex items-center justify-center shrink-0">
                         {initial}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate">{displayName}</p>
+                        <p className="text-xs font-semibold text-slate-900 truncate">{displayName}</p>
                         <p className="text-[11px] text-slate-500 truncate">{lead.last_message || "Interação recente"}</p>
                       </div>
                     </div>
@@ -974,24 +953,33 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
               })}
             </div>
           ) : (
-            <div className="flex-1 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 py-8 px-4 text-center">
-              <p className="text-xs text-slate-500">Sem atividade recente ainda. Assim que receberes mensagens, aparecem aqui.</p>
-            </div>
+            <AxEmptyState
+              icon={MessageSquare}
+              title="Sem atividade recente"
+              description="Assim que receberes mensagens no WhatsApp, aparecem aqui."
+            />
           )}
-        </div>
+        </AxSectionCard>
       </div>
 
-      {/* Secondary Operational Sections (below the fold) */}
-      <Workflows accountId={userId} niche={niche} whatsappStatus={status} free={isFree} />
-      {userId && <OperationsStatus key={userId} accountId={userId} />}
-
-      {/* Niche Analytics Panel (full-width, light mode, real data) */}
-      <DashboardStatusWidgets whatsappConnected={status === "connected"} />
-
-      <NicheAnalyticsPanel niche={niche} />
-
-      {/* Radar de Leads Frios */}
-      <RadarLeadsCard niche={niche} />
+      {/* Collapsible Advanced Operational Sections — keeps Dashboard calm and uncluttered */}
+      <details className="group rounded-2xl border border-slate-200 bg-white overflow-hidden">
+        <summary className="cursor-pointer list-none px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors select-none">
+          <div>
+            <p className="text-sm font-bold text-slate-900">Mais ferramentas &amp; análises detalhadas</p>
+            <p className="text-xs text-slate-500">Atalhos do modo, estado operacional, métricas por nicho e radar de leads</p>
+          </div>
+          <span className="text-xs font-semibold text-emerald-600 group-open:hidden">Mostrar</span>
+          <span className="text-xs font-semibold text-slate-500 hidden group-open:inline">Ocultar</span>
+        </summary>
+        <div className="p-5 pt-2 space-y-5 border-t border-slate-100 bg-slate-50/40">
+          <Workflows accountId={userId} niche={niche} whatsappStatus={status} free={isFree} />
+          {userId && <OperationsStatus key={userId} accountId={userId} />}
+          <DashboardStatusWidgets whatsappConnected={status === "connected"} />
+          <NicheAnalyticsPanel niche={niche} />
+          <RadarLeadsCard niche={niche} />
+        </div>
+      </details>
 
       {/* Main Grid: Left (8 cols: Weekly SVG Chart + Niche Hot Items) & Right (4 cols: WhatsApp & Bot) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
