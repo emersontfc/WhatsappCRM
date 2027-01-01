@@ -1064,7 +1064,7 @@ export default function Messages() {
       {/* COLUNA 1 (ESQUERDA): LISTA DE CONVERSAS & FILTROS                  */}
       {/* ═══════════════════════════════════════════════════════════════════ */}
       <Card className={cn(
-        "w-full lg:w-64 2xl:w-80 shrink-0 flex flex-col overflow-hidden transition-all duration-300 border-slate-100 shadow-sm bg-white h-full",
+        "w-full lg:w-[290px] xl:w-[310px] shrink-0 flex flex-col overflow-hidden transition-all duration-200 border border-slate-200 shadow-xs bg-white h-full rounded-2xl",
         showChatOnMobile ? "hidden lg:flex" : "flex"
       )}>
         {/* Segmented Tab: Conversas | Grupos */}
@@ -1134,8 +1134,8 @@ export default function Messages() {
             <button
               onClick={() => setActiveFilter("all")}
               className={cn(
-                "px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap",
-                activeFilter === "all" ? "bg-slate-900 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                "px-2.5 py-1 rounded-full font-semibold transition-colors whitespace-nowrap border",
+                activeFilter === "all" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               )}
             >
               Todas ({contacts.filter(isDirectConversation).length})
@@ -1143,8 +1143,8 @@ export default function Messages() {
             <button
               onClick={() => setActiveFilter("unread")}
               className={cn(
-                "px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap flex items-center gap-1",
-                activeFilter === "unread" ? "bg-emerald-600 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                "px-2.5 py-1 rounded-full font-semibold transition-colors whitespace-nowrap flex items-center gap-1 border",
+                activeFilter === "unread" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               )}
             >
               Não lidas
@@ -1155,8 +1155,8 @@ export default function Messages() {
             <button
               onClick={() => setActiveFilter("human")}
               className={cn(
-                "px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap",
-                activeFilter === "human" ? "bg-amber-500 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                "px-2.5 py-1 rounded-full font-semibold transition-colors whitespace-nowrap border",
+                activeFilter === "human" ? "bg-amber-50 text-amber-800 border-amber-200" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               )}
             >
               Humano
@@ -1164,8 +1164,8 @@ export default function Messages() {
             <button
               onClick={() => setActiveFilter("ai")}
               className={cn(
-                "px-2.5 py-1 rounded-lg font-bold transition-all whitespace-nowrap",
-                activeFilter === "ai" ? "bg-emerald-600 text-white shadow-sm" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                "px-2.5 py-1 rounded-full font-semibold transition-colors whitespace-nowrap border",
+                activeFilter === "ai" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
               )}
             >
               IA Ativa
@@ -1518,7 +1518,7 @@ export default function Messages() {
                         className={cn(
                           "max-w-full break-words px-3 py-2.5 rounded-2xl text-sm shadow-sm leading-relaxed",
                           isOut
-                            ? "bg-emerald-600 text-white rounded-tr-none"
+                            ? "bg-emerald-500 text-white rounded-tr-sm shadow-xs"
                             : "bg-white text-slate-900 border border-slate-100 rounded-tl-none"
                         )}
                       >
