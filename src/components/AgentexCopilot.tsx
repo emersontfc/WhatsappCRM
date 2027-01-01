@@ -77,6 +77,19 @@ export function AgentexCopilot() {
   const basePath = pathname.split("?")[0];
   const QUICK_PROMPTS = ROUTE_QUICK_PROMPTS[basePath] || DEFAULT_QUICK_PROMPTS;
   const [isOpen, setIsOpen] = useState(false);
+  const [isMinimized, setIsMinimized] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("agentx_copilot_minimized") === "1";
+    } catch {
+      return true;
+    }
+  });
+  const toggleMinimized = (next: boolean) => {
+    setIsMinimized(next);
+    try {
+      localStorage.setItem("agentx_copilot_minimized", next ? "1" : "0");
+    } catch { /* ignore */ }
+  };
   const [messages, setMessages] = useState<CopilotMessage[]>(() => {
     try {
       const saved = localStorage.getItem("agentex_copilot_history");
@@ -265,34 +278,54 @@ export function AgentexCopilot() {
 
   return (
     <>
-      {/* Floating Trigger Button (Bottom-Right — compact 48x48 circle on mobile) */}
-      <button
-        onClick={() => setIsOpen(true)}
-        aria-label="Abrir Copiloto AgentX"
+      {/* Floating Trigger Button (Bottom-Right — minimizable to compact 48x48 icon) */}
+      <div
         className={cn(
-          "fixed right-4 sm:right-5 z-40 flex items-center justify-center sm:gap-2.5 h-12 w-12 sm:h-auto sm:w-auto p-0 sm:px-4 sm:py-3 rounded-full sm:rounded-2xl",
+          "fixed right-4 sm:right-5 z-40 flex items-center gap-1.5",
           pathname.replace(/\/$/, "") === "/messages" ? "bottom-20" : "bottom-4 sm:bottom-5",
-          "bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-bold text-xs uppercase tracking-wider",
-          "shadow-xl shadow-emerald-600/30 hover:shadow-2xl hover:shadow-emerald-600/40 hover:scale-105 active:scale-95",
-          "transition-all duration-300 cursor-pointer border border-emerald-400/40 backdrop-blur-sm group",
           isOpen && "hidden"
         )}
-        title="Abrir Copiloto AgentX"
       >
-        <div className="relative">
-          <div className="h-7 w-7 rounded-full sm:rounded-xl bg-white/20 flex items-center justify-center text-white group-hover:rotate-12 transition-transform">
-            <Bot size={16} />
+        {!isMinimized && (
+          <button
+            type="button"
+            onClick={() => toggleMinimized(true)}
+            aria-label="Minimizar Copiloto"
+            title="Minimizar para só ícone"
+            className="hidden sm:flex h-7 w-7 items-center justify-center rounded-full bg-white/95 border border-slate-200 text-slate-500 hover:text-slate-900 shadow-md transition-colors cursor-pointer"
+          >
+            <X size={13} />
+          </button>
+        )}
+        <button
+          onClick={() => setIsOpen(true)}
+          aria-label="Abrir Copiloto AgentX"
+          className={cn(
+            "flex items-center justify-center h-12 w-12 rounded-full",
+            !isMinimized && "sm:gap-2.5 sm:h-auto sm:w-auto sm:px-4 sm:py-3 sm:rounded-2xl",
+            "bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white font-bold text-xs uppercase tracking-wider",
+            "shadow-xl shadow-emerald-600/30 hover:shadow-2xl hover:shadow-emerald-600/40 hover:scale-105 active:scale-95",
+            "transition-all duration-300 cursor-pointer border border-emerald-400/40 backdrop-blur-sm group"
+          )}
+          title="Abrir Copiloto AgentX"
+        >
+          <div className="relative">
+            <div className="h-7 w-7 rounded-full sm:rounded-xl bg-white/20 flex items-center justify-center text-white group-hover:rotate-12 transition-transform">
+              <Bot size={16} />
+            </div>
+            <span className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-200"></span>
+            </span>
           </div>
-          <span className="absolute -top-0.5 -right-0.5 sm:-top-1 sm:-right-1 flex h-2.5 w-2.5">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-200"></span>
-          </span>
-        </div>
-        <div className="hidden sm:flex flex-col text-left">
-          <span className="text-[10px] text-emerald-100 font-extrabold leading-none">Copiloto IA</span>
-          <span className="text-xs font-black tracking-tight text-white mt-0.5">AgentX</span>
-        </div>
-      </button>
+          {!isMinimized && (
+            <div className="hidden sm:flex flex-col text-left">
+              <span className="text-[10px] text-emerald-100 font-extrabold leading-none">Copiloto IA</span>
+              <span className="text-xs font-black tracking-tight text-white mt-0.5">AgentX</span>
+            </div>
+          )}
+        </button>
+      </div>
 
       {/* Slide-over Drawer Backdrop (Mobile) */}
       {isOpen && (
