@@ -444,13 +444,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   }, [isStandalone, planLoading, location.pathname, isPlanAdmin, hasPlanFeature, navigate]);
 
   return (
-    <div className="flex h-screen h-[100dvh] bg-slate-50 overflow-hidden relative font-sans text-slate-900 transition-colors duration-300">
-      {/* Background Glows */}
-      <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-emerald-500/5 blur-[120px] rounded-full" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-500/5 blur-[120px] rounded-full" />
-      </div>
-
+    <div className="flex h-screen h-[100dvh] bg-[#f8fafc] overflow-hidden relative font-sans text-slate-900">
       {/* Mobile Overlay */}
       {isSidebarOpen && (
         <div 
@@ -539,10 +533,10 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-w-0 overflow-hidden relative h-[100dvh]">
         <header className={cn(
-          "border-b-2 border-slate-50 bg-white/80 backdrop-blur-xl sticky top-0 z-30 flex items-center justify-between shrink-0",
+          "border-b border-slate-200/80 bg-white/95 backdrop-blur-md sticky top-0 z-30 flex items-center justify-between shrink-0",
           isStandalone
-            ? "h-14 lg:h-14 px-4 sm:px-6 lg:px-8 border-b border-slate-200/80 pwa-safe-top pwa-drag"
-            : "h-16 sm:h-20 px-3 sm:px-8 lg:px-12"
+            ? "h-14 px-4 sm:px-6 lg:px-8 pwa-safe-top pwa-drag"
+            : "h-16 px-3 sm:px-6 lg:px-8"
         )}>
           <div className="flex items-center gap-3 sm:gap-6 min-w-0 pwa-no-drag">
             <Button 
@@ -658,12 +652,15 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
             ? "min-h-0 p-1 sm:p-3 lg:p-6 overflow-hidden flex flex-col"
             : "p-3 sm:p-6 lg:p-10"
         )}>
-          <div className={cn(
-            "max-w-7xl mx-auto w-full",
-            location.pathname.startsWith("/messages")
-              ? cn("flex-1 flex flex-col min-h-0 min-w-0", isStandalone && "pb-16 lg:pb-0")
-              : cn(isStandalone ? "pb-28 lg:pb-24" : "pb-24 sm:pb-28")
-          )}>
+          <div
+            key={location.pathname}
+            className={cn(
+              "max-w-7xl mx-auto w-full ax-page-in",
+              location.pathname.startsWith("/messages")
+                ? cn("flex-1 flex flex-col min-h-0 min-w-0", isStandalone && "pb-16 lg:pb-0")
+                : cn(isStandalone ? "pb-28 lg:pb-24" : "pb-24 sm:pb-28")
+            )}
+          >
             <OperatorPinGate>{children}</OperatorPinGate>
           </div>
         </div>

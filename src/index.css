@@ -8,8 +8,24 @@
 
 @layer base {
   body {
-    @apply bg-slate-50 text-slate-900 antialiased font-sans transition-colors duration-300;
+    @apply bg-[#f8fafc] text-slate-900 antialiased font-sans transition-colors duration-200;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+}
+
+@keyframes ax-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ax-page-in {
+  animation: ax-page-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer components {
