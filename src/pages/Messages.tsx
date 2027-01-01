@@ -34,6 +34,7 @@ import {
   Users
 } from "lucide-react";
 import { toast } from "sonner";
+import { renderWhatsAppText } from "../lib/whatsappText";
 import {
   applyAttendantSignature,
   formatAttendantSignature,
@@ -1582,7 +1583,7 @@ export default function Messages() {
                             )}
                           </div>
                         )}
-                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.text}</span>
+                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{renderWhatsAppText(msg.text)}</span>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-1 px-1 font-mono">
                         {msg.is_automated && <span className="text-emerald-600 font-bold uppercase mr-1">[Auto]</span>}
@@ -1889,7 +1890,7 @@ export default function Messages() {
                       {m.type === "inbound" && m.sender && (
                         <p className="text-[10px] font-bold text-emerald-700 mb-0.5">{m.sender}</p>
                       )}
-                      <p className="whitespace-pre-wrap leading-relaxed">{m.text}</p>
+                      <p className="whitespace-pre-wrap leading-relaxed">{renderWhatsAppText(m.text)}</p>
                       <p className={cn("mt-1 text-right text-[9px]", m.type === "inbound" ? "text-slate-400" : "text-emerald-100")}>
                         {m.time}
                       </p>
