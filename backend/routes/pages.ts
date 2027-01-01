@@ -175,6 +175,16 @@ pagesRouter.get("/settings", async (req: AuthRequest, res) => {
       })),
     ]);
 
+    const companySettings = (company?.settings && typeof company.settings === "object"
+      ? company.settings
+      : {}) as Record<string, any>;
+    const defaults = {
+      display_name: company?.name || userRow?.name || "Minha Loja",
+      logo_url: companySettings.logo_url || "",
+      whatsapp_phone: companySettings.phone || userRow?.phone || "",
+      location_text: companySettings.address || "",
+    };
+
     if (error) {
       if (isMissingTable(error)) {
         return res.json({
@@ -182,26 +192,28 @@ pagesRouter.get("/settings", async (req: AuthRequest, res) => {
           migrationPending: true,
           hasAccess: access.allowed,
           data: null,
-          defaults: {
-            display_name: company?.name || userRow?.name || "Minha Loja",
-            logo_url: (company?.settings as any)?.logo_url || "",
-            whatsapp_phone: userRow?.phone || "",
-          },
+          defaults,
         });
       }
       throw error;
     }
 
+    const hydratedStore = store
+      ? {
+          ...store,
+          display_name: store.display_name || defaults.display_name,
+          logo_url: store.logo_url || defaults.logo_url || null,
+          whatsapp_phone: store.whatsapp_phone || defaults.whatsapp_phone || null,
+          location_text: store.location_text || defaults.location_text || null,
+        }
+      : null;
+
     return res.json({
       success: true,
       migrationPending: false,
       hasAccess: access.allowed,
-      data: store ?? null,
-      defaults: {
-        display_name: company?.name || userRow?.name || "Minha Loja",
-        logo_url: (company?.settings as any)?.logo_url || "",
-        whatsapp_phone: userRow?.phone || "",
-      },
+      data: hydratedStore,
+      defaults,
     });
   } catch (err: any) {
     console.error("[Pages] GET /settings error:", err?.message || err);

@@ -833,7 +833,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
               <Kpi2Icon size={18} className="sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Mensagens</p>
+              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Mensagens (total)</p>
               <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.messages}</p>
             </div>
           </div>
@@ -1095,7 +1095,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                           <p className="text-xs font-extrabold text-emerald-700">{agent?.is_active ? "Ativo 24/7" : "Pausado"}</p>
                         </div>
                         <div className="bg-white/80 p-2 rounded-xl border border-emerald-100/60">
-                          <p className="text-[9px] font-bold text-slate-400 uppercase">Mensagens Hoje</p>
+                          <p className="text-[9px] font-bold text-slate-400 uppercase">Mensagens (total)</p>
                           <p className="text-xs font-extrabold text-slate-800">{stats.messages}</p>
                         </div>
                       </div>
