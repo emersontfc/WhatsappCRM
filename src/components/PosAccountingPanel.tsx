@@ -60,6 +60,16 @@ function fmtMt(v: number) {
 export default function PosAccountingPanel() {
   const [tab, setTab] = useState<"shift" | "receivables">("shift");
   const [shiftData, setShiftData] = useState<ShiftData | null>(null);
+  const [shiftHistory, setShiftHistory] = useState<Array<{
+    id: string;
+    opened_at: string;
+    closed_at: string | null;
+    opening_float: number;
+    expected_cash: number | null;
+    counted_cash: number | null;
+    variance: number | null;
+    closing_note: string | null;
+  }>>([]);
   const [receivables, setReceivables] = useState<ReceivableRow[]>([]);
   const [recTotals, setRecTotals] = useState({ openBalance: 0, overdueCount: 0 });
   const [migrationPending, setMigrationPending] = useState(false);
@@ -84,13 +94,17 @@ export default function PosAccountingPanel() {
   const [busy, setBusy] = useState(false);
 
   const loadAll = async () => {
-    const [sh, rec] = await Promise.all([
+    const [sh, hist, rec] = await Promise.all([
       apiFetch("/api/pos/shifts/current").catch(() => null),
+      apiFetch("/api/pos/shifts/history").catch(() => null),
       apiFetch("/api/pos/receivables").catch(() => null),
     ]);
     if (sh?.success && sh.data) {
       setShiftData(sh.data);
       if (sh.data.migrationPending) setMigrationPending(true);
+    }
+    if (hist?.success && Array.isArray(hist.data)) {
+      setShiftHistory(hist.data);
     }
     if (rec?.success) {
       setReceivables(rec.data ?? []);
@@ -138,7 +152,7 @@ export default function PosAccountingPanel() {
       if (!res?.success) throw new Error(res?.error || "Erro ao registar movimento.");
       setMovAmount("");
       setMovDesc("");
-      toast.success(movType === "supply" ? "Reforço de caixa registado!" : "Sangria / despesa registada!");
+      toast.success(movType === "supply" ? "Entrada / reforço de caixa registado!" : "Levantamento de caixa registado!");
       await loadAll();
     } catch (err: any) {
       toast.error(err?.message || "Erro ao registar movimento.");
@@ -252,7 +266,7 @@ export default function PosAccountingPanel() {
             Tesouraria &amp; Contas a Receber
           </CardTitle>
           <CardDescription>
-            Controlo contabilístico de turno de caixa, reforços/sangrias e faturação a crédito.
+            Controlo de caixa (abertura, entradas, levantamentos e fecho) e contas a receber de clientes.
           </CardDescription>
         </div>
         <div className="grid grid-cols-2 sm:inline-flex w-full sm:w-auto rounded-xl bg-slate-100 p-1 gap-1 shrink-0">
@@ -289,7 +303,7 @@ export default function PosAccountingPanel() {
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row items-end gap-3">
               <div className="flex-1 w-full space-y-1">
                 <label className="text-xs font-semibold text-slate-600 block">
-                  Fundo de Maneio Inicial (numerário em caixa, MT)
+                  Saldo Inicial de Caixa (numerário na abertura, MT)
                 </label>
                 <Input
                   type="number"
@@ -313,7 +327,7 @@ export default function PosAccountingPanel() {
               {/* KPI strip */}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 text-xs">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Fundo Inicial</p>
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Saldo Inicial</p>
                   <p className="font-black text-slate-900 mt-0.5 truncate">{fmtMt(shiftData.summary?.opening_float ?? 0)}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
@@ -321,11 +335,11 @@ export default function PosAccountingPanel() {
                   <p className="font-black text-emerald-700 mt-0.5 truncate">{fmtMt(shiftData.summary?.cash_sales_total ?? 0)}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Reforços</p>
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Entradas</p>
                   <p className="font-black text-blue-700 mt-0.5 truncate">+{fmtMt(shiftData.summary?.supplies_total ?? 0)}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 min-w-0">
-                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Sangrias / Desp.</p>
+                  <p className="text-[10px] font-bold uppercase text-slate-400 truncate">Levantamentos</p>
                   <p className="font-black text-rose-700 mt-0.5 truncate">-{fmtMt(shiftData.summary?.withdrawals_total ?? 0)}</p>
                 </div>
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 min-w-0 col-span-2 md:col-span-1">
@@ -343,8 +357,8 @@ export default function PosAccountingPanel() {
                     onChange={(e) => setMovType(e.target.value as "supply" | "withdrawal")}
                     className="w-full h-10 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
                   >
-                    <option value="withdrawal">Sangria / Despesa</option>
-                    <option value="supply">Reforço de Caixa</option>
+                    <option value="withdrawal">Levantamento de Caixa (Saída)</option>
+                    <option value="supply">Entrada / Reforço de Caixa</option>
                   </select>
                 </div>
                 <div className="md:col-span-2 space-y-1">
@@ -464,6 +478,15 @@ export default function PosAccountingPanel() {
                   <Plus size={14} className="mr-1" /> Registar
                 </Button>
               </div>
+              <div className="sm:col-span-12 space-y-1">
+                <label className="text-[11px] font-semibold text-slate-600">Nota / O que o cliente deveu (opcional)</label>
+                <Input
+                  placeholder="Ex.: 2 sacos de arroz 25kg + 1 óleo alimentar..."
+                  value={recNotes}
+                  onChange={(e) => setRecNotes(e.target.value)}
+                  className="rounded-xl"
+                />
+              </div>
             </div>
 
             {/* List */}
@@ -501,6 +524,11 @@ export default function PosAccountingPanel() {
                         <Clock size={11} /> Vencimento: {r.due_date}
                         {r.customer_phone ? ` · ${r.customer_phone}` : ""}
                       </p>
+                      {r.notes && (
+                        <p className="text-[11px] text-slate-600 mt-1 bg-slate-50 border border-slate-100 rounded-lg px-2 py-1 inline-block">
+                          {r.notes}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-black text-slate-900">
@@ -536,6 +564,58 @@ export default function PosAccountingPanel() {
                 ))}
               </div>
             )}
+          </div>
+        )}
+
+        {/* Closed shifts history so user always sees where closed cash / withdrawals went */}
+        {tab === "shift" && shiftHistory.length > 0 && (
+          <div className="pt-4 border-t border-slate-100 space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Histórico de Fechos de Caixa
+            </p>
+            <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
+              {shiftHistory.map((h) => {
+                const variance = Number(h.variance ?? 0);
+                return (
+                  <div key={h.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900">
+                        {h.closed_at
+                          ? new Date(h.closed_at).toLocaleString("pt-MZ", {
+                              day: "2-digit",
+                              month: "2-digit",
+                              year: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "Fecho registado"}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Inicial: {fmtMt(h.opening_float)} · Esperado: {fmtMt(h.expected_cash ?? 0)} · Contado: {fmtMt(h.counted_cash ?? 0)}
+                      </p>
+                      {h.closing_note && (
+                        <p className="text-[11px] text-slate-600 mt-0.5">{h.closing_note}</p>
+                      )}
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 self-start sm:self-center ${
+                        variance === 0
+                          ? "bg-emerald-100 text-emerald-800"
+                          : variance > 0
+                            ? "bg-blue-100 text-blue-800"
+                            : "bg-rose-100 text-rose-700"
+                      }`}
+                    >
+                      {variance === 0
+                        ? "Sem diferença"
+                        : variance > 0
+                          ? `Sobra: +${fmtMt(variance)}`
+                          : `Quebra: ${fmtMt(variance)}`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
       </CardContent>

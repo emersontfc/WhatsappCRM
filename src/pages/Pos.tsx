@@ -1427,6 +1427,40 @@ export default function Pos() {
                     >
                       {submitting ? "A registar..." : "Registar Venda (F8)"}
                     </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={submitting || cart.length === 0}
+                      onClick={async () => {
+                        try {
+                          const blob = await apiFetch("/api/receipts/proforma", {
+                            method: "POST",
+                            responseType: "blob",
+                            body: JSON.stringify({
+                              items: cart.map((it) => ({
+                                name: it.product.name,
+                                quantity: it.quantity,
+                                unitPrice: it.product.price,
+                              })),
+                              discount: discountAmount,
+                              currency: cartCurrency,
+                              customerPhone: customerPhone.trim() || undefined,
+                              note: posNote.trim() || undefined,
+                            }),
+                          });
+                          const url = URL.createObjectURL(blob);
+                          window.open(url, "_blank", "noopener,noreferrer");
+                          setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                          toast.success("Fatura pró-forma gerada!");
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Erro ao gerar fatura pró-forma.");
+                        }
+                      }}
+                      className="w-full h-9 rounded-xl border-slate-700 bg-slate-800 hover:bg-slate-700 text-slate-100 font-semibold text-xs"
+                    >
+                      <Receipt size={14} className="mr-1.5" />
+                      Fatura Pró-Forma (só orçamento)
+                    </Button>
                   </div>
                 </>
               ) : (

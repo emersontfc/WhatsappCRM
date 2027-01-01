@@ -73,6 +73,84 @@ function parseReceiptFormat(raw: unknown): ReceiptFormat {
   return "a4";
 }
 
+// POST /api/receipts/proforma — Fatura Pró-Forma / Cotação em PDF (não baixa stock nem cria venda)
+router.post("/proforma", salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const rawItems = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (rawItems.length === 0) {
+    return res.status(400).json({ success: false, error: "Adiciona pelo menos 1 produto para emitir a fatura pró-forma." });
+  }
+
+  const items = rawItems.slice(0, 60).map((it: any) => {
+    const quantity = Math.max(1, Math.min(9999, Number(it?.quantity || 1)));
+    const unitPrice = Math.max(0, Number(it?.unitPrice ?? it?.price ?? 0));
+    return {
+      name: String(it?.name || "Produto").slice(0, 120),
+      quantity,
+      unitPrice: Number(unitPrice.toFixed(2)),
+      totalPrice: Number((quantity * unitPrice).toFixed(2)),
+    };
+  });
+  const subtotal = items.reduce((sum: number, it: { totalPrice: number }) => sum + it.totalPrice, 0);
+  const discount = Math.max(0, Math.min(subtotal, Number(req.body?.discount || 0)));
+  const totalAmount = Number((subtotal - discount).toFixed(2));
+  const currency = String(req.body?.currency || "MT").slice(0, 10);
+  const customerName = typeof req.body?.customerName === "string" && req.body.customerName.trim()
+    ? req.body.customerName.trim().slice(0, 120) : null;
+  const customerPhone = typeof req.body?.customerPhone === "string" && req.body.customerPhone.trim()
+    ? req.body.customerPhone.trim().slice(0, 40) : null;
+  const customerNuit = typeof req.body?.customerNuit === "string" && req.body.customerNuit.trim()
+    ? req.body.customerNuit.trim().slice(0, 40) : null;
+  const extraNote = typeof req.body?.note === "string" && req.body.note.trim()
+    ? `\n${req.body.note.trim().slice(0, 240)}` : "";
+  const discountNote = discount > 0 ? `\nDesconto aplicado: -${discount.toFixed(2)} ${currency}` : "";
+  const code = `PRF-${new Date().toISOString().slice(2, 10).replace(/-/g, "")}-${Math.floor(100 + Math.random() * 900)}`;
+
+  try {
+    const { data: profile } = await supabaseAdmin
+      .from("company_profile")
+      .select("name, settings")
+      .eq("user_id", accountId)
+      .maybeSingle();
+    const settings = (profile?.settings && typeof profile.settings === "object"
+      ? profile.settings : {}) as Record<string, any>;
+
+    const data: ReceiptData = {
+      receiptNumber: code,
+      orderNumber: "PRÓ-FORMA",
+      issuedAt: new Date().toISOString(),
+      channel: "pos",
+      paymentMethod: "other",
+      paymentStatus: "pending",
+      customerName,
+      customerPhone,
+      customerNuit,
+      currency,
+      totalAmount,
+      note: `FATURA PRÓ-FORMA / COTAÇÃO — Não constitui recibo de pagamento. Preços sujeitos a alteração após 7 dias.${discountNote}${extraNote}`,
+      items,
+      company: {
+        name: String(profile?.name || "AgentX Empresa"),
+        nuit: settings.nuit || null,
+        address: settings.address || null,
+        phone: settings.phone || null,
+        email: settings.email || null,
+        logoUrl: settings.logo_url || null,
+        footer: settings.receipt_footer || null,
+      },
+    };
+
+    const buffer = await generateReceiptPdfBuffer(data, "a4");
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `inline; filename="proforma-${code}.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send(buffer);
+  } catch (err: any) {
+    console.error("[Receipts] POST /proforma error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao gerar fatura pró-forma." });
+  }
+});
+
 // GET /api/receipts/:orderId/pdf?format=a4|thermal|thermal58
 router.get("/:orderId/pdf", salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;

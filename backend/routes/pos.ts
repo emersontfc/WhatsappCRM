@@ -1181,6 +1181,31 @@ router.post(["/pos/shifts/close", "/shifts/close"], salesTeam, async (req: Comme
   }
 });
 
+// GET /api/pos/shifts/history — Histórico dos últimos fechos de caixa
+router.get(["/pos/shifts/history", "/shifts/history"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .select("id, opened_at, closed_at, opening_float, expected_cash, counted_cash, variance, closing_note, status")
+      .eq("user_id", accountId)
+      .eq("status", "closed")
+      .order("closed_at", { ascending: false })
+      .limit(10);
+
+    if (error) {
+      if (isMissingAccountingTable(error)) {
+        return res.json({ success: true, data: [], migrationPending: true });
+      }
+      throw error;
+    }
+    return res.json({ success: true, data: data ?? [] });
+  } catch (err: any) {
+    console.error("[POS] GET /shifts/history error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao consultar histórico de fechos." });
+  }
+});
+
 // GET /api/pos/receivables — Lista de Contas a Receber (vendas a crédito)
 router.get(["/pos/receivables", "/receivables"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
