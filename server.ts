@@ -351,8 +351,15 @@ app.use("/api/push", authenticate, pushRoutes);
     // Root path handler
     app.get("/", (req, res) => { void sendInjectedHtml(req, res); });
 
-    // Serve static files (assets, css, js) without overriding root index.html
-    app.use(express.static(distPath, { index: false }));
+    // Never cache sw.js or manifest.webmanifest so installed desktop/mobile PWAs detect deploys immediately
+    app.use(express.static(distPath, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith(`${path.sep}sw.js`) || filePath.endsWith(`${path.sep}manifest.webmanifest`)) {
+          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        }
+      },
+    }));
     
     // Fallback route for SPA client-side routing
     app.get("*", (req, res) => { void sendInjectedHtml(req, res); });

@@ -1,4 +1,4 @@
-const CACHE_NAME = "agentx-pwa-v4";
+const CACHE_NAME = "agentx-pwa-v5";
 const SHARE_CACHE_NAME = "agentx-share-target-v1";
 const SHARE_MEDIA_KEY = "/__agentx_shared_media__";
 const APP_SHELL = [

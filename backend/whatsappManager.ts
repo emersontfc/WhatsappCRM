@@ -3,6 +3,7 @@ import { parseGroupSalesCommand, processGroupSales } from "./services/groupSales
 import { GROUP_PROOF_LIMIT, groupProofOrderNumber, processGroupPaymentProof } from "./services/groupPaymentProofs.ts";
 import { directProofCandidate, processDirectPaymentProof, selectDirectPaymentProof } from "./services/directPaymentProofs.ts";
 import { alertOperator, handleAdminProofDecision, handleOperatorCommand, isOperatorSelfChat, parseOperatorCommand } from "./services/whatsappOperator.ts";
+import { sendPushToUser } from "./services/pushStore.ts";
 import { handleAdminMediaCommand } from "./services/adminMediaDownloader.ts";
 import makeWASocket, {
   Contact as BaileysContact,
@@ -826,6 +827,24 @@ export class WhatsAppManager implements IWhatsAppTransport {
         if (alert) {
           void alertOperator(this, userId, saved.contact_id)
             .catch((error) => console.warn("[WhatsApp] Could not send contact alert:", error?.code || "delivery_failed"));
+          if (!isGroupJid(jid)) {
+            void supabaseAdmin
+              .from("contacts")
+              .select("name, ai_paused")
+              .eq("user_id", userId)
+              .eq("id", saved.contact_id)
+              .maybeSingle()
+              .then(({ data: c }) => {
+                if (!c?.ai_paused) return;
+                const who = (c.name || msg.pushName || "Cliente").slice(0, 60);
+                const snippet = (text || "Enviou um ficheiro/áudio").slice(0, 110);
+                return sendPushToUser(userId, {
+                  title: `💬 ${who} respondeu (Modo Humano)`,
+                  body: snippet,
+                  url: `/messages?contact=${encodeURIComponent(saved.contact_id!)}`,
+                });
+              }, () => undefined);
+          }
         }
         if (runAssistant) {
           const isButton = Boolean(msg.message?.buttonsResponseMessage || msg.message?.templateButtonReplyMessage || msg.message?.interactiveResponseMessage);

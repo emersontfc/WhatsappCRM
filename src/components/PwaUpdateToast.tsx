@@ -23,6 +23,20 @@ export function PwaUpdateToast() {
           setWaitingWorker(registration.waiting);
         }
 
+        const checkUpdate = () => {
+          if (typeof navigator !== "undefined" && !navigator.onLine) return;
+          void registration.update().catch(() => undefined);
+        };
+
+        // Actively check for new deploys (critical for long-running desktop PWAs)
+        checkUpdate();
+        const interval = window.setInterval(checkUpdate, 5 * 60_000);
+        const onVisible = () => {
+          if (document.visibilityState === "visible") checkUpdate();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("online", checkUpdate);
+
         const onUpdateFound = () => {
           const installing = registration.installing;
           if (!installing) return;
@@ -36,7 +50,12 @@ export function PwaUpdateToast() {
         };
 
         registration.addEventListener("updatefound", onUpdateFound);
-        cleanup = () => registration.removeEventListener("updatefound", onUpdateFound);
+        cleanup = () => {
+          window.clearInterval(interval);
+          document.removeEventListener("visibilitychange", onVisible);
+          window.removeEventListener("online", checkUpdate);
+          registration.removeEventListener("updatefound", onUpdateFound);
+        };
       })
       .catch(() => undefined);
 
