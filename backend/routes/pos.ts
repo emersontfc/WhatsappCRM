@@ -927,7 +927,7 @@ const isMissingAccountingTable = (err: unknown) => {
 };
 
 // GET /api/pos/shifts/current — Turno aberto atual + movimentos + saldo esperado em numerário
-router.get("/pos/shifts/current", salesTeam, async (req: CommerceRequest, res) => {
+router.get(["/pos/shifts/current", "/shifts/current"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   try {
     const { data: shift, error } = await supabaseAdmin
@@ -1002,7 +1002,7 @@ router.get("/pos/shifts/current", salesTeam, async (req: CommerceRequest, res) =
 });
 
 // POST /api/pos/shifts/open — Abertura de turno com fundo de maneio
-router.post("/pos/shifts/open", salesTeam, async (req: CommerceRequest, res) => {
+router.post(["/pos/shifts/open", "/shifts/open"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId, actorId } = req.commerce!;
   const openingFloat = Number(req.body?.opening_float ?? 0);
   if (!Number.isFinite(openingFloat) || openingFloat < 0) {
@@ -1048,7 +1048,7 @@ router.post("/pos/shifts/open", salesTeam, async (req: CommerceRequest, res) => 
 });
 
 // POST /api/pos/shifts/movements — Reforço de caixa (supply) ou Sangria/Despesa operacional (withdrawal)
-router.post("/pos/shifts/movements", salesTeam, async (req: CommerceRequest, res) => {
+router.post(["/pos/shifts/movements", "/shifts/movements"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId, actorId } = req.commerce!;
   const movementType = String(req.body?.movement_type || "").trim();
   const amount = Number(req.body?.amount ?? 0);
@@ -1104,7 +1104,7 @@ router.post("/pos/shifts/movements", salesTeam, async (req: CommerceRequest, res
 });
 
 // POST /api/pos/shifts/close — Fecho de turno com apuramento de diferença (sobra/quebra)
-router.post("/pos/shifts/close", salesTeam, async (req: CommerceRequest, res) => {
+router.post(["/pos/shifts/close", "/shifts/close"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId, actorId } = req.commerce!;
   const countedCash = Number(req.body?.counted_cash ?? 0);
   const closingNote = typeof req.body?.closing_note === "string" && req.body.closing_note.trim()
@@ -1182,7 +1182,7 @@ router.post("/pos/shifts/close", salesTeam, async (req: CommerceRequest, res) =>
 });
 
 // GET /api/pos/receivables — Lista de Contas a Receber (vendas a crédito)
-router.get("/pos/receivables", salesTeam, async (req: CommerceRequest, res) => {
+router.get(["/pos/receivables", "/receivables"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   try {
     const { data, error } = await supabaseAdmin
@@ -1223,7 +1223,7 @@ router.get("/pos/receivables", salesTeam, async (req: CommerceRequest, res) => {
 });
 
 // POST /api/pos/receivables — Registo de conta a receber (venda a crédito)
-router.post("/pos/receivables", salesTeam, async (req: CommerceRequest, res) => {
+router.post(["/pos/receivables", "/receivables"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   const customerName = typeof req.body?.customer_name === "string" ? req.body.customer_name.trim().slice(0, 140) : "";
   const rawPhone = typeof req.body?.customer_phone === "string" ? req.body.customer_phone.trim() : "";
@@ -1270,7 +1270,7 @@ router.post("/pos/receivables", salesTeam, async (req: CommerceRequest, res) => 
 });
 
 // POST /api/pos/receivables/:id/pay — Amortização / Liquidação de conta a receber
-router.post("/pos/receivables/:id/pay", salesTeam, async (req: CommerceRequest, res) => {
+router.post(["/pos/receivables/:id/pay", "/receivables/:id/pay"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   const id = String(req.params.id || "").trim();
   const amount = Number(req.body?.amount ?? 0);
@@ -1311,7 +1311,7 @@ router.post("/pos/receivables/:id/pay", salesTeam, async (req: CommerceRequest, 
 });
 
 // POST /api/pos/receivables/:id/remind — Envia lembrete cortês de vencimento no WhatsApp
-router.post("/pos/receivables/:id/remind", salesTeam, async (req: CommerceRequest, res) => {
+router.post(["/pos/receivables/:id/remind", "/receivables/:id/remind"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;
   const id = String(req.params.id || "").trim();
   if (!UUID_RE.test(id)) return res.status(400).json({ success: false, error: "Registo inválido." });
