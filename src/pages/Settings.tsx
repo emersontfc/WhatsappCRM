@@ -529,33 +529,33 @@ export default function Settings() {
         </div>
       ) : (
         <>
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1 p-1 bg-white border border-slate-200 rounded-2xl w-full lg:w-fit shadow-xs">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1 p-1 bg-white border border-slate-200 rounded-2xl w-fit max-w-full shadow-xs">
               <Button 
                 variant={activeTab === "profile" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("profile"); setSearchParams({ tab: "profile" }); }}
-                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
               >
                 Meu Perfil
               </Button>
               <Button 
                 variant={activeTab === "company" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("company"); setSearchParams({ tab: "company" }); }}
-                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
               >
                 Negócio
               </Button>
               <Button 
                 variant={activeTab === "whatsapp" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("whatsapp"); setSearchParams({ tab: "whatsapp" }); }}
-                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
               >
                 WhatsApp
               </Button>
               <Button 
                 variant={activeTab === "niche" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("niche"); setSearchParams({ tab: "niche" }); }}
-                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl gap-1.5"
+                className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl gap-1.5"
               >
                 <Building2 size={13} />
                 Modo
@@ -563,34 +563,34 @@ export default function Settings() {
               <Button 
                 variant={activeTab === "reports" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }}
-                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
               >
                 Notificações
               </Button>
             </div>
             {isAdmin && (
-              <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 bg-slate-900/5 border border-slate-200 rounded-2xl w-full lg:w-fit">
-                <span className="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+              <div className="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1 p-1 bg-slate-100/90 border border-slate-200 rounded-2xl w-fit max-w-full">
+                <span className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 shrink-0">
                   Admin
                 </span>
                 <Button 
                   variant={activeTab === "keys" ? "primary" : "ghost"} 
                   onClick={() => { setActiveTab("keys"); setSearchParams({ tab: "keys" }); }}
-                  className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                  className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
                 >
                   Chaves de Acesso
                 </Button>
                 <Button 
                   variant={activeTab === "users" ? "primary" : "ghost"} 
                   onClick={() => { setActiveTab("users"); setSearchParams({ tab: "users" }); }}
-                  className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                  className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
                 >
                   Utilizadores
                 </Button>
                 <Button 
                   variant={activeTab === "settings" ? "primary" : "ghost"} 
                   onClick={() => { setActiveTab("settings"); setSearchParams({ tab: "settings" }); }}
-                  className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+                  className="h-8 px-3 text-xs whitespace-nowrap shrink-0 rounded-xl"
                 >
                   Config. Globais
                 </Button>
@@ -666,7 +666,7 @@ export default function Settings() {
                       <Zap className="text-amber-500" />
                       Minha Subscrição
                     </CardTitle>
-                    <CardDescription>Detalhes do seu plano atual.</CardDescription>
+                    <CardDescription>Detalhes do teu plano atual.</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6">
                     {(() => {
@@ -738,7 +738,7 @@ export default function Settings() {
                           </div>
 
                           <div className="space-y-2 rounded-xl border border-emerald-100 bg-emerald-50/70 p-3">
-                            <p className="text-[11px] font-bold uppercase text-emerald-800">AgentX 2.0</p>
+                            <p className="text-[11px] font-bold uppercase text-emerald-800">AgentX 3.0</p>
                             <p className="text-sm font-semibold text-slate-900">
                               {isExpired
                                 ? `O teu plano ${effectivePlanName} expirou.`
@@ -760,8 +760,8 @@ export default function Settings() {
                             className="w-full justify-between"
                             onClick={() => navigate("/admin/plans")}
                           >
-                            <span>Editar catálogo de planos</span>
-                            <ArrowRight size={14} />
+                            <span className="truncate">Gerir planos</span>
+                            <ArrowRight size={14} className="shrink-0" />
                           </Button>
                         )}
                       </div>
