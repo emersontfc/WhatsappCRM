@@ -60,8 +60,13 @@ export default function Settings() {
   const [keys, setKeys] = useState<LicenseKey[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const tabParam = searchParams.get("tab");
-  const initialTab = tabParam === "niche" ? "niche" : tabParam === "company" ? "company" : "profile";
-  const [activeTab, setActiveTab] = useState<"profile" | "company" | "niche" | "reports" | "keys" | "users" | "plans" | "settings">(initialTab);
+  const initialTab =
+    tabParam === "niche" ? "niche"
+    : tabParam === "company" ? "company"
+    : tabParam === "whatsapp" ? "whatsapp"
+    : tabParam === "reports" ? "reports"
+    : "profile";
+  const [activeTab, setActiveTab] = useState<"profile" | "company" | "whatsapp" | "niche" | "reports" | "keys" | "users" | "plans" | "settings">(initialTab);
   const [companyForm, setCompanyForm] = useState({
     name: "",
     description: "",
@@ -541,19 +546,26 @@ export default function Settings() {
                 Negócio
               </Button>
               <Button 
+                variant={activeTab === "whatsapp" ? "primary" : "ghost"} 
+                onClick={() => { setActiveTab("whatsapp"); setSearchParams({ tab: "whatsapp" }); }}
+                className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
+              >
+                WhatsApp
+              </Button>
+              <Button 
                 variant={activeTab === "niche" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("niche"); setSearchParams({ tab: "niche" }); }}
                 className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl gap-1.5"
               >
                 <Building2 size={13} />
-                Modo do Negócio
+                Modo
               </Button>
               <Button 
                 variant={activeTab === "reports" ? "primary" : "ghost"} 
                 onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }}
                 className="h-8 text-xs whitespace-nowrap shrink-0 rounded-xl"
               >
-                Notificações & Relatórios
+                Notificações
               </Button>
             </div>
             {isAdmin && (
@@ -777,42 +789,6 @@ export default function Settings() {
                 </div>
                   </CardContent>
                 </Card>
-                <div className="lg:col-span-3 space-y-6">
-                  {/* Atalhos rápidos + Alertas e Relatórios */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-                      <h3 className="text-sm font-bold text-slate-900">Atalhos rápidos de configuração</h3>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <Button type="button" variant="outline" size="sm" onClick={() => navigate("/seller")} className="justify-between text-xs">
-                          <span>Pagamentos</span><ArrowRight size={13} />
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={() => navigate("/connectors")} className="justify-between text-xs">
-                          <span>Webhooks</span><ArrowRight size={13} />
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" onClick={() => navigate("/plans")} className="justify-between text-xs">
-                          <span>Planos</span><ArrowRight size={13} />
-                        </Button>
-                      </div>
-                    </div>
-
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-bold text-slate-900">Alertas e Relatório Diário</h3>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Configura horários, canal e envia testes na aba <strong>Notificações &amp; Relatórios</strong>.
-                        </p>
-                      </div>
-                      <Button type="button" variant="outline" size="sm" onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }} className="text-xs shrink-0 self-start sm:self-center">
-                        Abrir Relatórios
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
-                    <CallAutoReplyCard />
-                    <PwaSettingsCard />
-                  </div>
-                </div>
               </div>
             ) : (
               <div className="text-center py-12">
@@ -877,8 +853,26 @@ export default function Settings() {
                 <ReceiptSettingsCard />
               </div>
             </div>
+          ) : activeTab === "whatsapp" ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7">
+                <CallAutoReplyCard />
+              </div>
+              <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+                <h3 className="text-base font-bold text-slate-900">Ligação do WhatsApp</h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Gere a ligação QR Code ou código de emparelhamento do teu número comercial no painel inicial.
+                </p>
+                <Button type="button" onClick={() => navigate("/dashboard#ligar-whatsapp")} className="w-full gap-2">
+                  Gerir ligação no Dashboard <ArrowRight size={14} />
+                </Button>
+              </div>
+            </div>
           ) : activeTab === "reports" ? (
-            <NicheReportsCard />
+            <div className="space-y-5">
+              <PwaSettingsCard />
+              <NicheReportsCard />
+            </div>
           ) : activeTab === "niche" ? (
             <div className="space-y-6">
               <div>
