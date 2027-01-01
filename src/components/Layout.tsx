@@ -83,6 +83,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
       : undefined
   );
   const [waDisconnected, setWaDisconnected] = useState(false);
+  const [waStatusLoaded, setWaStatusLoaded] = useState(false);
   const [waBannerDismissed, setWaBannerDismissed] = useState(false);
   const currentSubscription = subscription?.userId === userId ? subscription : undefined;
   const isAdmin = currentSubscription?.isAdmin ?? false;
@@ -173,6 +174,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
           const st = String(res.status || "").toLowerCase();
           const isDown = !res.connected && st !== "connecting";
           setWaDisconnected(isDown);
+          setWaStatusLoaded(true);
           if (!isDown) setWaBannerDismissed(false);
         })
         .catch(() => {});
@@ -594,19 +596,21 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
                 ⌘K
               </kbd>
             </button>
-            <Link
-              to="/dashboard#ligar-whatsapp"
-              title={waDisconnected ? "WhatsApp desconectado — clica para ligar" : "WhatsApp ativo"}
-              className={cn(
-                "hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border text-[10px] font-bold transition-colors",
-                waDisconnected
-                  ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
-                  : "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
-              )}
-            >
-              <span className={cn("h-1.5 w-1.5 rounded-full", waDisconnected ? "bg-amber-500 animate-pulse" : "bg-emerald-500")} />
-              <span>{waDisconnected ? "WA Off" : "WA Online"}</span>
-            </Link>
+            {waStatusLoaded && (
+              <Link
+                to="/dashboard#ligar-whatsapp"
+                title={waDisconnected ? "WhatsApp desconectado — clica para ligar" : "WhatsApp conectado"}
+                className={cn(
+                  "hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-[11px] font-semibold transition-colors whitespace-nowrap",
+                  waDisconnected
+                    ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100"
+                )}
+              >
+                <span className={cn("h-1.5 w-1.5 rounded-full", waDisconnected ? "bg-amber-500 animate-pulse" : "bg-emerald-500")} />
+                <span>{waDisconnected ? "WhatsApp Desconectado" : "WhatsApp Conectado"}</span>
+              </Link>
+            )}
             <div className="text-right hidden md:block">
               <p className="text-sm font-bold text-slate-900 leading-none mb-1">{userName}</p>
               <p className="text-[10px] text-slate-400 font-medium">{userEmail}</p>
