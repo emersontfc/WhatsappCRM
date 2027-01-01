@@ -809,85 +809,181 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
 
       </div>
 
-      <Workflows accountId={userId} niche={niche} whatsappStatus={status} free={isFree} />
-      {userId && <OperationsStatus key={userId} accountId={userId} />}
-
-      {/* Stats Grid - 3 Dynamic Niche KPIs + WhatsApp Plan Limit */}
+      {/* Top Priority: 3-step onboarding card (hidden automatically once 3/3) */}
       <QuickStartBanner
         whatsappConnected={status === "connected"}
         hasProductsOrModels={stats.actions > 0}
         hasMessages={stats.messages > 0}
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      {/* 4 Clean Minimalist KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* KPI 1 */}
-        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
-          <div className="p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-            <div className={cn("h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs", kpi1.bg, kpi1.color)}>
-              <Kpi1Icon size={18} className="sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Clientes</p>
-              <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.contacts}</p>
-            </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-500">Clientes</p>
+            <Kpi1Icon size={16} className="text-emerald-600 shrink-0" />
           </div>
-        </Card>
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{stats.contacts.toLocaleString("pt-MZ")}</p>
+            <p className="text-[11px] font-medium text-emerald-600 mt-0.5">Base registada</p>
+          </div>
+        </div>
 
         {/* KPI 2 */}
-        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
-          <div className="p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-            <div className={cn("h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs", kpi2.bg, kpi2.color)}>
-              <Kpi2Icon size={18} className="sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Mensagens (total)</p>
-              <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.messages}</p>
-            </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-500">Mensagens (total)</p>
+            <Kpi2Icon size={16} className="text-emerald-600 shrink-0" />
           </div>
-        </Card>
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{stats.messages.toLocaleString("pt-MZ")}</p>
+            <p className="text-[11px] font-medium text-slate-500 mt-0.5">Histórico sincronizado</p>
+          </div>
+        </div>
 
         {/* KPI 3 */}
-        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
-          <div className="p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-            <div className={cn("h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs", kpi3.bg, kpi3.color)}>
-              <Kpi3Icon size={18} className="sm:w-6 sm:h-6" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 leading-tight mb-0.5">Ações do agente</p>
-              <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.actions}</p>
-            </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-semibold text-slate-500">Ações do agente</p>
+            <Kpi3Icon size={16} className="text-emerald-600 shrink-0" />
           </div>
-        </Card>
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">{stats.actions.toLocaleString("pt-MZ")}</p>
+            <p className="text-[11px] font-medium text-emerald-600 mt-0.5">Automação ativa</p>
+          </div>
+        </div>
 
-        {/* KPI 4: WhatsApp Daily Plan Limit */}
-        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all overflow-hidden bg-gradient-to-br from-white to-slate-50/50">
-          <div className="p-3 sm:p-5 space-y-1.5 sm:space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">Limite Diário</span>
-              <span className="text-[9px] sm:text-[10px] font-extrabold uppercase px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
-                {String(plan || "").toLowerCase() === "admin" || String(plan || "").toLowerCase() === "superadmin" ? "Enterprise" : plan}
+        {/* KPI 4: Daily Plan Limit */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs font-semibold text-slate-500 truncate">Limite Diário</span>
+            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 shrink-0">
+              {String(plan || "").toLowerCase() === "admin" || String(plan || "").toLowerCase() === "superadmin" ? "Enterprise" : plan}
+            </span>
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="text-xl sm:text-2xl font-extrabold text-slate-900 truncate">
+                {currentMessagesUsed.toLocaleString("pt-MZ")}
+                <span className="text-xs font-medium text-slate-400"> / {dailyMessageLimit.toLocaleString("pt-MZ")}</span>
               </span>
+              <span className="text-xs font-bold text-emerald-600 shrink-0">{usagePercentage}%</span>
             </div>
-            <div className="flex items-baseline justify-between">
-              <span className="text-sm sm:text-xl font-black text-slate-900 truncate">
-                {currentMessagesUsed.toLocaleString()} <span className="text-[10px] sm:text-xs font-bold text-slate-400">/ {dailyMessageLimit.toLocaleString()}</span>
-              </span>
-              <span className="text-[11px] sm:text-xs font-extrabold text-emerald-600 shrink-0 ml-1">{usagePercentage}%</span>
-            </div>
-            {/* Progress bar */}
-            <div className="w-full bg-slate-100 rounded-full h-1.5 sm:h-2 overflow-hidden">
-              <div 
+            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+              <div
                 className={cn(
                   "h-full rounded-full transition-all duration-500",
-                  usagePercentage > 90 ? "bg-red-500" : usagePercentage > 70 ? "bg-amber-500" : "bg-emerald-500"
+                  usagePercentage > 90 ? "bg-rose-500" : usagePercentage > 70 ? "bg-amber-500" : "bg-emerald-500"
                 )}
                 style={{ width: `${usagePercentage}%` }}
               />
             </div>
-            <p className="text-[9px] sm:text-[10px] text-slate-400 font-medium truncate">Renova às 00:00</p>
           </div>
-        </Card>
+        </div>
       </div>
+
+      {/* Blueprint 2-column Bento: Modelos prontos + Atividade recente */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Modelos prontos</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Explora fluxos recomendados para o teu modo de negócio</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/models")}
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
+            >
+              Ver todos
+            </button>
+          </div>
+          <div className="space-y-2.5">
+            {[
+              { title: "Boas-vindas & Qualificação", desc: "Saudação imediata e perguntas para qualificar clientes", path: "/models" },
+              { title: "Lembrete & Seguimento", desc: "Recuperação de pedidos pendentes e resposta rápida", path: "/automations" },
+            ].map((tpl) => (
+              <div key={tpl.title} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900 truncate">{tpl.title}</p>
+                  <p className="text-xs text-slate-500 truncate mt-0.5">{tpl.desc}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate("/models")}
+                    className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-3 py-1.5 transition-colors"
+                  >
+                    Ver prévia
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(tpl.path)}
+                    className="rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 transition-colors"
+                  >
+                    Importar modelo
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Atividade recente</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Últimas interações no WhatsApp</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate("/messages")}
+              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 shrink-0"
+            >
+              Abrir
+            </button>
+          </div>
+          {leads.length > 0 ? (
+            <div className="divide-y divide-slate-100">
+              {leads.slice(0, 4).map((lead) => {
+                const rawName = (lead.name || "").trim();
+                const displayName = !rawName || /^\d+$/.test(rawName) ? (lead.phone || "Cliente") : rawName;
+                const initial = displayName.charAt(0).toUpperCase();
+                return (
+                  <button
+                    key={lead.id}
+                    type="button"
+                    onClick={() => navigate("/messages")}
+                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 rounded-xl px-2 -mx-2 transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="h-8 w-8 rounded-full bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-xs font-bold flex items-center justify-center shrink-0">
+                        {initial}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{displayName}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{lead.last_message || "Interação recente"}</p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 shrink-0">
+                      {lead.intent || "IA Ativa"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 py-8 px-4 text-center">
+              <p className="text-xs text-slate-500">Sem atividade recente ainda. Assim que receberes mensagens, aparecem aqui.</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Secondary Operational Sections (below the fold) */}
+      <Workflows accountId={userId} niche={niche} whatsappStatus={status} free={isFree} />
+      {userId && <OperationsStatus key={userId} accountId={userId} />}
 
       {/* Niche Analytics Panel (full-width, light mode, real data) */}
       <DashboardStatusWidgets whatsappConnected={status === "connected"} />
