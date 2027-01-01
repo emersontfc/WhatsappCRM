@@ -78,10 +78,18 @@ export default function UserModels() {
     return false;
   };
 
+  const isOtherNichePack = (pack: ModelPack): boolean => {
+    const text = `${pack.name || ""} ${pack.description || ""}`.toLowerCase();
+    if (activeNiche === "retail") return /p[oó]s-consulta|cl[ií]nica|paciente|m[eé]dic|receita m[eé]dica/i.test(text);
+    if (activeNiche === "restaurant") return /p[oó]s-consulta|paciente|viatura|oficina|imobili/i.test(text);
+    return false;
+  };
+
   const sortedPacks = useMemo(() => {
     const term = search.trim().toLowerCase();
     return [...packs]
       .filter((p) => {
+        if (!term && !onlyRecommended && isOtherNichePack(p)) return false;
         if (onlyRecommended && !isPackMatch(p)) return false;
         if (!term) return true;
         return (

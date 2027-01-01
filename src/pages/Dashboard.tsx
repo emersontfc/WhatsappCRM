@@ -54,6 +54,7 @@ import { supabase } from "../supabase";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
+import { QuickStartBanner } from "../components/QuickStartBanner";
 import { useActivation } from "../lib/useActivation";
 import { ApiError, apiFetch } from "../lib/api";
 import { startDashboardPolling } from "../lib/dashboardPolling";
@@ -812,6 +813,12 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
       {userId && <OperationsStatus key={userId} accountId={userId} />}
 
       {/* Stats Grid - 3 Dynamic Niche KPIs + WhatsApp Plan Limit */}
+      <QuickStartBanner
+        whatsappConnected={status === "connected"}
+        hasProductsOrModels={stats.actions > 0}
+        hasMessages={stats.messages > 0}
+      />
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* KPI 1 */}
         <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
@@ -820,7 +827,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
               <Kpi1Icon size={18} className="sm:w-6 sm:h-6" />
             </div>
             <div className="min-w-0">
-              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Contactos</p>
+              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Clientes</p>
               <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.contacts}</p>
             </div>
           </div>
