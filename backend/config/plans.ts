@@ -90,6 +90,19 @@ export const FEATURE_LABELS: Record<PlanFeature, string> = {
   pages: "AgentX Pages (Loja e Páginas de Venda)",
 };
 
+export const TIER_CONTACT_LIMITS: Record<BillingTier, { maxContacts: number; maxMessagesPerDay: number; automationLevel: string }> = {
+  free: { maxContacts: 100, maxMessagesPerDay: 50, automationLevel: "basic" },
+  essential: { maxContacts: 500, maxMessagesPerDay: 300, automationLevel: "standard" },
+  growth: { maxContacts: 2000, maxMessagesPerDay: 1000, automationLevel: "advanced" },
+  team: { maxContacts: 10000, maxMessagesPerDay: 5000, automationLevel: "advanced" },
+  enterprise: { maxContacts: 999999, maxMessagesPerDay: 999999, automationLevel: "advanced" },
+};
+
+export function getTierContactLimits(tier: BillingTier | string | null | undefined) {
+  const key = String(tier || "free").trim().toLowerCase() as BillingTier;
+  return TIER_CONTACT_LIMITS[key] ?? TIER_CONTACT_LIMITS.free;
+}
+
 export const PLAN_DEFINITIONS: Record<BillingTier, PlanDefinition> = {
   free: {
     id: "free",

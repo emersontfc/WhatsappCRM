@@ -1,4 +1,6 @@
 import { supabaseAdmin } from "../supabaseAdmin.ts";
+import { resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
+import { getTierContactLimits, PLAN_DEFINITIONS } from "../config/plans.ts";
 
 export interface PlanConfig {
   id: string;
@@ -44,24 +46,32 @@ export const getPlan = async (userId: string): Promise<PlanConfig | null> => {
 
     const sub = subs?.[0];
 
-    // 2. Load plan limits
+    // 2. Resolve effective tier (accounts for org billing_tier, activation codes, and expirations)
+    const effective = await resolveEffectiveSubscription(userId);
+    const tierDef = PLAN_DEFINITIONS[effective.tier] ?? PLAN_DEFINITIONS.free;
+    const tierLimits = getTierContactLimits(effective.tier);
+
+    // 3. Load legacy plan row if present, and never downgrade limits below the effective tier
+    let legacyPlan: PlanConfig | null = null;
     if (sub && sub.plan_id && (!sub.end_date || new Date(sub.end_date) > new Date())) {
       const { data: plan } = await supabaseAdmin
         .from("plans")
         .select("*")
         .eq("id", sub.plan_id)
         .maybeSingle();
-      if (plan) return plan;
+      if (plan) legacyPlan = plan;
     }
 
-    // Fallback to Free plan
-    const { data: freePlan } = await supabaseAdmin
-      .from("plans")
-      .select("*")
-      .eq("name", "Free")
-      .maybeSingle();
-      
-    return freePlan;
+    return {
+      id: legacyPlan?.id || effective.tier,
+      name: tierDef.name,
+      max_connections: Math.max(Number(legacyPlan?.max_connections || 0), tierDef.maxWhatsappSessions),
+      max_contacts: Math.max(Number(legacyPlan?.max_contacts || 0), tierLimits.maxContacts),
+      max_messages_per_day: Math.max(Number(legacyPlan?.max_messages_per_day || 0), tierLimits.maxMessagesPerDay),
+      ai_enabled: legacyPlan?.ai_enabled ?? true,
+      automation_level: tierLimits.automationLevel,
+      price: tierDef.monthlyPriceMt,
+    };
   } catch (err) {
     console.error("Error fetching plan:", err);
     return null;

@@ -5,6 +5,7 @@ import { AuthRequest } from "../middleware/auth.ts";
 import { supabaseAdmin } from "../supabaseAdmin.ts";
 import { createStandardProfile } from "../services/publicProfile.ts";
 import { resolveEffectiveSubscription } from "../services/subscriptionResolver.ts";
+import { getTierContactLimits, PLAN_DEFINITIONS, type BillingTier } from "../config/plans.ts";
 
 const router = express.Router();
 
@@ -191,15 +192,18 @@ router.get("/subscription", async (req: AuthRequest, res) => {
       automation_level: "advanced",
       price: 0
     };
-    const planDetails = isAdmin ? adminPlanDetails : (subscription?.plans || {
-      name: plan,
-      max_connections: 1,
-      max_contacts: 50,
-      max_messages_per_day: 20,
+    const tierLimits = getTierContactLimits(plan);
+    const tierDef = PLAN_DEFINITIONS[(plan as BillingTier)] ?? PLAN_DEFINITIONS.free;
+    const legacyPlanDetails = subscription?.plans || null;
+    const planDetails = isAdmin ? adminPlanDetails : {
+      name: tierDef.name,
+      max_connections: Math.max(Number(legacyPlanDetails?.max_connections || 0), tierDef.maxWhatsappSessions),
+      max_contacts: Math.max(Number(legacyPlanDetails?.max_contacts || 0), tierLimits.maxContacts),
+      max_messages_per_day: Math.max(Number(legacyPlanDetails?.max_messages_per_day || 0), tierLimits.maxMessagesPerDay),
       ai_enabled: true,
-      automation_level: "basic",
-      price: 0
-    });
+      automation_level: tierLimits.automationLevel,
+      price: tierDef.monthlyPriceMt
+    };
 
     res.set("Cache-Control", "no-store").json({
       success: true,

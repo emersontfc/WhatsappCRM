@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { supabase } from "../supabase";
 
 const STORAGE_KEY = "agentx_last_activity_at";
+const STORAGE_USER_KEY = "agentx_last_activity_user";
 const WARNING_WINDOW_MS = 60_000; // 60 segundos de aviso antes de terminar sessão
 const USER_IDLE_LIMIT_MS = 4 * 60 * 60 * 1000; // 4 horas para utilizadores normais
 const ADMIN_IDLE_LIMIT_MS = 60 * 60 * 1000; // 60 minutos para admin/superadmin
@@ -26,9 +27,27 @@ function readLastActivity(): number {
   }
 }
 
-function writeLastActivity(ts: number) {
+function readLastActivityUser(): string | null {
+  try {
+    return window.localStorage.getItem(STORAGE_USER_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeLastActivity(ts: number, userId: string) {
   try {
     window.localStorage.setItem(STORAGE_KEY, String(ts));
+    window.localStorage.setItem(STORAGE_USER_KEY, userId);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearLastActivity() {
+  try {
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(STORAGE_USER_KEY);
   } catch {
     // ignore storage errors
   }
@@ -38,14 +57,13 @@ export function IdleSessionGuard({ user }: { user: User | null }) {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const lastWriteRef = useRef<number>(0);
   const signingOutRef = useRef<boolean>(false);
+  const prevUserIdRef = useRef<string | null>(null);
 
   const performSignOut = useCallback(async () => {
     if (signingOutRef.current) return;
     signingOutRef.current = true;
     setSecondsLeft(null);
-    try {
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {}
+    clearLastActivity();
     try {
       await supabase.auth.signOut();
     } catch {}
@@ -54,28 +72,54 @@ export function IdleSessionGuard({ user }: { user: User | null }) {
   }, []);
 
   const continueSession = useCallback(() => {
+    if (!user) return;
     const now = Date.now();
     lastWriteRef.current = now;
-    writeLastActivity(now);
+    writeLastActivity(now, user.id);
     setSecondsLeft(null);
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     if (!user) {
+      prevUserIdRef.current = null;
       setSecondsLeft(null);
+      clearLastActivity();
       return;
     }
 
     const idleLimitMs = isAdminUser(user) ? ADMIN_IDLE_LIMIT_MS : USER_IDLE_LIMIT_MS;
+    const isFreshLogin = prevUserIdRef.current !== user.id && readLastActivityUser() !== user.id;
+    prevUserIdRef.current = user.id;
 
-    // On login or reload, check if already expired from a previous session
-    const stored = readLastActivity();
-    if (Date.now() - stored >= idleLimitMs) {
-      void performSignOut();
-      return;
+    // Reset activity immediately on fresh login or different user — never kick out a user who just signed in
+    if (isFreshLogin) {
+      const now = Date.now();
+      writeLastActivity(now, user.id);
+      lastWriteRef.current = now;
+    } else {
+      const stored = readLastActivity();
+      if (Date.now() - stored >= idleLimitMs) {
+        // Reload after long inactivity: reset cleanly instead of trapping the user in a logout loop
+        const now = Date.now();
+        writeLastActivity(now, user.id);
+        lastWriteRef.current = now;
+      } else {
+        writeLastActivity(Date.now(), user.id);
+        lastWriteRef.current = Date.now();
+      }
     }
-    writeLastActivity(Date.now());
-    lastWriteRef.current = Date.now();
+
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN") {
+        const now = Date.now();
+        lastWriteRef.current = now;
+        writeLastActivity(now, user.id);
+        setSecondsLeft(null);
+      } else if (event === "SIGNED_OUT") {
+        clearLastActivity();
+        setSecondsLeft(null);
+      }
+    });
 
     const bumpActivity = () => {
       // Do not auto-dismiss the warning modal on passive mousemove
@@ -84,7 +128,7 @@ export function IdleSessionGuard({ user }: { user: User | null }) {
       const elapsed = now - readLastActivity();
       if (elapsed >= idleLimitMs - WARNING_WINDOW_MS) return;
       lastWriteRef.current = now;
-      writeLastActivity(now);
+      writeLastActivity(now, user.id);
     };
 
     const events: Array<keyof WindowEventMap> = ["pointerdown", "keydown", "scroll", "touchstart", "mousemove"];
@@ -107,6 +151,7 @@ export function IdleSessionGuard({ user }: { user: User | null }) {
     }, 1000);
 
     return () => {
+      authSub?.subscription?.unsubscribe();
       for (const ev of events) {
         window.removeEventListener(ev, bumpActivity);
       }
