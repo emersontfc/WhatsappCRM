@@ -517,7 +517,7 @@ export default function Settings() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {pageLoading ? (
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-500"></div>
@@ -795,21 +795,23 @@ export default function Settings() {
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 flex items-center justify-between gap-3">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-bold text-slate-900">Alertas e Relatório Diário</h3>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          Configura horários, canal e envia testes na aba <strong>Relatórios</strong>.
+                          Configura horários, canal e envia testes na aba <strong>Notificações &amp; Relatórios</strong>.
                         </p>
                       </div>
-                      <Button type="button" variant="outline" size="sm" onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }} className="text-xs shrink-0">
+                      <Button type="button" variant="outline" size="sm" onClick={() => { setActiveTab("reports"); setSearchParams({ tab: "reports" }); }} className="text-xs shrink-0 self-start sm:self-center">
                         Abrir Relatórios
                       </Button>
                     </div>
                   </div>
 
-                  <CallAutoReplyCard />
-                  <PwaSettingsCard />
+                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+                    <CallAutoReplyCard />
+                    <PwaSettingsCard />
+                  </div>
                 </div>
               </div>
             ) : (
@@ -1041,19 +1043,19 @@ export default function Settings() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex gap-4 items-end">
-                <div className="space-y-2 flex-1">
-                  <label className="text-xs font-bold uppercase text-slate-500">Duração da Subscrição (Dias)</label>
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                <div className="space-y-1.5 sm:col-span-4">
+                  <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Duração (Dias)</label>
                   <Input 
                     type="number" 
                     value={newKey.duration}
                     onChange={e => setNewKey({...newKey, duration: e.target.value})}
                   />
                 </div>
-                <div className="space-y-2 flex-1">
-                  <label className="text-xs font-bold uppercase text-slate-500">Plano</label>
+                <div className="space-y-1.5 sm:col-span-5">
+                  <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Plano</label>
                   <select 
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                    className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
                     value={newKey.plan}
                     onChange={e => setNewKey({...newKey, plan: e.target.value})}
                   >
@@ -1064,10 +1066,12 @@ export default function Settings() {
                     <option value="enterprise">Enterprise</option>
                   </select>
                 </div>
-                <Button onClick={generateKey} disabled={loading} className="gap-2">
-                  <Plus size={18} />
-                  Gerar Chave
-                </Button>
+                <div className="sm:col-span-3">
+                  <Button onClick={generateKey} disabled={loading} className="w-full gap-2 h-10">
+                    <Plus size={16} />
+                    Gerar Chave
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -1079,7 +1083,7 @@ export default function Settings() {
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
+                <table className="w-full min-w-[600px] text-sm text-left">
                   <thead className="text-xs text-slate-500 uppercase bg-slate-50">
                     <tr>
                       <th className="px-6 py-3">Senha</th>
