@@ -197,7 +197,7 @@ export default function App() {
           />
           <Route
             path="/subscriptions"
-            element={user ? <Layout user={user} pageTitle="Cobranças e subscrições"><BillingSubscriptions key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+            element={user ? <Layout user={user} pageTitle="Cobranças a Clientes"><BillingSubscriptions key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/digital-orders"
@@ -245,7 +245,7 @@ export default function App() {
           />
           <Route
             path="/models"
-            element={user ? <Layout user={user}><UserModels key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+            element={user ? <Layout user={user} pageTitle="Modelos"><UserModels key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/quick-replies"
@@ -257,11 +257,11 @@ export default function App() {
           />
           <Route
             path="/menu-builder"
-            element={user ? <Layout user={user}><MenuBuilderPage key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+            element={user ? <Layout user={user} pageTitle="Menu Inteligente"><MenuBuilderPage key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/admin/packs"
-            element={user ? <Layout user={user}><AdminPacks key={user?.id} /></Layout> : <Navigate to="/login" replace />}
+            element={user ? <Layout user={user} pageTitle="Packs (Admin)"><AdminPacks key={user?.id} /></Layout> : <Navigate to="/login" replace />}
           />
           <Route
             path="/admin/plans"

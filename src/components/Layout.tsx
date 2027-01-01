@@ -227,7 +227,7 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
         { name: "PDV / Balcão", path: "/pos", icon: ShoppingBag },
         { name: "AgentX Pages", path: "/pages", icon: Globe },
         { name: navLabels?.appointments || "Marcações", path: "/appointments", icon: CalendarCheck },
-        { name: navLabels?.contacts || "Contactos", path: "/contacts", icon: Users },
+        { name: navLabels?.contacts || "Clientes", path: "/contacts", icon: Users },
       ]
     },
     {
@@ -466,7 +466,10 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
               <div className="px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">{section.title}</div>
               <div className="space-y-1">
                 {section.items.map((item) => {
-                  const isActive = location.pathname === item.path;
+                  const isActive =
+                    location.pathname === item.path ||
+                    (item.path === "/automations" &&
+                      (location.pathname === "/menu-builder" || location.pathname === "/models"));
                   return (
                     <Link
                       key={item.path}
