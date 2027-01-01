@@ -867,7 +867,7 @@ function ScheduleUnlocked() {
 
       <div className="grid grid-cols-1 gap-4">
         {messages.length > 0 && (() => {
-          const activeCount = messages.filter((m) => m.status !== "sent").length;
+          const activeCount = messages.filter((m) => m.status === "pending" || m.status === "processing").length;
           const sentCount = messages.filter((m) => m.status === "sent").length;
           const handleClearSent = async () => {
             if (clearingSent || sentCount === 0) return;
