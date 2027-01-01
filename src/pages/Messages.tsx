@@ -34,6 +34,15 @@ import {
   Users
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  applyAttendantSignature,
+  formatAttendantSignature,
+  loadSignatureConfig,
+  saveSignatureConfig,
+  SIGNATURE_STYLE_OPTIONS,
+  type AttendantSignatureConfig,
+  type SignatureStyle,
+} from "../lib/agentSignature";
 import { supabase, getUserId } from "../supabase";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
@@ -338,6 +347,15 @@ export default function Messages() {
   const [isRecording, setIsRecording] = useState(false);
   const [quickReplies, setQuickReplies] = useState<QuickReply[]>([]);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
+  const [signatureCfg, setSignatureCfg] = useState<AttendantSignatureConfig>(() => loadSignatureConfig());
+  const [showSignatureEditor, setShowSignatureEditor] = useState(false);
+  const updateSignature = (patch: Partial<AttendantSignatureConfig>) => {
+    setSignatureCfg((prev) => {
+      const next = { ...prev, ...patch };
+      saveSignatureConfig(next);
+      return next;
+    });
+  };
 
   // CRM Panel State for current contact
   const [currentLead, setCurrentLead] = useState<Lead | null>(null);
@@ -738,7 +756,15 @@ export default function Messages() {
     mimetype?: string
   ): Promise<VoiceSendOutcome> => {
     if (e) e.preventDefault();
-    const textToSend = (textOverride !== undefined ? textOverride : newMessage).trim();
+    const rawText = (textOverride !== undefined ? textOverride : newMessage).trim();
+    const shouldSign = Boolean(
+      selectedContact?.ai_paused &&
+      !mediaUrl &&
+      rawText &&
+      signatureCfg.enabled &&
+      signatureCfg.name.trim()
+    );
+    const textToSend = shouldSign ? applyAttendantSignature(rawText, signatureCfg) : rawText;
     if ((!textToSend && !mediaUrl) || !selectedContact || !userId || selectedContact.id !== currentChat.current) {
       return "failed";
     }
@@ -1646,6 +1672,58 @@ export default function Messages() {
                   onCancel={() => setIsRecording(false)}
                 />
               ) : (
+                <>
+                {selectedContact.ai_paused && (
+                  <div className="mb-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                      <button
+                        type="button"
+                        onClick={() => updateSignature({ enabled: !signatureCfg.enabled })}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border transition-colors",
+                          signatureCfg.enabled
+                            ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                            : "bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700"
+                        )}
+                      >
+                        <span>{signatureCfg.enabled ? "Assinatura ativa:" : "Ativar assinatura"}</span>
+                        {signatureCfg.enabled && signatureCfg.name.trim() && (
+                          <span className="font-normal text-emerald-700">
+                            {formatAttendantSignature(signatureCfg.name, signatureCfg.style)}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowSignatureEditor((v) => !v)}
+                        className="text-[11px] font-semibold text-slate-500 hover:text-emerald-700 underline underline-offset-2"
+                      >
+                        {showSignatureEditor ? "Fechar" : "Personalizar"}
+                      </button>
+                    </div>
+                    {showSignatureEditor && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 flex flex-col sm:flex-row gap-2">
+                        <Input
+                          value={signatureCfg.name}
+                          onChange={(e) => updateSignature({ name: e.target.value, enabled: true })}
+                          placeholder="Teu nome ou setor (ex.: Emerson)"
+                          className="h-8 text-xs rounded-lg bg-white sm:flex-1"
+                        />
+                        <select
+                          value={signatureCfg.style}
+                          onChange={(e) => updateSignature({ style: e.target.value as SignatureStyle, enabled: true })}
+                          className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-800"
+                        >
+                          {SIGNATURE_STYLE_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}: {opt.sample(signatureCfg.name)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                )}
                 <form onSubmit={handleSend} className="flex gap-1.5 sm:gap-2 items-center">
                   <Button
                     type="button"
@@ -1709,6 +1787,7 @@ export default function Messages() {
                     <Send size={16} />
                   </Button>
                 </form>
+                </>
               )}
             </div>
             {activeSchedule && (
