@@ -81,6 +81,9 @@ export default function Automations() {
     smart_menu_id: ""
   });
 
+  const [previewAutoId, setPreviewAutoId] = useState<string | null>(null);
+  const activePreviewAuto = automations.find((a) => a.id === previewAutoId) ?? automations[0] ?? null;
+
   // WhatsApp Preview Component
   const WhatsAppPreview = ({ automation }: { automation: Partial<Automation> }) => {
     const selectedMenu = menus.find(m => m.id === automation.smart_menu_id);
@@ -93,7 +96,7 @@ export default function Automations() {
             <Users size={16} />
           </div>
           <div className="flex-1">
-            <p className="text-xs font-bold">Seu Cliente</p>
+            <p className="text-xs font-bold">O teu cliente</p>
             <p className="text-[10px] opacity-70">online</p>
           </div>
         </div>
@@ -762,85 +765,121 @@ export default function Automations() {
             </Button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {automations.map((auto) => (
-              <Card key={auto.id} className={cn(
-                "group transition-all duration-500 hover:scale-[1.02] hover:shadow-xl hover:shadow-emerald-500/5",
-                !auto.active && "opacity-60 grayscale-[0.5]"
-              )}>
-                <CardContent className="p-5 md:p-8">
-                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div className={cn(
-                        "h-12 w-12 md:h-14 md:w-14 rounded-2xl flex items-center justify-center shrink-0 transition-colors duration-500",
-                        auto.active ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/20" : "bg-slate-100 text-slate-400"
-                      )}>
-                        <Zap className="size-6 md:size-7" />
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="text-base md:text-lg font-bold text-slate-900 leading-snug break-words">{auto.name}</h3>
-                        <div className="flex flex-wrap items-center gap-2 md:gap-3 mt-1">
-                          <span className="flex items-center gap-1 text-[9px] md:text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            {auto.trigger === "keyword" ? <MessageSquare className="size-2.5 md:size-3" /> : <Users className="size-2.5 md:size-3" />}
-                            {auto.trigger === "keyword" ? `"${auto.keyword}"` : "Novo contacto"}
-                          </span>
-                          <span className="text-slate-200 hidden md:inline">•</span>
-                          <span className="flex items-center gap-1 text-[9px] md:text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                            <Clock className="size-2.5 md:size-3" />
-                            {auto.delay || 0}s
-                          </span>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-7 space-y-3">
+              {automations.map((auto) => {
+                const isSelected = activePreviewAuto?.id === auto.id;
+                return (
+                  <div
+                    key={auto.id}
+                    onClick={() => setPreviewAutoId(auto.id)}
+                    className={cn(
+                      "rounded-2xl border bg-white p-4 sm:p-5 transition-all cursor-pointer",
+                      isSelected
+                        ? "border-emerald-300 ring-2 ring-emerald-500/15 shadow-sm"
+                        : "border-slate-200 hover:border-slate-300",
+                      !auto.active && "opacity-65"
+                    )}
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className={cn(
+                          "h-10 w-10 rounded-xl flex items-center justify-center shrink-0",
+                          auto.active ? "bg-emerald-50 text-emerald-600 border border-emerald-200/70" : "bg-slate-100 text-slate-400"
+                        )}>
+                          <Zap className="size-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug break-words">{auto.name}</h3>
+                          <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              {auto.trigger === "keyword" ? <MessageSquare className="size-3" /> : <Users className="size-3" />}
+                              {auto.trigger === "keyword" ? `"${auto.keyword}"` : "Novo cliente"}
+                            </span>
+                            <span className="text-slate-300">•</span>
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                              <Clock className="size-3" />
+                              {auto.delay || 0}s
+                            </span>
+                            <span className={cn(
+                              "px-2 py-0.5 rounded-full text-[10px] font-bold",
+                              auto.active ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
+                            )}>
+                              {auto.active ? "Ativa" : "Pausada"}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 opacity-100 shrink-0 self-end sm:self-start">
-                      <Button 
-                        variant="ghost" 
-                        size="icon"
-                        className="text-slate-400 hover:text-emerald-500 hover:bg-emerald-50 rounded-xl h-10 w-10"
-                        onClick={() => {
-                          handleEdit(auto);
-                        }}
-                      >
-                        <Settings2 size={20} />
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="icon"
-                        className={cn("rounded-xl h-10 w-10", auto.active ? "text-amber-500 hover:bg-amber-50" : "text-emerald-500 hover:bg-emerald-50")}
-                        onClick={() => toggleActive(auto.id, auto.active)}
-                      >
-                        {auto.active ? <Pause size={20} /> : <Play size={20} />}
-                      </Button>
-                      <Button 
-                        variant="ghost" 
-                        size="icon"
-                        className="text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl h-10 w-10"
-                        onClick={() => handleDelete(auto.id)}
-                      >
-                        <Trash2 size={20} />
-                      </Button>
-                    </div>
-                  </div>
-
-                  <div className="mt-6 p-4 bg-slate-50 rounded-2xl border border-slate-100 relative overflow-hidden">
-                    <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500/20" />
-                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-[0.2em] mb-2">Resposta Automática</p>
-                    <p className="text-sm text-slate-600 line-clamp-2 leading-relaxed">
-                      {auto.response}
-                    </p>
-                    
-                    {auto.media_url && (
-                      <div className="mt-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-emerald-600 bg-emerald-500/5 w-fit px-3 py-1.5 rounded-lg border border-emerald-500/10">
-                        {auto.media_type === 'image' && <ImageIcon size={12} />}
-                        {auto.media_type === 'audio' && <Music size={12} />}
-                        {auto.media_type === 'document' && <FileText size={12} />}
-                        <span>Mídia Anexada</span>
+                      <div className="flex items-center gap-1 shrink-0 self-end sm:self-start" onClick={(e) => e.stopPropagation()}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Editar automação"
+                          className="text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-xl h-8 w-8"
+                          onClick={() => handleEdit(auto)}
+                        >
+                          <Settings2 size={16} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title={auto.active ? "Pausar" : "Ativar"}
+                          className={cn("rounded-xl h-8 w-8", auto.active ? "text-amber-500 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50")}
+                          onClick={() => toggleActive(auto.id, auto.active)}
+                        >
+                          {auto.active ? <Pause size={16} /> : <Play size={16} />}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Apagar"
+                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl h-8 w-8"
+                          onClick={() => handleDelete(auto.id)}
+                        >
+                          <Trash2 size={16} />
+                        </Button>
                       </div>
-                    )}
+                    </div>
+
+                    <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-100">
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Resposta automática</p>
+                      <p className="text-xs sm:text-sm text-slate-700 line-clamp-2 leading-relaxed">
+                        {auto.response}
+                      </p>
+                      {auto.media_url && (
+                        <div className="mt-2 inline-flex items-center gap-1.5 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
+                          {auto.media_type === 'image' && <ImageIcon size={12} />}
+                          {auto.media_type === 'audio' && <Music size={12} />}
+                          {auto.media_type === 'document' && <FileText size={12} />}
+                          <span>Anexo incluído</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
-            ))}
+                );
+              })}
+            </div>
+
+            {activePreviewAuto && (
+              <div className="lg:col-span-5 lg:sticky lg:top-6 rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">Prévia no WhatsApp</h4>
+                    <p className="text-xs text-slate-500 truncate">{activePreviewAuto.name}</p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleEdit(activePreviewAuto)}
+                    className="text-xs shrink-0"
+                  >
+                    Editar fluxo
+                  </Button>
+                </div>
+                <WhatsAppPreview automation={activePreviewAuto} />
+              </div>
+            )}
           </div>
         )}
       </div>
