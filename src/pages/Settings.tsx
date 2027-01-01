@@ -524,7 +524,7 @@ export default function Settings() {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2 p-1 bg-slate-100 rounded-lg w-full md:w-fit">
+          <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 p-1 bg-slate-100 rounded-xl w-full md:w-fit">
             <Button 
               variant={activeTab === "profile" ? "primary" : "ghost"} 
               onClick={() => { setActiveTab("profile"); setSearchParams({ tab: "profile" }); }}

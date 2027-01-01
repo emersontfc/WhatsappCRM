@@ -1130,7 +1130,7 @@ export default function Messages() {
           </div>
 
           {sidebarTab === "direct" && (
-          <div className="flex items-center gap-1 overflow-x-auto pb-1 custom-scrollbar text-[11px]">
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 text-[11px]">
             <button
               onClick={() => setActiveFilter("all")}
               className={cn(
