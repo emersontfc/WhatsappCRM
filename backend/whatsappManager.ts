@@ -414,7 +414,16 @@ export class WhatsAppManager implements IWhatsAppTransport {
 
         const activeChatPhones = new Set<string>();
         if (chats) {
+          this.ensureEphemeralLoaded();
+          let ephChanged = false;
           for (const chat of chats) {
+            if (chat.id && typeof (chat as any).ephemeralExpiration === "number") {
+              const exp = Number((chat as any).ephemeralExpiration);
+              const expKey = `${userId}:${chat.id}`;
+              if (exp > 0) this.ephemeralExpirations.set(expKey, exp);
+              else this.ephemeralExpirations.delete(expKey);
+              ephChanged = true;
+            }
             if (chat.id && !chat.id.includes("@g.us") && !chat.id.includes("@broadcast") && !chat.id.startsWith("120363")) {
               const cp = chat.id.split("@")[0].replace(/\D/g, "");
               if (cp) activeChatPhones.add(cp);
@@ -423,6 +432,7 @@ export class WhatsAppManager implements IWhatsAppTransport {
               await this.getOrCreateContact(userId, chat.id, chat.name || undefined);
             }
           }
+          if (ephChanged) this.scheduleSaveEphemeral();
         }
 
         if (contacts) {
@@ -465,6 +475,36 @@ export class WhatsAppManager implements IWhatsAppTransport {
             (session as any).contactsMap?.set(update.id, { ...existing, ...update });
           }
         }
+      });
+
+      socket.ev.on("chats.upsert", (chats) => {
+        this.ensureEphemeralLoaded();
+        let changed = false;
+        for (const chat of chats ?? []) {
+          if (chat.id && typeof (chat as any).ephemeralExpiration === "number") {
+            const exp = Number((chat as any).ephemeralExpiration);
+            const expKey = `${userId}:${chat.id}`;
+            if (exp > 0) this.ephemeralExpirations.set(expKey, exp);
+            else this.ephemeralExpirations.delete(expKey);
+            changed = true;
+          }
+        }
+        if (changed) this.scheduleSaveEphemeral();
+      });
+
+      socket.ev.on("chats.update", (updates) => {
+        this.ensureEphemeralLoaded();
+        let changed = false;
+        for (const update of updates ?? []) {
+          if (update.id && typeof (update as any).ephemeralExpiration === "number") {
+            const exp = Number((update as any).ephemeralExpiration);
+            const expKey = `${userId}:${update.id}`;
+            if (exp > 0) this.ephemeralExpirations.set(expKey, exp);
+            else this.ephemeralExpirations.delete(expKey);
+            changed = true;
+          }
+        }
+        if (changed) this.scheduleSaveEphemeral();
       });
 
       socket.ev.on("group-participants.update", ({ id, action, participants }) => {
@@ -591,7 +631,34 @@ export class WhatsAppManager implements IWhatsAppTransport {
         if (type !== "notify" || saved?.agentx_live_ingress !== true || !msgKeyId) continue;
 
         // Guarda o tempo de mensagens temporárias (ephemeralExpiration) da conversa
-        // para que as respostas do bot não mostrem o aviso "versão antiga" no WhatsApp.
+        // (grupos, chats diretos e mensagens próprias) para evitar o aviso "versão antiga" no WhatsApp.
+        if (msg.message) {
+          const inner = extractMessageContent(msg.message) ?? msg.message;
+          const ctxInfo =
+            inner?.extendedTextMessage?.contextInfo ||
+            inner?.imageMessage?.contextInfo ||
+            inner?.videoMessage?.contextInfo ||
+            inner?.audioMessage?.contextInfo ||
+            inner?.documentMessage?.contextInfo;
+          const rawExp =
+            ctxInfo?.expiration ??
+            (msg.message as any)?.ephemeralMessage?.message?.extendedTextMessage?.contextInfo?.expiration ??
+            (msg.message as any)?.protocolMessage?.ephemeralExpiration;
+          this.ensureEphemeralLoaded();
+          const exp = Number(rawExp ?? 0);
+          const expKey = `${userId}:${jid}`;
+          const contactExpKey = saved?.contact_id ? `${userId}:contact:${saved.contact_id}` : null;
+          if (Number.isFinite(exp) && exp > 0) {
+            this.ephemeralExpirations.set(expKey, exp);
+            if (contactExpKey) this.ephemeralExpirations.set(contactExpKey, exp);
+            this.scheduleSaveEphemeral();
+          } else if (rawExp === 0) {
+            this.ephemeralExpirations.delete(expKey);
+            if (contactExpKey) this.ephemeralExpirations.delete(contactExpKey);
+            this.scheduleSaveEphemeral();
+          }
+        }
+
         if (!isMe && !isGroupJid(jid) && msg.message) {
           const inner = extractMessageContent(msg.message) ?? msg.message;
           const ctxInfo =
@@ -600,19 +667,6 @@ export class WhatsAppManager implements IWhatsAppTransport {
             inner?.videoMessage?.contextInfo ||
             inner?.audioMessage?.contextInfo ||
             inner?.documentMessage?.contextInfo;
-          this.ensureEphemeralLoaded();
-          const exp = Number(ctxInfo?.expiration ?? 0);
-          const expKey = `${userId}:${jid}`;
-          const contactExpKey = saved?.contact_id ? `${userId}:contact:${saved.contact_id}` : null;
-          if (Number.isFinite(exp) && exp > 0) {
-            this.ephemeralExpirations.set(expKey, exp);
-            if (contactExpKey) this.ephemeralExpirations.set(contactExpKey, exp);
-            this.scheduleSaveEphemeral();
-          } else if (ctxInfo && ctxInfo.expiration === 0) {
-            this.ephemeralExpirations.delete(expKey);
-            if (contactExpKey) this.ephemeralExpirations.delete(contactExpKey);
-            this.scheduleSaveEphemeral();
-          }
 
           // Regista respostas a WhatsApp Status (contextInfo.remoteJid === "status@broadcast")
           if (ctxInfo?.remoteJid === "status@broadcast") {
