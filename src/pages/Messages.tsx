@@ -356,6 +356,24 @@ export default function Messages() {
       return next;
     });
   };
+  useEffect(() => {
+    if (signatureCfg.name.trim()) return;
+    void supabase.auth.getUser().then(({ data }) => {
+      const u = data?.user;
+      if (!u) return;
+      const metaName =
+        String((u.user_metadata as Record<string, unknown> | undefined)?.name || "").trim() ||
+        String((u.user_metadata as Record<string, unknown> | undefined)?.full_name || "").trim() ||
+        (u.email ? u.email.split("@")[0] : "");
+      if (!metaName) return;
+      setSignatureCfg((prev) => {
+        if (prev.name.trim()) return prev;
+        const next = { ...prev, name: metaName };
+        saveSignatureConfig(next);
+        return next;
+      });
+    }).catch(() => undefined);
+  }, []);
 
   // CRM Panel State for current contact
   const [currentLead, setCurrentLead] = useState<Lead | null>(null);

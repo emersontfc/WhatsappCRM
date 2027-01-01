@@ -90,6 +90,43 @@ export function extractIncomingMessageText(rawMessage: any): string {
 export class WhatsAppManager implements IWhatsAppTransport {
   private sessions: Map<string, { socket: any; status: string; qr?: string; pairingCode?: string; createdAt?: number }> = new Map();
   private ephemeralExpirations = new Map<string, number>();
+  private ephemeralLoaded = false;
+  private ephemeralSaveTimer: NodeJS.Timeout | null = null;
+  private ephemeralPath(): string {
+    return path.join(process.cwd(), "whatsapp_sessions_data", "_ephemeral_expirations.json");
+  }
+  private ensureEphemeralLoaded() {
+    if (this.ephemeralLoaded) return;
+    this.ephemeralLoaded = true;
+    try {
+      const p = this.ephemeralPath();
+      if (!fs.existsSync(p)) return;
+      const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        for (const [k, v] of Object.entries(parsed)) {
+          const n = Number(v);
+          if (Number.isFinite(n) && n > 0) this.ephemeralExpirations.set(k, n);
+        }
+      }
+    } catch { /* non-blocking */ }
+  }
+  private scheduleSaveEphemeral() {
+    if (this.ephemeralSaveTimer) return;
+    this.ephemeralSaveTimer = setTimeout(() => {
+      this.ephemeralSaveTimer = null;
+      try {
+        const p = this.ephemeralPath();
+        const dir = path.dirname(p);
+        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+        const obj: Record<string, number> = {};
+        for (const [k, v] of this.ephemeralExpirations.entries()) obj[k] = v;
+        const tmp = `${p}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(obj), "utf8");
+        fs.renameSync(tmp, p);
+      } catch { /* non-blocking */ }
+    }, 1500);
+    this.ephemeralSaveTimer.unref?.();
+  }
   private groupMessageHistory = new Map<string, Array<{ id: string; text: string; type: "inbound" | "outbound"; sender?: string; timestamp: string }>>();
   private groupHistoryLoaded = new Set<string>();
   private groupHistorySaveTimers = new Map<string, NodeJS.Timeout>();
@@ -563,12 +600,18 @@ export class WhatsAppManager implements IWhatsAppTransport {
             inner?.videoMessage?.contextInfo ||
             inner?.audioMessage?.contextInfo ||
             inner?.documentMessage?.contextInfo;
+          this.ensureEphemeralLoaded();
           const exp = Number(ctxInfo?.expiration ?? 0);
           const expKey = `${userId}:${jid}`;
+          const contactExpKey = saved?.contact_id ? `${userId}:contact:${saved.contact_id}` : null;
           if (Number.isFinite(exp) && exp > 0) {
             this.ephemeralExpirations.set(expKey, exp);
+            if (contactExpKey) this.ephemeralExpirations.set(contactExpKey, exp);
+            this.scheduleSaveEphemeral();
           } else if (ctxInfo && ctxInfo.expiration === 0) {
             this.ephemeralExpirations.delete(expKey);
+            if (contactExpKey) this.ephemeralExpirations.delete(contactExpKey);
+            this.scheduleSaveEphemeral();
           }
 
           // Regista respostas a WhatsApp Status (contextInfo.remoteJid === "status@broadcast")
@@ -1425,7 +1468,10 @@ export class WhatsAppManager implements IWhatsAppTransport {
     const options: any = {};
     if (quote) options.quoted = quote.message;
     if (!isStatus) {
-      const exp = this.ephemeralExpirations.get(`${userId}:${jid}`);
+      this.ensureEphemeralLoaded();
+      const exp =
+        this.ephemeralExpirations.get(`${userId}:${jid}`) ??
+        (verifiedContactId ? this.ephemeralExpirations.get(`${userId}:contact:${verifiedContactId}`) : undefined);
       if (exp && exp > 0) options.ephemeralExpiration = exp;
     }
 
