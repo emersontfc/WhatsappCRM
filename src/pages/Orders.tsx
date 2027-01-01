@@ -24,7 +24,9 @@ import {
   Truck,
   ScanBarcode,
   Download,
-  Copy
+  Copy,
+  LayoutGrid,
+  List
 } from "lucide-react";
 import BarcodeScannerModal from "../components/BarcodeScannerModal";
 import { toast } from "sonner";
@@ -358,6 +360,9 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
   const [statusFilter, setStatusFilter] = useState(status);
   const [channelFilter, setChannelFilter] = useState<"all" | "whatsapp" | "web" | "pos">("all");
   const [dateFilter, setDateFilter] = useState<"all" | "today" | "7d" | "30d">("all");
+  const [catalogSearch, setCatalogSearch] = useState("");
+  const [catalogFilter, setCatalogFilter] = useState<"all" | "in_stock" | "physical" | "service" | "digital">("all");
+  const [catalogView, setCatalogView] = useState<"grid" | "list">("grid");
   useEffect(() => { setSearch(query); setStatusFilter(status); }, [query, status]);
   const pendingProofs = query ? verifications.filter((proof) => proof.orders?.order_number === query) : verifications;
 
@@ -1508,8 +1513,151 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
             <p className="my-2 text-sm text-slate-600">O agente consulta os produtos ativos deste catálogo para apresentar preços no WhatsApp.</p>
             <Button onClick={() => setShowProductModal(true)}>Adicionar produto</Button>
           </div>}
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {products.map(prod => (
+          {!loading && !productsUnavailable && products.length > 0 && (() => {
+            const q = catalogSearch.trim().toLowerCase();
+            const filteredCatalog = products.filter((prod) => {
+              if (catalogFilter === "in_stock" && Number(prod.stock || 0) <= 0) return false;
+              if (catalogFilter === "physical" && prod.type !== "physical" && prod.type !== "package") return false;
+              if (catalogFilter === "service" && prod.type !== "service") return false;
+              if (catalogFilter === "digital" && prod.type !== "digital") return false;
+              if (!q) return true;
+              return (
+                prod.name.toLowerCase().includes(q) ||
+                (prod.category || "").toLowerCase().includes(q) ||
+                (prod.description || "").toLowerCase().includes(q)
+              );
+            });
+            return (
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1 min-w-0">
+                    <div className="relative flex-1 sm:max-w-xs">
+                      <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                      <Input
+                        value={catalogSearch}
+                        onChange={(e) => setCatalogSearch(e.target.value)}
+                        placeholder="Procurar item ou categoria…"
+                        className="pl-9 h-9 text-xs rounded-xl"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+                      {([
+                        ["all", "Todos"],
+                        ["in_stock", "Em stock"],
+                        ["physical", "Físicos"],
+                        ["service", "Serviços"],
+                        ["digital", "Digitais"],
+                      ] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setCatalogFilter(key)}
+                          className={cn(
+                            "px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors",
+                            catalogFilter === key
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "text-slate-600 hover:bg-slate-100 border border-transparent"
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+                    <span className="text-xs font-medium text-slate-500">
+                      {filteredCatalog.length} item(ns)
+                    </span>
+                    <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setCatalogView("grid")}
+                        aria-label="Vista em grelha"
+                        className={cn(
+                          "p-1.5 rounded-lg transition-colors",
+                          catalogView === "grid" ? "bg-white text-emerald-600 shadow-xs" : "text-slate-400 hover:text-slate-700"
+                        )}
+                      >
+                        <LayoutGrid size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCatalogView("list")}
+                        aria-label="Vista em lista"
+                        className={cn(
+                          "p-1.5 rounded-lg transition-colors",
+                          catalogView === "list" ? "bg-white text-emerald-600 shadow-xs" : "text-slate-400 hover:text-slate-700"
+                        )}
+                      >
+                        <List size={15} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {catalogView === "list" && filteredCatalog.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100 overflow-hidden">
+                    {filteredCatalog.map((prod) => (
+                      <div key={prod.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="h-12 w-12 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
+                            {prod.image_url ? (
+                              <img src={prod.image_url} alt={prod.name} className="h-full w-full object-contain" loading="lazy" />
+                            ) : (
+                              <Package size={18} className="text-slate-300" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-slate-900 truncate">{prod.name}</p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {prod.category || "Geral"} · Stock: {prod.stock}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-sm font-black text-slate-900 whitespace-nowrap">
+                            {Number(prod.price).toLocaleString("pt-MZ")} {prod.currency || "MT"}
+                          </span>
+                          {role === "owner" && (
+                            <button
+                              type="button"
+                              onClick={() => setProductToDelete(prod)}
+                              title={`Apagar ${prod.name}`}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {filteredCatalog.length === 0 && (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-10 text-center text-xs text-slate-500">
+                    Nenhum item encontrado com esses filtros.
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+          <div className={cn("grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4", catalogView === "list" && "hidden")}>
+            {products
+              .filter((prod) => {
+                const q = catalogSearch.trim().toLowerCase();
+                if (catalogFilter === "in_stock" && Number(prod.stock || 0) <= 0) return false;
+                if (catalogFilter === "physical" && prod.type !== "physical" && prod.type !== "package") return false;
+                if (catalogFilter === "service" && prod.type !== "service") return false;
+                if (catalogFilter === "digital" && prod.type !== "digital") return false;
+                if (!q) return true;
+                return (
+                  prod.name.toLowerCase().includes(q) ||
+                  (prod.category || "").toLowerCase().includes(q) ||
+                  (prod.description || "").toLowerCase().includes(q)
+                );
+              })
+              .map(prod => (
               <div key={prod.id} className="rounded-2xl border border-slate-200 bg-white shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
                 <div className="min-w-0">
                   <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden border-b border-slate-100">
