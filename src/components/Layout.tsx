@@ -221,40 +221,35 @@ export default function Layout({ children, user, pageTitle }: LayoutProps) {
   // Navigation items for the sidebar organized by clean product sections (labels adapt to active business mode)
   const sections = [
     {
-      title: "Operação",
+      title: "Operação & Vendas",
       items: [
         { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
         { name: "Conversas", path: "/messages", icon: MessageCircle },
-        { name: navLabels?.orders || "Catálogo", path: "/orders", icon: ShoppingCart },
-        { name: "PDV / Balcão", path: "/pos", icon: ShoppingBag },
-        { name: "AgentX Pages", path: "/pages", icon: Globe },
-        { name: navLabels?.appointments || "Marcações", path: "/appointments", icon: CalendarCheck },
         { name: navLabels?.contacts || "Clientes", path: "/contacts", icon: Users },
+        { name: navLabels?.orders || "Catálogo", path: "/orders", icon: ShoppingCart },
+        { name: navLabels?.appointments || "Agendamentos", path: "/appointments", icon: CalendarCheck },
+        { name: "PDV / Balcão", path: "/pos", icon: ShoppingBag },
+        { name: navLabels?.subscriptions || "Cobranças a Clientes", path: "/subscriptions", icon: Repeat },
       ]
     },
     {
-      title: "Atendimento IA",
+      title: "Automação, IA & Crescimento",
       items: [
-        { name: "Agente IA", path: "/agent", icon: Bot, premiumOnly: true },
+        { name: "Campanhas", path: "/schedule", icon: Clock, premiumOnly: true },
+        { name: "AgentX Pages", path: "/pages", icon: Globe },
         { name: "Automações", path: "/automations", icon: Zap },
+        { name: "Agente IA", path: "/agent", icon: Bot, premiumOnly: true },
         { name: "Respostas Rápidas", path: "/quick-replies", icon: MessageSquareText },
-      ]
-    },
-    {
-      title: "Marketing e Recorrência",
-      items: [
         { name: "Grupos", path: "/groups", icon: Users2, premiumOnly: true },
-        { name: "Publicações e Campanhas", path: "/schedule", icon: Clock, premiumOnly: true },
-        { name: navLabels?.subscriptions || "Cobranças", path: "/subscriptions", icon: Repeat },
       ]
     },
     {
-      title: "Conta e Sistema",
+      title: "Conta, Sistema & Admin",
       items: [
+        { name: "Configurações", path: "/settings", icon: Settings },
+        { name: "Planos", path: "/plans", icon: CreditCard },
         { name: "Equipa", path: "/team", icon: Users2 },
         { name: "Conectores", path: "/connectors", icon: Plug },
-        { name: "Planos", path: "/plans", icon: CreditCard },
-        { name: "Configurações", path: "/settings", icon: Settings },
       ]
     }
   ];
