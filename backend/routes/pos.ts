@@ -1206,6 +1206,31 @@ router.get(["/pos/shifts/history", "/shifts/history"], salesTeam, async (req: Co
   }
 });
 
+// DELETE /api/pos/shifts/:id — Apagar registo de fecho de caixa já encerrado
+router.delete(["/pos/shifts/:id", "/shifts/:id"], salesTeam, async (req: CommerceRequest, res) => {
+  const { accountId } = req.commerce!;
+  const id = String(req.params.id || "").trim();
+  if (!UUID_RE.test(id)) return res.status(400).json({ success: false, error: "Registo inválido." });
+
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("pos_cash_shifts")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", accountId)
+      .eq("status", "closed")
+      .select("id")
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data) return res.status(404).json({ success: false, error: "Fecho de caixa não encontrado." });
+    return res.json({ success: true, deletedId: data.id });
+  } catch (err: any) {
+    console.error("[POS] DELETE /shifts/:id error:", err?.message || err);
+    return res.status(500).json({ success: false, error: "Erro ao apagar fecho de caixa." });
+  }
+});
+
 // GET /api/pos/receivables — Lista de Contas a Receber (vendas a crédito)
 router.get(["/pos/receivables", "/receivables"], salesTeam, async (req: CommerceRequest, res) => {
   const { accountId } = req.commerce!;

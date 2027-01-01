@@ -9,6 +9,7 @@ import {
   Lock,
   Plus,
   Send,
+  Trash2,
   Unlock,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -189,6 +190,21 @@ export default function PosAccountingPanel() {
       await loadAll();
     } catch (err: any) {
       toast.error(err?.message || "Erro ao fechar turno.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteShiftHistory = async (id: string) => {
+    if (!window.confirm("Queres mesmo apagar este fecho de caixa do histórico?")) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch(`/api/pos/shifts/${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (!res?.success) throw new Error(res?.error || "Erro ao apagar fecho.");
+      setShiftHistory((prev) => prev.filter((item) => item.id !== id));
+      toast.success("Fecho de caixa apagado do histórico.");
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao apagar fecho de caixa.");
     } finally {
       setBusy(false);
     }
@@ -597,21 +613,33 @@ export default function PosAccountingPanel() {
                         <p className="text-[11px] text-slate-600 mt-0.5">{h.closing_note}</p>
                       )}
                     </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 self-start sm:self-center ${
-                        variance === 0
-                          ? "bg-emerald-100 text-emerald-800"
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-center">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          variance === 0
+                            ? "bg-emerald-100 text-emerald-800"
+                            : variance > 0
+                              ? "bg-blue-100 text-blue-800"
+                              : "bg-rose-100 text-rose-700"
+                        }`}
+                      >
+                        {variance === 0
+                          ? "Sem diferença"
                           : variance > 0
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-rose-100 text-rose-700"
-                      }`}
-                    >
-                      {variance === 0
-                        ? "Sem diferença"
-                        : variance > 0
-                          ? `Sobra: +${fmtMt(variance)}`
-                          : `Quebra: ${fmtMt(variance)}`}
-                    </span>
+                            ? `Sobra: +${fmtMt(variance)}`
+                            : `Quebra: ${fmtMt(variance)}`}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleDeleteShiftHistory(h.id)}
+                        title="Apagar fecho do histórico"
+                        aria-label="Apagar fecho do histórico"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-50"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
                   </div>
                 );
               })}
