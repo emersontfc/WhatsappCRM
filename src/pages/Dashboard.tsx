@@ -861,6 +861,9 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
     (todayAppointments.length > 0 ? 1 : 0) +
     (lowStockProducts.length > 0 ? 1 : 0);
   const todayFormatted = formatDateMZ(new Date());
+  const isAppointmentMode = [
+    "clinica", "clinic", "barbearia", "salon", "beleza", "servicos", "services", "escola", "education",
+  ].includes(String(niche || "").toLowerCase());
 
   return (
     <div className="space-y-4 sm:space-y-5 w-full pb-24">
@@ -904,6 +907,15 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                   ? "A ligar..."
                   : "WhatsApp Desligado"}
             </span>
+            <button
+              type="button"
+              onClick={() => navigate("/settings?tab=niche")}
+              title="Alterar modo de negócio"
+              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 transition-colors cursor-pointer"
+            >
+              <currentNicheConfig.icon size={12} className="text-emerald-600 shrink-0" />
+              <span className="truncate max-w-[170px]">{currentNicheConfig.badge}</span>
+            </button>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
             Resumo da tua operação · {todayFormatted}
@@ -993,15 +1005,25 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-w-0">
           <div className="flex items-center gap-1.5 text-slate-500">
-            <ShoppingCart size={15} className="text-slate-600 shrink-0" />
-            <span className="text-xs font-medium truncate">Pedidos</span>
+            {isAppointmentMode ? (
+              <Calendar size={15} className="text-slate-600 shrink-0" />
+            ) : (
+              <ShoppingCart size={15} className="text-slate-600 shrink-0" />
+            )}
+            <span className="text-xs font-medium truncate">
+              {isAppointmentMode ? "Agenda hoje" : "Pedidos"}
+            </span>
           </div>
           <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight truncate">
-            {ordersSummary.count.toLocaleString("pt-MZ")}
+            {isAppointmentMode
+              ? todayAppointments.length.toLocaleString("pt-MZ")
+              : ordersSummary.count.toLocaleString("pt-MZ")}
           </p>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-[11px] text-slate-500 tabular-nums truncate">
-              {formatMT(ordersSummary.total)} total
+              {isAppointmentMode
+                ? (todayAppointments[0]?.service_name || "Agenda livre hoje")
+                : `${formatMT(ordersSummary.total)} total`}
             </span>
           </div>
         </div>
@@ -1228,20 +1250,73 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
         <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
           <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              Mais Vendidos
+              {isAppointmentMode ? "Agenda de Hoje" : "Mais Vendidos"}
             </h3>
-            <select
-              aria-label="Ordenar produtos"
-              value={productSort}
-              onChange={(e) => setProductSort(e.target.value as "stock" | "price")}
-              className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-600 focus:outline-none cursor-pointer"
-            >
-              <option value="stock">Por stock</option>
-              <option value="price">Por preço</option>
-            </select>
+            {isAppointmentMode ? (
+              <button
+                type="button"
+                onClick={() => navigate("/appointments")}
+                className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+              >
+                Ver agenda
+              </button>
+            ) : (
+              <select
+                aria-label="Ordenar produtos"
+                value={productSort}
+                onChange={(e) => setProductSort(e.target.value as "stock" | "price")}
+                className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-600 focus:outline-none cursor-pointer"
+              >
+                <option value="stock">Por stock</option>
+                <option value="price">Por preço</option>
+              </select>
+            )}
           </div>
 
-          {sortedProducts.length > 0 ? (
+          {isAppointmentMode ? (
+            todayAppointments.length > 0 ? (
+              <div className="divide-y divide-slate-100">
+                {todayAppointments.slice(0, 4).map((appt) => (
+                  <button
+                    key={appt.id}
+                    type="button"
+                    onClick={() => navigate("/appointments")}
+                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 rounded-xl px-2 -mx-2 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-200/70 text-sky-600 flex items-center justify-center shrink-0">
+                        <Calendar size={16} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                          {appt.service_name || "Agendamento"}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {appt.appointment_date
+                            ? new Intl.DateTimeFormat("pt-MZ", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Maputo" }).format(new Date(appt.appointment_date))
+                            : "Hoje"}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-2.5 py-0.5 text-[10px] font-semibold shrink-0">
+                      Confirmado
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <AxEmptyState
+                icon={Calendar}
+                title="Sem agendamentos hoje"
+                description="Quando marcares consultas ou serviços para hoje, aparecem aqui."
+                action={
+                  <Button size="sm" onClick={() => navigate("/appointments")} className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs">
+                    Abrir Agenda
+                  </Button>
+                }
+              />
+            )
+          ) : sortedProducts.length > 0 ? (
             <div className="divide-y divide-slate-100">
               {sortedProducts.map((product) => (
                 <button
