@@ -54,6 +54,7 @@ import { supabase } from "../supabase";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
+import { renderWhatsAppText } from "../lib/whatsappText";
 import { useActivation } from "../lib/useActivation";
 import { ApiError, apiFetch } from "../lib/api";
 import { startDashboardPolling } from "../lib/dashboardPolling";
@@ -1424,183 +1425,218 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
 
         {/* Real-time Monitor (Full 12 Columns across the bottom) */}
         <div className="lg:col-span-12">
-          <Card className="border-slate-100 shadow-sm overflow-hidden flex flex-col">
-            <div className="p-3.5 sm:p-5 border-b border-slate-100 bg-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
-              <div className="flex items-center gap-2.5 sm:gap-3">
-                <div className="h-9 w-9 sm:h-10 sm:w-10 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600 shrink-0">
-                  <Activity size={18} />
+          <Card className="border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden flex flex-col bg-white">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-100 bg-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 bg-emerald-50 border border-emerald-200/70 rounded-xl flex items-center justify-center text-emerald-600 shrink-0">
+                  <Activity size={17} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm sm:text-base">Monitor em Tempo Real</h3>
-                  <p className="text-[11px] sm:text-xs text-slate-500">Acompanha as atividades do teu bot</p>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-bold text-slate-900 text-sm sm:text-base tracking-tight">Monitor em Tempo Real</h3>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200/70 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Ao vivo
+                    </span>
+                  </div>
+                  <p className="text-[11px] sm:text-xs text-slate-500">Acompanha mensagens, logs e leads em tempo real</p>
                 </div>
               </div>
-              <div className="flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
+              <div className="flex bg-slate-100 p-0.5 rounded-xl border border-slate-200/70 w-full sm:w-auto">
                 <button 
+                  type="button"
                   onClick={() => setActiveTab("messages")}
                   className={cn(
-                    "flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all",
-                    activeTab === "messages" ? "bg-white text-emerald-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                    "flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap",
+                    activeTab === "messages" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
                   )}
                 >
-                  Mensagens
+                  Mensagens <span className="ml-1 text-[10px] text-slate-400 tabular-nums">{recentMessages.length}</span>
                 </button>
                 <button 
+                  type="button"
                   onClick={() => setActiveTab("logs")}
                   className={cn(
-                    "flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all",
-                    activeTab === "logs" ? "bg-white text-emerald-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                    "flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap",
+                    activeTab === "logs" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
                   )}
                 >
-                  Logs
+                  Logs <span className="ml-1 text-[10px] text-slate-400 tabular-nums">{systemLogs.length}</span>
                 </button>
                 {!isFree && (
                   <button 
+                    type="button"
                     onClick={() => setActiveTab("leads")}
                     className={cn(
-                      "flex-1 sm:flex-none px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all",
-                      activeTab === "leads" ? "bg-white text-emerald-600 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                      "flex-1 sm:flex-none px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer whitespace-nowrap",
+                      activeTab === "leads" ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
                     )}
                   >
-                    Leads
+                    Leads <span className="ml-1 text-[10px] text-slate-400 tabular-nums">{leads.length}</span>
                   </button>
                 )}
               </div>
             </div>
             <CardContent className="p-0 flex-1">
-              <div className="h-[320px] sm:h-[400px] overflow-y-auto custom-scrollbar">
+              <div className="h-[320px] sm:h-[380px] overflow-y-auto custom-scrollbar">
                 {activeTab === "messages" ? (
-                  <div className="divide-y divide-slate-50">
+                  <div className="divide-y divide-slate-100">
                     {recentMessages.length > 0 ? (
-                      recentMessages.map((msg, i) => (
-                        <div key={i} className="p-3 sm:p-4 hover:bg-slate-50/50 transition-colors flex items-start gap-2.5 sm:gap-4">
-                          <div className={cn(
-                            "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center shrink-0 shadow-sm font-bold text-xs",
-                            msg.type === "inbound" ? "bg-blue-50 text-blue-600" : "bg-emerald-50 text-emerald-600"
-                          )}>
-                            {(msg.contacts?.name || msg.contacts?.phone || "D").charAt(0).toUpperCase()}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex justify-between items-start mb-1">
-                              <p className="font-bold text-sm text-slate-900 truncate">
-                                {msg.contacts?.name || msg.contacts?.phone || "Desconhecido"}
-                              </p>
-                              <span className="text-[10px] font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-                                {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
+                      recentMessages.map((msg, i) => {
+                        const displayName = msg.contacts?.name || msg.contacts?.phone || "Desconhecido";
+                        const isInbound = msg.type === "inbound";
+                        return (
+                          <button
+                            key={msg.id || i}
+                            type="button"
+                            onClick={() => navigate("/messages")}
+                            className="w-full text-left px-4 sm:px-5 py-3 hover:bg-slate-50/80 transition-colors flex items-start gap-3 cursor-pointer"
+                          >
+                            <div className={cn(
+                              "h-9 w-9 rounded-full flex items-center justify-center shrink-0 font-bold text-xs border",
+                              isInbound
+                                ? "bg-sky-50 text-sky-700 border-sky-200/70"
+                                : "bg-emerald-50 text-emerald-700 border-emerald-200/70"
+                            )}>
+                              {displayName.charAt(0).toUpperCase()}
                             </div>
-                            <p className="text-sm text-slate-600 line-clamp-2 leading-relaxed">
-                              {msg.text}
-                            </p>
-                            <div className="flex items-center gap-3 mt-2">
-                              <span className={cn(
-                                "text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded",
-                                msg.type === "inbound" ? "bg-blue-100 text-blue-700" : "bg-emerald-100 text-emerald-700"
-                              )}>
-                                {msg.type === "inbound" ? "Recebida" : "Enviada"}
-                              </span>
-                              {msg.is_automated && (
-                                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-700 flex items-center gap-1">
-                                  <Zap size={10} />
-                                  Automática
+                            <div className="flex-1 min-w-0">
+                              <div className="flex justify-between items-center gap-2 mb-0.5">
+                                <p className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
+                                  {displayName}
+                                </p>
+                                <span className="text-[10px] font-medium text-slate-400 tabular-nums shrink-0">
+                                  {new Date(msg.timestamp).toLocaleTimeString("pt-MZ", { hour: "2-digit", minute: "2-digit" })}
                                 </span>
-                              )}
+                              </div>
+                              <p className="text-xs sm:text-[13px] text-slate-600 line-clamp-2 leading-relaxed">
+                                {renderWhatsAppText(msg.text)}
+                              </p>
+                              <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                                <span className={cn(
+                                  "text-[10px] font-semibold px-2 py-0.5 rounded-full border",
+                                  isInbound
+                                    ? "bg-sky-50 text-sky-700 border-sky-200/60"
+                                    : "bg-emerald-50 text-emerald-700 border-emerald-200/60"
+                                )}>
+                                  {isInbound ? "Recebida" : "Enviada"}
+                                </span>
+                                {msg.is_automated && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 inline-flex items-center gap-1">
+                                    <Zap size={10} />
+                                    IA Auto
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                      ))
+                          </button>
+                        );
+                      })
                     ) : (
                       <div className="h-full flex flex-col items-center justify-center p-8 text-center">
-                        <MessageSquare size={32} className="text-slate-200 mb-3" />
-                        <p className="text-sm font-bold text-slate-400">Aguardando mensagens...</p>
+                        <MessageSquare size={28} className="text-slate-300 mb-2" />
+                        <p className="text-sm font-semibold text-slate-500">Aguardando mensagens...</p>
+                        <p className="text-xs text-slate-400 mt-0.5">As interações em tempo real aparecem aqui.</p>
                       </div>
                     )}
                   </div>
                 ) : activeTab === "logs" ? (
-                  <div className="divide-y divide-slate-50 font-mono">
+                  <div className="divide-y divide-slate-100">
                     {systemLogs.length > 0 ? (
                       systemLogs.map((log) => (
-                        <div key={log.id} className="p-4 hover:bg-slate-50/50 transition-colors flex items-start gap-4">
+                        <div key={log.id} className="px-4 sm:px-5 py-3 hover:bg-slate-50/80 transition-colors flex items-start gap-3">
                           <div className={cn(
-                            "h-2 w-2 rounded-full mt-2 shrink-0",
-                            log.level === "error" ? "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]" :
-                            log.level === "warn" ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" :
-                            log.level === "success" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" :
-                            "bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.5)]"
+                            "h-2 w-2 rounded-full mt-1.5 shrink-0",
+                            log.level === "error" ? "bg-rose-500" :
+                            log.level === "warn" ? "bg-amber-500" :
+                            log.level === "success" ? "bg-emerald-500" :
+                            "bg-sky-500"
                           )} />
                           <div className="flex-1 min-w-0">
-                            <div className="flex justify-between items-start mb-1">
+                            <div className="flex justify-between items-center gap-2 mb-0.5">
                               <span className={cn(
-                                "text-[10px] font-bold uppercase tracking-widest",
-                                log.level === "error" ? "text-red-600" :
-                                log.level === "warn" ? "text-amber-600" :
-                                log.level === "success" ? "text-emerald-600" :
-                                "text-blue-600"
+                                "text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded",
+                                log.level === "error" ? "bg-rose-50 text-rose-700" :
+                                log.level === "warn" ? "bg-amber-50 text-amber-700" :
+                                log.level === "success" ? "bg-emerald-50 text-emerald-700" :
+                                "bg-sky-50 text-sky-700"
                               )}>
                                 {log.level}
                               </span>
-                              <span className="text-[10px] text-slate-400">
-                                {new Date(log.created_at).toLocaleTimeString()}
+                              <span className="text-[10px] text-slate-400 font-mono tabular-nums">
+                                {new Date(log.created_at).toLocaleTimeString("pt-MZ")}
                               </span>
                             </div>
                             <p className="text-xs text-slate-700 leading-relaxed">
                               {log.message}
                             </p>
                             {log.details && Object.keys(log.details).length > 0 && (
-                              <pre className="mt-2 text-[10px] bg-slate-900 text-slate-300 p-2 rounded-lg overflow-x-auto max-h-32">
-                                {JSON.stringify(log.details, null, 2)}
-                              </pre>
+                              <details className="mt-1.5">
+                                <summary className="text-[10px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer select-none">
+                                  Ver detalhes técnicos
+                                </summary>
+                                <pre className="mt-1.5 text-[10px] bg-slate-900 text-slate-200 p-2.5 rounded-lg overflow-x-auto max-h-32">
+                                  {JSON.stringify(log.details, null, 2)}
+                                </pre>
+                              </details>
                             )}
                           </div>
                         </div>
                       ))
                     ) : (
                       <div className="h-full flex flex-col items-center justify-center p-8 text-center">
-                        <Terminal size={32} className="text-slate-200 mb-3" />
-                        <p className="text-sm font-bold text-slate-400">Nenhum log disponível...</p>
+                        <Terminal size={28} className="text-slate-300 mb-2" />
+                        <p className="text-sm font-semibold text-slate-500">Nenhum log disponível</p>
+                        <p className="text-xs text-slate-400 mt-0.5">Eventos do sistema aparecem aqui automaticamente.</p>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-50">
+                  <div className="divide-y divide-slate-100">
                     {leads.length > 0 ? (
                       leads.map((lead) => (
-                        <div key={lead.id} className="p-4 hover:bg-slate-50/50 transition-colors flex items-start gap-4">
-                          <div className="h-10 w-10 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center shrink-0 shadow-sm">
-                            <UserPlus size={18} />
+                        <button
+                          key={lead.id}
+                          type="button"
+                          onClick={() => navigate("/leads")}
+                          className="w-full text-left px-4 sm:px-5 py-3 hover:bg-slate-50/80 transition-colors flex items-start gap-3 cursor-pointer"
+                        >
+                          <div className="h-9 w-9 bg-emerald-50 text-emerald-700 border border-emerald-200/70 rounded-full flex items-center justify-center shrink-0">
+                            <UserPlus size={15} />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="flex justify-between items-start mb-1">
-                              <p className="font-bold text-sm text-slate-900 truncate">
+                            <div className="flex justify-between items-center gap-2 mb-0.5">
+                              <p className="font-semibold text-xs sm:text-sm text-slate-900 truncate">
                                 {lead.name || lead.phone}
                               </p>
-                              <span className="text-[10px] font-medium text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
-                                {new Date(lead.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                              <span className="text-[10px] font-medium text-slate-400 tabular-nums shrink-0">
+                                {new Date(lead.created_at).toLocaleTimeString("pt-MZ", { hour: "2-digit", minute: "2-digit" })}
                               </span>
                             </div>
-                            <p className="text-xs text-slate-500 mb-2">
+                            <p className="text-[11px] text-emerald-700 font-medium mb-0.5 truncate">
                               {lead.intent ? `Intenção: ${lead.intent}` : "Interação inicial"}
                             </p>
-                            <p className="text-sm text-slate-600 line-clamp-1 italic">
-                              "{lead.last_message}"
+                            <p className="text-xs text-slate-500 line-clamp-1">
+                              {lead.last_message}
                             </p>
                           </div>
-                        </div>
+                        </button>
                       ))
                     ) : (
                       <div className="h-full flex flex-col items-center justify-center p-8 text-center">
-                        <UserPlus size={32} className="text-slate-200 mb-3" />
-                        <p className="text-sm font-bold text-slate-400">Nenhum lead capturado ainda.</p>
+                        <UserPlus size={28} className="text-slate-300 mb-2" />
+                        <p className="text-sm font-semibold text-slate-500">Nenhum lead capturado ainda</p>
+                        <p className="text-xs text-slate-400 mt-0.5">Novos contactos com interesse aparecem aqui.</p>
                       </div>
                     )}
                   </div>
                 )}
               </div>
             </CardContent>
-            <div className="p-4 bg-slate-50/50 border-t border-slate-50">
+            <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-100">
               <Button 
                 variant="ghost" 
-                className="w-full h-9 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-900"
+                className="w-full h-8 rounded-lg text-xs font-semibold text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/60"
                 onClick={() => navigate(activeTab === "messages" ? "/messages" : activeTab === "logs" ? "/activity" : "/leads")}
               >
                 {activeTab === "messages" ? "Ver Histórico Completo" : activeTab === "logs" ? "Ver Todos os Logs" : "Ver Todos os Leads"}
