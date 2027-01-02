@@ -199,7 +199,8 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
       const sendArgs: Parameters<typeof whatsappManager.sendMessage> = [userId, jid, message,
         media ?? undefined, mediaType ?? undefined, undefined, mimetype, filename, contactId];
       if (quote) sendArgs.push(quote);
-      const result = await scheduleDeadline(whatsappManager.sendMessage(...sendArgs), 45_000);
+      const sendTimeout = media ? 120_000 : 45_000;
+      const result = await scheduleDeadline(whatsappManager.sendMessage(...sendArgs), sendTimeout);
       if (!result?.key?.id) throw new Error("O WhatsApp não devolveu um identificador.");
       receipt = result.key.id;
     }
@@ -207,23 +208,48 @@ export async function dispatchScheduled(table: ScheduleTable, id: string, userId
       void recordPacingLedger({ userId, organizationId: pacingOrgId, resposta: false, abordagem: true });
     }
   } catch (failure) {
+    const errMsg = failure instanceof Error ? failure.message : String(failure || "erro desconhecido");
+    console.error("[Scheduler] Dispatch failed:", { table, id, jid, mediaType, error: errMsg });
     if (disconnectedSchedule(failure)) return retry("WhatsApp desligado.");
+    if (/ENOENT|no such file|ficheiro.*n[aã]o encontrado/i.test(errMsg)) {
+      return finish("failed", "Ficheiro de mídia não encontrado no servidor. Volta a anexar.", { attempts });
+    }
+    if (/timeout|tempo esgotado|timed out/i.test(errMsg)) {
+      return finish("failed", "Tempo esgotado ao enviar a mídia para o WhatsApp. Consulta o grupo/Status antes de reenviar.", { attempts });
+    }
     return finish("failed", "Envio por confirmar. Consulta a conversa ou o Status antes de criar outro agendamento.", { attempts });
   }
   // A gateway response alone is insufficient. Record the acknowledgement and
   // create a recurring successor (where configured) in the same DB update.
   const sentResult = await finish("sent", null, { attempts, dispatch_receipt_id: receipt });
 
-  // Clean up one-off uploaded media from VPS disk so scheduled videos/images don't fill it up
+  // Clean up one-off uploaded media from VPS disk only if no other pending schedule still references it
   const isRecurring = Number(item.repeat_days || 0) > 0 || Boolean((item as any).repeat_rule);
   if (!isRecurring && !campaignId && typeof item.media_url === "string" && item.media_url.includes("/uploads/")) {
-    const filename = path.basename(item.media_url.slice(item.media_url.indexOf("/uploads/") + "/uploads/".length).split("?")[0]);
+    const uploadRel = item.media_url.slice(item.media_url.indexOf("/uploads/")).split("?")[0];
+    const filename = path.basename(uploadRel);
     if (filename && !filename.startsWith("product-") && !filename.startsWith("cover-") && !filename.startsWith("logo-")) {
       const localPath = path.join(process.cwd(), "uploads", filename);
       if (fs.existsSync(localPath)) {
         try {
-          fs.unlinkSync(localPath);
-          console.log(`[Scheduler] Cleaned up sent one-off media from VPS disk: ${filename}`);
+          const [{ count: msgRefs }, { count: statusRefs }] = await Promise.all([
+            supabaseAdmin
+              .from("scheduled_messages")
+              .select("id", { count: "exact", head: true })
+              .eq("status", "pending")
+              .ilike("media_url", `%${filename}%`),
+            supabaseAdmin
+              .from("scheduled_status")
+              .select("id", { count: "exact", head: true })
+              .eq("status", "pending")
+              .ilike("media_url", `%${filename}%`),
+          ]);
+          if ((msgRefs ?? 0) === 0 && (statusRefs ?? 0) === 0) {
+            fs.unlinkSync(localPath);
+            console.log(`[Scheduler] Cleaned up sent one-off media from VPS disk: ${filename}`);
+          } else {
+            console.log(`[Scheduler] Kept media ${filename} (still referenced by ${(msgRefs ?? 0) + (statusRefs ?? 0)} pending schedule(s)).`);
+          }
         } catch {}
       }
     }
