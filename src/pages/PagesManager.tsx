@@ -339,58 +339,64 @@ export default function PagesManager() {
   };
 
   return (
-    <div className="space-y-6 pb-24 max-w-6xl">
+    <div className="space-y-5 pb-24 max-w-7xl">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <h1 className="text-2xl font-black tracking-tight text-slate-900 flex items-center gap-2.5">
-            <Globe className="text-emerald-600" size={25} />
-            AgentX Pages
-          </h1>
-          <span
-            className={`text-[11px] font-black uppercase tracking-wide px-2.5 py-1 rounded-full ${
-              form.is_published
-                ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                : "bg-amber-100 text-amber-800 border border-amber-200"
-            }`}
-          >
-            {form.is_published ? "Publicada" : "Rascunho"}
-          </span>
-        </div>
-          <p className="text-sm text-slate-500">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              AgentX Pages
+            </h1>
+            <span
+              className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                form.is_published
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
+                  : "bg-amber-50 text-amber-700 border-amber-200/80"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  form.is_published ? "bg-emerald-500" : "bg-amber-500"
+                }`}
+              />
+              {form.is_published ? "Página publicada" : "Rascunho"}
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Cria a tua loja online e páginas de venda por produto com pedido direto no WhatsApp.
           </p>
         </div>
-        {form.slug && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void handleCopyLink()} className="rounded-xl">
-              {copied ? <Check size={14} className="mr-1.5 text-emerald-600" /> : <Copy size={14} className="mr-1.5" />}
-              Copiar link
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setQrOpen(true)} className="rounded-xl">
-              <QrCode size={14} className="mr-1.5 text-slate-700" />
-              QR Code
-            </Button>
-            <a
-              href="/pages/preview"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-slate-300 bg-white text-slate-800 text-xs font-bold hover:bg-slate-50"
-            >
-              Pré-visualizar <ExternalLink size={13} />
-            </a>
-            {form.is_published && (
-              <a
-                href={publicUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800"
-              >
-                Abrir Loja <ExternalLink size={13} />
-              </a>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {form.slug && (
+            <>
+              <Button variant="outline" size="sm" onClick={() => void handleCopyLink()} className="rounded-xl h-9 bg-white border-slate-200 font-semibold text-xs">
+                {copied ? <Check size={14} className="mr-1.5 text-emerald-600" /> : <Copy size={14} className="mr-1.5" />}
+                Copiar link
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setQrOpen(true)} className="rounded-xl h-9 bg-white border-slate-200 font-semibold text-xs">
+                <QrCode size={14} className="mr-1.5 text-slate-700" />
+                QR Code
+              </Button>
+              {form.is_published && (
+                <a
+                  href={publicUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                >
+                  Abrir <ExternalLink size={13} />
+                </a>
+              )}
+            </>
+          )}
+          <Button
+            onClick={() => void handleSaveSettings(form.is_published ? undefined : true)}
+            disabled={saving || loading || (!form.is_published && !canPublish && !planLoading)}
+            className="rounded-xl h-9 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold px-4"
+          >
+            <Save size={14} className="mr-1.5" />
+            {saving ? "A guardar..." : form.is_published ? "Guardar alterações" : "Publicar alterações"}
+          </Button>
+        </div>
       </div>
 
       {!planLoading && !canPublish && (
@@ -450,16 +456,18 @@ export default function PagesManager() {
         </div>
       </div>
 
+      {/* 2-Column Split: Form (7 cols) + Sticky iPhone Preview (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
       {/* Store Settings */}
-      <Card className="border-slate-200 bg-white">
+      <Card className="lg:col-span-7 border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
         <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <CardTitle className="text-base text-slate-900">Configuração da Loja Pública</CardTitle>
+            <CardTitle className="text-base font-bold text-slate-900">Personalizar vitrine pública</CardTitle>
             <CardDescription>
-              Endereço público: <span className="font-mono text-emerald-700">agentx.kazix.site/loja/{form.slug || "sua-loja"}</span>
+              Configura a aparência, link e opções da tua loja digital.
             </CardDescription>
           </div>
-          <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer shrink-0">
+          <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
             <input
               type="checkbox"
               checked={form.is_published}
@@ -467,10 +475,17 @@ export default function PagesManager() {
               onChange={(e) => setForm((p) => ({ ...p, is_published: e.target.checked }))}
               className="h-4 w-4 rounded accent-emerald-600"
             />
-            {form.is_published ? "Publicada" : "Rascunho (não publicada)"}
+            {form.is_published ? "Publicada" : "Rascunho"}
           </label>
         </CardHeader>
         <CardContent className="space-y-5">
+          {/* Source-of-truth banner */}
+          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/60 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-900">
+            <span>Nome, morada, logo e WhatsApp vêm de <strong>Dados da Empresa</strong>.</span>
+            <Link to="/settings?tab=company" className="font-bold text-emerald-700 hover:underline shrink-0">
+              Editar
+            </Link>
+          </div>
           {/* Templates */}
           <div className="space-y-2">
             <span className="text-xs font-semibold text-slate-600 block">Template da loja</span>
@@ -845,8 +860,8 @@ export default function PagesManager() {
         </CardContent>
       </Card>
 
-      {/* Live Preview Panel */}
-      <Card className="border-slate-200 bg-white overflow-hidden">
+      {/* Live Preview Panel — Sticky iPhone Frame on Desktop */}
+      <Card className="lg:col-span-5 lg:sticky lg:top-20 border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
         <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
           <div>
             <CardTitle className="text-base text-slate-900 flex items-center gap-2">
@@ -945,21 +960,32 @@ export default function PagesManager() {
 
             return (
               <div
-                className={`w-full rounded-2xl border border-slate-300/80 bg-slate-50 shadow-xl overflow-hidden transition-all duration-300 ${
-                  previewMode === "mobile" ? "max-w-[360px]" : "max-w-full"
+                className={`w-full overflow-hidden transition-all duration-300 ${
+                  previewMode === "mobile"
+                    ? "max-w-[330px] rounded-[2.4rem] border-[8px] border-slate-900 bg-slate-50 shadow-2xl"
+                    : "max-w-full rounded-2xl border border-slate-300/80 bg-slate-50 shadow-xl"
                 }`}
               >
-                {/* Fake browser address bar */}
-                <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2">
-                  <div className="flex gap-1">
-                    <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                {/* Realistic iPhone notch / browser address bar */}
+                {previewMode === "mobile" ? (
+                  <div className="bg-white pt-2 pb-1.5 px-3 border-b border-slate-100">
+                    <div className="mx-auto mb-1.5 h-4 w-20 rounded-full bg-slate-900" />
+                    <div className="truncate rounded-full bg-slate-100 px-3 py-1 text-[10px] font-mono text-slate-600 text-center">
+                      agentx.kazix.site/loja/{form.slug || "sua-loja"}
+                    </div>
                   </div>
-                  <div className="flex-1 truncate rounded-md bg-slate-100 px-2.5 py-0.5 text-[10px] font-mono text-slate-600 text-center">
-                    agentx.kazix.site/loja/{form.slug || "sua-loja"}
+                ) : (
+                  <div className="bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2">
+                    <div className="flex gap-1">
+                      <span className="h-2.5 w-2.5 rounded-full bg-rose-400" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                      <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+                    </div>
+                    <div className="flex-1 truncate rounded-md bg-slate-100 px-2.5 py-0.5 text-[10px] font-mono text-slate-600 text-center">
+                      agentx.kazix.site/loja/{form.slug || "sua-loja"}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Store header */}
                 <div
@@ -1159,6 +1185,7 @@ export default function PagesManager() {
           })()}
         </CardContent>
       </Card>
+      </div>
 
       {/* Product Landing Pages */}
       <Card className="border-slate-200 bg-white">
