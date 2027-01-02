@@ -49,6 +49,7 @@ import { Input } from "../components/ui/Input";
 import { Card } from "../components/ui/Card";
 import { Badge } from "../components/ui/Badge";
 import { cn } from "../lib/utils";
+import { renderWhatsAppText } from "../lib/whatsappText";
 import { ApiError, apiFetch } from "../lib/api";
 import { makeChatRefresh, mergeMessage } from "../lib/chatMessages";
 import { useActivation } from "../lib/useActivation";
@@ -212,7 +213,7 @@ function VoiceMessagePlayer({ src, isOut }: { src: string; isOut: boolean }) {
   return (
     <div className={cn(
       "flex items-center gap-2 p-2 rounded-xl my-1 min-w-[200px] max-w-[280px]",
-      isOut ? "bg-emerald-700/50 text-white" : "bg-slate-100 text-slate-800"
+      isOut ? "bg-black/[0.06] text-[#111b21]" : "bg-[#f0f2f5] text-[#111b21]"
     )}>
       <audio ref={audioRef} src={voice.url} preload="metadata" />
       <button
@@ -222,7 +223,7 @@ function VoiceMessagePlayer({ src, isOut }: { src: string; isOut: boolean }) {
         aria-label={voice.loading ? "A carregar nota de voz" : isPlaying ? "Pausar nota de voz" : "Ouvir nota de voz"}
         className={cn(
           "w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 shadow-sm",
-          isOut ? "bg-white text-emerald-700 hover:bg-slate-100" : "bg-emerald-600 text-white hover:bg-emerald-700"
+          isOut ? "bg-[#00a884] text-white hover:bg-[#008f72]" : "bg-[#00a884] text-white hover:bg-[#008f72]"
         )}
       >
         {isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" className="ml-0.5" />}
@@ -236,19 +237,16 @@ function VoiceMessagePlayer({ src, isOut }: { src: string; isOut: boolean }) {
           value={currentTime}
           onChange={handleSeek}
           className={cn(
-            "w-full h-1.5 rounded-lg appearance-none cursor-pointer focus:outline-none accent-emerald-500",
-            isOut ? "bg-white/30" : "bg-slate-300"
+            "w-full h-1.5 rounded-lg appearance-none cursor-pointer focus:outline-none accent-[#00a884]",
+            isOut ? "bg-black/15" : "bg-slate-300"
           )}
         />
-        <div className="flex justify-between items-center text-[10px] font-mono leading-none opacity-80">
+        <div className="flex justify-between items-center text-[10px] font-mono leading-none text-[#54656f]">
           <span>{voice.failed ? "Áudio indisponível" : formatSec(currentTime > 0 ? currentTime : duration)}</span>
           <button
             type="button"
             onClick={cyclePlaybackRate}
-            className={cn(
-              "text-[9px] font-bold px-1.5 py-0.5 rounded transition-all",
-              isOut ? "bg-white/20 hover:bg-white/30" : "bg-slate-200 hover:bg-slate-300"
-            )}
+            className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/[0.08] hover:bg-black/[0.14] text-[#111b21] transition-all"
             title="Velocidade"
           >
             {playbackRate}x
@@ -265,6 +263,8 @@ export default function Messages() {
   const { isActivated, loading: activationLoading } = useActivation();
 
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [profilePics, setProfilePics] = useState<Record<string, string | null>>({});
+  const requestedPicsRef = useRef<Set<string>>(new Set());
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const contactId = selectedContact?.id;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -315,6 +315,33 @@ export default function Messages() {
   };
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    const missing = contacts
+      .map((c) => (c.phone || "").trim())
+      .filter((p) => p && !requestedPicsRef.current.has(p))
+      .slice(0, 30);
+    if (!missing.length) return;
+    missing.forEach((p) => requestedPicsRef.current.add(p));
+    let cancelled = false;
+    void apiFetch("/api/whatsapp/profile-pics", {
+      accountId: userId,
+      method: "POST",
+      body: JSON.stringify({ phones: missing }),
+      timeout: 10_000,
+    })
+      .then((res) => {
+        if (cancelled || !res?.success || !res.photos) return;
+        setProfilePics((prev) => ({ ...prev, ...res.photos }));
+      })
+      .catch(() => {
+        // Non-fatal: keep initials fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contacts, userId]);
   const inConversation = (item?: ConversationDraft) => item?.userId === userId && item?.contactId === contactId;
   const newMessage = inConversation(draft) ? draft!.text : "";
   const activeQuote = inConversation(quoteDraft) ? quoteDraft : undefined;
@@ -1261,10 +1288,20 @@ export default function Messages() {
                 >
                   {/* Avatar */}
                   <div className={cn(
-                    "h-11 w-11 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 shadow-sm transition-all",
+                    "h-11 w-11 rounded-full flex items-center justify-center font-bold text-sm shrink-0 shadow-xs transition-all overflow-hidden",
                     isSelected ? "bg-emerald-600 text-white" : getColorClass(display.title)
                   )}>
-                    {display.initials ? (
+                    {profilePics[contact.phone] ? (
+                      <img
+                        src={profilePics[contact.phone]!}
+                        alt={display.title}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                        onError={() =>
+                          setProfilePics((prev) => ({ ...prev, [contact.phone]: null }))
+                        }
+                      />
+                    ) : display.initials ? (
                       display.initials
                     ) : (
                       <User size={18} className={isSelected ? "text-white" : "text-slate-500"} />
@@ -1356,10 +1393,19 @@ export default function Messages() {
                   return (
                     <>
                       <div className={cn(
-                        "h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 shadow-sm",
+                        "h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 shadow-xs overflow-hidden",
                         getColorClass(activeDisplay.title)
                       )}>
-                        {activeDisplay.initials ? (
+                        {profilePics[selectedContact.phone] ? (
+                          <img
+                            src={profilePics[selectedContact.phone]!}
+                            alt={activeDisplay.title}
+                            className="h-full w-full object-cover"
+                            onError={() =>
+                              setProfilePics((prev) => ({ ...prev, [selectedContact.phone]: null }))
+                            }
+                          />
+                        ) : activeDisplay.initials ? (
                           activeDisplay.initials
                         ) : (
                           <User size={18} className="text-slate-500" />
@@ -1452,18 +1498,26 @@ export default function Messages() {
               </div>
             </div>
 
-            {/* Mensagens Body */}
+            {/* Mensagens Body — WhatsApp Web style warm wallpaper */}
             <div
               ref={messagesContainerRef}
               role="log"
               aria-label="Histórico da conversa"
               onScroll={handleMessagesScroll}
-              className="flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none] p-2 sm:p-6 space-y-4 bg-slate-50/40 relative custom-scrollbar"
+              style={{
+                backgroundColor: "#efeae2",
+                backgroundImage:
+                  "radial-gradient(rgba(11,20,26,0.055) 1px, transparent 1px), radial-gradient(rgba(11,20,26,0.035) 1px, transparent 1px)",
+                backgroundSize: "24px 24px",
+                backgroundPosition: "0 0, 12px 12px",
+              }}
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain [overflow-anchor:none] px-3 sm:px-6 lg:px-10 py-3 sm:py-5 space-y-1.5 relative custom-scrollbar"
             >
               {historyError && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="status">{historyError}</p>}
               {hasOlderMessages && (
-                <div className="flex flex-col items-center gap-1">
+                <div className="flex flex-col items-center gap-1 pb-2">
                   <Button type="button" variant="outline" size="sm" disabled={loadingOlder}
+                    className="rounded-full bg-white/95 border-slate-200 shadow-xs text-xs"
                     onClick={() => olderPageRequest.current?.()}>
                     {loadingOlder ? "A carregar mensagens…" : "Carregar mensagens anteriores"}
                   </Button>
@@ -1471,137 +1525,158 @@ export default function Messages() {
                 </div>
               )}
               {visibleMessages.length > 0 ? (
-                visibleMessages.map((msg) => {
+                visibleMessages.map((msg, idx) => {
                   const isOut = msg.type === "outbound";
                   const isSticker = msg.media_type === "sticker";
                   const quoted = msg.reply_to_message_id ? messageById.get(msg.reply_to_message_id) : undefined;
+                  const msgDate = new Date(msg.timestamp);
+                  const prevDate = idx > 0 ? new Date(visibleMessages[idx - 1].timestamp) : null;
+                  const showDateSep =
+                    !prevDate ||
+                    msgDate.toDateString() !== prevDate.toDateString();
+                  const dateLabel = (() => {
+                    const now = new Date();
+                    const yesterday = new Date(now);
+                    yesterday.setDate(now.getDate() - 1);
+                    if (msgDate.toDateString() === now.toDateString()) return "Hoje";
+                    if (msgDate.toDateString() === yesterday.toDateString()) return "Ontem";
+                    return new Intl.DateTimeFormat("pt-MZ", { day: "2-digit", month: "2-digit", year: "numeric" }).format(msgDate);
+                  })();
+                  const timeLabel = msgDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                  const sameSenderAsPrev = idx > 0 && visibleMessages[idx - 1].type === msg.type && !showDateSep;
+
+                  const dateSeparatorEl = showDateSep ? (
+                    <div key={`sep-${msg.id}`} className="flex justify-center my-2.5">
+                      <span className="rounded-lg bg-white/92 px-3 py-1 text-[11px] font-medium text-[#54656f] shadow-[0_1px_1px_rgba(11,20,26,0.08)]">
+                        {dateLabel}
+                      </span>
+                    </div>
+                  ) : null;
 
                   if (isSticker && msg.media_url) {
                     return (
-                      <div
-                        key={msg.id}
-                        data-chat-message={msg.id}
-                        className={cn(
-                          "flex flex-col max-w-[85%] sm:max-w-[70%]",
-                          isOut ? "ml-auto items-end" : "mr-auto items-start"
-                        )}
-                      >
-                        <div className="my-1 cursor-pointer hover:scale-105 transition-transform" onClick={() => setPreviewMedia({ url: msg.media_url!, type: "image", title: "sticker.webp" })}>
-                          <img src={msg.media_url} alt="Sticker" className="w-32 h-32 max-w-full object-contain" />
-                        </div>
-                        <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-0.5 px-1 font-mono">
-                          {msg.is_automated && <span className="text-emerald-600 font-bold uppercase mr-1">[Auto]</span>}
-                          <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                          {isOut && (
-                            (msg as any).is_sending ? (
-                              <Clock size={11} className="text-slate-400 animate-pulse ml-0.5" />
-                            ) : (
-                              <CheckCheck size={13} className="text-emerald-500 ml-0.5" />
-                            )
+                      <div key={msg.id}>
+                        {dateSeparatorEl}
+                        <div
+                          data-chat-message={msg.id}
+                          className={cn(
+                            "flex flex-col max-w-[85%] sm:max-w-[70%]",
+                            isOut ? "ml-auto items-end" : "mr-auto items-start"
                           )}
+                        >
+                          <div className="my-1 cursor-pointer hover:scale-105 transition-transform" onClick={() => setPreviewMedia({ url: msg.media_url!, type: "image", title: "sticker.webp" })}>
+                            <img src={msg.media_url} alt="Sticker" className="w-32 h-32 max-w-full object-contain" />
+                          </div>
+                          <div className="inline-flex items-center gap-1 text-[10px] text-[#54656f] bg-white/80 rounded-full px-2 py-0.5 shadow-[0_1px_0.5px_rgba(11,20,26,0.08)]">
+                            {msg.is_automated && <span className="text-[#00a884] font-semibold">IA</span>}
+                            <span className="tabular-nums">{timeLabel}</span>
+                            {isOut && (
+                              (msg as any).is_sending ? (
+                                <Clock size={11} className="text-[#667781] animate-pulse" />
+                              ) : (
+                                <CheckCheck size={13} className="text-[#53bdeb]" />
+                              )
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
                   }
 
                   return (
-                    <div
-                      key={msg.id}
-                      data-chat-message={msg.id}
-                      className={cn(
-                        "flex flex-col max-w-[85%] sm:max-w-[70%]",
-                        isOut ? "ml-auto items-end" : "mr-auto items-start"
-                      )}
-                    >
+                    <div key={msg.id}>
+                      {dateSeparatorEl}
                       <div
+                        data-chat-message={msg.id}
                         className={cn(
-                          "max-w-full break-words px-3 py-2.5 rounded-2xl text-sm shadow-sm leading-relaxed",
-                          isOut
-                            ? "bg-emerald-600 text-white rounded-tr-none"
-                            : "bg-white text-slate-900 border border-slate-100 rounded-tl-none"
+                          "group flex flex-col max-w-[86%] sm:max-w-[72%] lg:max-w-[64%]",
+                          isOut ? "ml-auto items-end" : "mr-auto items-start",
+                          sameSenderAsPrev ? "mt-0.5" : "mt-2"
                         )}
                       >
-                        {msg.reply_to_message_id && (
-                          <p className={cn("mb-1.5 rounded border-l-2 px-2 py-1 text-xs", isOut
-                            ? "border-emerald-200 bg-white/10" : "border-emerald-600 bg-emerald-50")}>
-                            <span className="block font-semibold">Mensagem citada</span>
-                            {quoted && <span className="line-clamp-2 break-words">{quoted.text}</span>}
-                          </p>
-                        )}
-                        {/* Rich Media Renderers */}
-                        {msg.media_url && (
-                          <div className="mb-2 rounded-xl overflow-hidden">
-                            {msg.media_type === "image" ? (
-                              <div
-                                className="relative cursor-pointer group rounded-xl overflow-hidden max-w-[280px]"
-                                onClick={() => setPreviewMedia({ url: msg.media_url!, type: "image", title: msg.media_filename || "foto.jpg" })}
-                              >
-                                <img src={msg.media_url} alt="Foto" className="max-h-64 w-auto object-cover rounded-xl group-hover:scale-102 transition-transform duration-200" />
-                                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-                                  <span className="opacity-0 group-hover:opacity-100 bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg backdrop-blur-xs transition-opacity">
-                                    Ampliar
-                                  </span>
-                                </div>
-                              </div>
-                            ) : msg.media_type === "audio" ? (
-                              <VoiceMessagePlayer src={msg.media_url} isOut={isOut} />
-                            ) : msg.media_type === "video" ? (
-                              <div className="max-w-[280px] bg-black/20 rounded-xl overflow-hidden">
-                                <video controls src={msg.media_url} className="max-h-60 w-full rounded-xl bg-black" />
-                              </div>
-                            ) : msg.media_type === "document" ? (
-                              <div className={cn(
-                                "flex items-center gap-3 p-2.5 rounded-xl border transition-all max-w-[280px]",
-                                isOut ? "bg-emerald-700/40 border-emerald-500/30 text-white" : "bg-slate-50 border-slate-200 text-slate-800"
-                              )}>
-                                <div className={cn("p-2 rounded-lg shrink-0", isOut ? "bg-white/20 text-white" : "bg-emerald-100 text-emerald-700")}>
-                                  <FileText size={18} />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-xs font-bold truncate">{msg.media_filename || "Documento"}</p>
-                                  <p className="text-[10px] opacity-75 uppercase font-mono">{msg.media_mimetype ? msg.media_mimetype.split("/")[1] : "Arquivo"}</p>
-                                </div>
-                                <a
-                                  href={msg.media_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  download={msg.media_filename || "documento"}
-                                  className={cn(
-                                    "p-1.5 rounded-lg transition-transform active:scale-95 shrink-0",
-                                    isOut ? "hover:bg-white/20 text-white" : "hover:bg-slate-200 text-slate-600"
-                                  )}
-                                  title="Baixar arquivo"
+                        <div
+                          className={cn(
+                            "relative max-w-full break-words px-2.5 sm:px-3 pt-1.5 pb-1.5 text-[13.5px] sm:text-sm leading-[1.42] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]",
+                            isOut
+                              ? cn("bg-[#d9fdd3] text-[#111b21] rounded-lg", !sameSenderAsPrev && "rounded-tr-none")
+                              : cn("bg-white text-[#111b21] rounded-lg", !sameSenderAsPrev && "rounded-tl-none")
+                          )}
+                        >
+                          {msg.reply_to_message_id && (
+                            <p className="mb-1.5 rounded-md border-l-4 border-[#00a884] bg-black/[0.05] px-2.5 py-1.5 text-xs text-[#111b21]">
+                              <span className="block font-semibold text-[#008069] text-[11px]">Mensagem citada</span>
+                              {quoted && <span className="line-clamp-2 break-words text-[#54656f]">{quoted.text}</span>}
+                            </p>
+                          )}
+                          {/* Rich Media Renderers */}
+                          {msg.media_url && (
+                            <div className="mb-1.5 rounded-lg overflow-hidden">
+                              {msg.media_type === "image" ? (
+                                <div
+                                  className="relative cursor-pointer group/img rounded-lg overflow-hidden max-w-[280px]"
+                                  onClick={() => setPreviewMedia({ url: msg.media_url!, type: "image", title: msg.media_filename || "foto.jpg" })}
                                 >
-                                  <Download size={15} />
-                                </a>
-                              </div>
-                            ) : (
-                              <div className="p-2 flex items-center gap-2 text-xs font-medium">
-                                <FileText size={16} /> Anexo recebido
-                              </div>
+                                  <img src={msg.media_url} alt="Foto" className="max-h-64 w-auto object-cover rounded-lg group-hover/img:scale-102 transition-transform duration-200" />
+                                  <div className="absolute inset-0 bg-black/0 group-hover/img:bg-black/20 transition-colors flex items-center justify-center">
+                                    <span className="opacity-0 group-hover/img:opacity-100 bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg backdrop-blur-xs transition-opacity">
+                                      Ampliar
+                                    </span>
+                                  </div>
+                                </div>
+                              ) : msg.media_type === "audio" ? (
+                                <VoiceMessagePlayer src={msg.media_url} isOut={isOut} />
+                              ) : msg.media_type === "video" ? (
+                                <div className="max-w-[280px] bg-black/20 rounded-lg overflow-hidden">
+                                  <video controls src={msg.media_url} className="max-h-60 w-full rounded-lg bg-black" />
+                                </div>
+                              ) : msg.media_type === "document" ? (
+                                <div className="flex items-center gap-3 p-2.5 rounded-lg bg-black/[0.05] border border-black/[0.06] text-[#111b21] max-w-[280px]">
+                                  <div className="p-2 rounded-lg shrink-0 bg-[#00a884]/15 text-[#008069]">
+                                    <FileText size={18} />
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-semibold truncate">{msg.media_filename || "Documento"}</p>
+                                    <p className="text-[10px] text-[#54656f] uppercase font-mono">{msg.media_mimetype ? msg.media_mimetype.split("/")[1] : "Arquivo"}</p>
+                                  </div>
+                                  <a
+                                    href={msg.media_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    download={msg.media_filename || "documento"}
+                                    className="p-1.5 rounded-lg hover:bg-black/[0.08] text-[#54656f] transition-transform active:scale-95 shrink-0"
+                                    title="Baixar arquivo"
+                                  >
+                                    <Download size={15} />
+                                  </a>
+                                </div>
+                              ) : (
+                                <div className="p-2 flex items-center gap-2 text-xs font-medium text-[#54656f]">
+                                  <FileText size={16} /> Anexo recebido
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{renderWhatsAppText(msg.text)}</span>
+                          <span className="inline-flex items-center gap-1 float-right ml-2.5 mt-1.5 text-[10px] leading-none text-[#667781] tabular-nums select-none">
+                            {msg.is_automated && <span className="text-[#008069] font-semibold">IA</span>}
+                            <span>{timeLabel}</span>
+                            {isOut && (
+                              (msg as any).is_sending ? (
+                                <Clock size={11} className="text-[#667781] animate-pulse" />
+                              ) : (
+                                <CheckCheck size={14} className="text-[#53bdeb]" />
+                              )
                             )}
-                          </div>
-                        )}
-                        <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{msg.text}</span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[10px] text-slate-400 mt-1 px-1 font-mono">
-                        {msg.is_automated && <span className="text-emerald-600 font-bold uppercase mr-1">[Auto]</span>}
-                        <span>{new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        {isOut && (
-                          (msg as any).is_sending ? (
-                            <Clock size={11} className="text-slate-400 animate-pulse ml-0.5" />
-                          ) : (
-                            <CheckCheck size={13} className="text-emerald-500 ml-0.5" />
-                          )
-                        )}
+                          </span>
+                        </div>
                         {isActivated && userId && isDirectConversation(selectedContact) && !msg.id.startsWith("temp-") && isQuotableChatText(msg) && (
-                          <button type="button" className="flex min-h-6 items-center gap-1 px-1 text-slate-600 hover:text-emerald-700"
+                          <button type="button" className="opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex min-h-5 items-center gap-1 px-1.5 pt-0.5 text-[10px] font-medium text-[#54656f] hover:text-[#008069]"
                             title="Responder com citação" disabled={isRecording || isUploadingAttachment}
                             onClick={() => {
                               setQuoteDraft({ userId, contactId: selectedContact.id, id: msg.id, text: msg.text, type: msg.type });
                               composerRef.current?.focus();
                             }}>
-                            <Reply size={13} /> Responder
+                            <Reply size={11} /> Responder
                           </button>
                         )}
                       </div>
@@ -1609,24 +1684,24 @@ export default function Messages() {
                   );
                 })
               ) : historyLoading ? (
-                <p className="p-3 text-center text-sm text-slate-500" role="status">A carregar conversa…</p>
+                <p className="p-3 text-center text-sm text-[#54656f]" role="status">A carregar conversa…</p>
               ) : !historyError && (
-                <div className="flex flex-col items-center justify-center h-full text-center text-slate-400">
-                  <MessageSquare size={32} className="mb-2 opacity-50 text-slate-300" />
-                  <p className="text-xs font-semibold">Nenhuma mensagem registrada ainda.</p>
-                  <p className="text-[11px] text-slate-400">Envie uma mensagem abaixo para iniciar.</p>
+                <div className="flex flex-col items-center justify-center h-full text-center text-[#54656f]">
+                  <span className="rounded-xl bg-white/90 px-4 py-3 shadow-xs text-xs font-medium">
+                    Sem mensagens ainda. Envia uma mensagem abaixo para iniciar.
+                  </span>
                 </div>
               )}
 
-              {/* Botão Flutuante de Scroll para o Fim */}
+              {/* Botão Flutuante de Scroll para o Fim (estilo WhatsApp Web) */}
               {!isNearBottom && (
                 <button
                   type="button"
                   onClick={() => scrollToBottom(true)}
-                  className="sticky bottom-2 ml-auto z-20 bg-emerald-600 text-white rounded-full p-2.5 shadow-xl hover:bg-emerald-700 transition-all animate-in fade-in zoom-in-75 flex items-center justify-center"
+                  className="sticky bottom-2 ml-auto z-20 bg-white text-[#54656f] border border-black/10 rounded-full p-2.5 shadow-md hover:bg-slate-50 transition-all animate-in fade-in zoom-in-75 flex items-center justify-center"
                   title="Rolar para as mensagens mais recentes"
                 >
-                  <ChevronDown size={16} />
+                  <ChevronDown size={18} />
                 </button>
               )}
 

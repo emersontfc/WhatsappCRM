@@ -644,6 +644,30 @@ router.get("/groups/:jid/events", async (req: AuthRequest, res) => {
   }
 });
 
+// Batch fetch WhatsApp profile pictures (preview size, cached server-side)
+router.post("/profile-pics", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  if (!userId) return res.status(401).json({ error: "Não autenticado." });
+  const rawPhones = Array.isArray(req.body?.phones) ? req.body.phones : [];
+  const phones = Array.from(
+    new Set<string>(rawPhones.map((p: unknown) => String(p || "").trim()).filter(Boolean))
+  ).slice(0, 30);
+  if (!phones.length) return res.json({ success: true, photos: {} });
+
+  const photos: Record<string, string | null> = {};
+  const concurrency = 5;
+  for (let i = 0; i < phones.length; i += concurrency) {
+    const chunk = phones.slice(i, i + concurrency);
+    const results = await Promise.all(
+      chunk.map(async (phone) => [phone, await whatsappManager.getProfilePictureUrl(userId, phone)] as const)
+    );
+    for (const [phone, url] of results) {
+      photos[phone] = url;
+    }
+  }
+  return res.json({ success: true, photos });
+});
+
 // Call auto-reject & human reply settings
 router.get("/call-auto-reply", async (req: AuthRequest, res) => {
   const userId = req.user?.id;
