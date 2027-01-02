@@ -1862,6 +1862,50 @@ export class WhatsAppManager implements IWhatsAppTransport {
     clearSupabaseAuthCache(userId);
   }
 
+  private profilePicCache = new Map<string, { url: string | null; expiresAt: number }>();
+
+  async getProfilePictureUrl(userId: string, rawTarget: string): Promise<string | null> {
+    const target = String(rawTarget || "").trim();
+    if (!target) return null;
+    const session = this.sessions.get(userId);
+    if (!session || session.status !== "connected") return null;
+
+    let jid = target;
+    if (!target.includes("@")) {
+      const digits = target.replace(/\D/g, "");
+      if (!digits || digits.length < 8) return null;
+      const normalized = /^8[2-7]\d{7}$/.test(digits) ? `258${digits}` : digits;
+      jid = `${normalized}@s.whatsapp.net`;
+    }
+
+    const cacheKey = `${userId}:${jid}`;
+    const cached = this.profilePicCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.url;
+    }
+
+    try {
+      const url = await session.socket.profilePictureUrl(jid, "preview");
+      const cleanUrl = typeof url === "string" && url.startsWith("http") ? url : null;
+      this.profilePicCache.set(cacheKey, {
+        url: cleanUrl,
+        expiresAt: Date.now() + (cleanUrl ? 6 * 60 * 60 * 1000 : 30 * 60 * 1000),
+      });
+      if (this.profilePicCache.size > 2000) {
+        const firstKey = this.profilePicCache.keys().next().value;
+        if (firstKey) this.profilePicCache.delete(firstKey);
+      }
+      return cleanUrl;
+    } catch {
+      // Hidden by privacy settings or no avatar set
+      this.profilePicCache.set(cacheKey, {
+        url: null,
+        expiresAt: Date.now() + 30 * 60 * 1000,
+      });
+      return null;
+    }
+  }
+
   getSessionStatus(userId: string) {
     const session = this.sessions.get(userId);
     if (session) return session.status;

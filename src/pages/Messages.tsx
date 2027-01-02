@@ -266,6 +266,8 @@ export default function Messages() {
   const { isActivated, loading: activationLoading } = useActivation();
 
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [profilePics, setProfilePics] = useState<Record<string, string | null>>({});
+  const requestedPicsRef = useRef<Set<string>>(new Set());
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const contactId = selectedContact?.id;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -316,6 +318,33 @@ export default function Messages() {
   };
   const [loading, setLoading] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId) return;
+    const missing = contacts
+      .map((c) => (c.phone || "").trim())
+      .filter((p) => p && !requestedPicsRef.current.has(p))
+      .slice(0, 30);
+    if (!missing.length) return;
+    missing.forEach((p) => requestedPicsRef.current.add(p));
+    let cancelled = false;
+    void apiFetch("/api/whatsapp/profile-pics", {
+      accountId: userId,
+      method: "POST",
+      body: JSON.stringify({ phones: missing }),
+      timeout: 10_000,
+    })
+      .then((res) => {
+        if (cancelled || !res?.success || !res.photos) return;
+        setProfilePics((prev) => ({ ...prev, ...res.photos }));
+      })
+      .catch(() => {
+        // Non-fatal: keep initials fallback
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [contacts, userId]);
   const inConversation = (item?: ConversationDraft) => item?.userId === userId && item?.contactId === contactId;
   const newMessage = inConversation(draft) ? draft!.text : "";
   const activeQuote = inConversation(quoteDraft) ? quoteDraft : undefined;
@@ -1262,10 +1291,20 @@ export default function Messages() {
                 >
                   {/* Avatar */}
                   <div className={cn(
-                    "h-11 w-11 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 shadow-sm transition-all",
+                    "h-11 w-11 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 shadow-sm transition-all overflow-hidden",
                     isSelected ? "bg-emerald-600 text-white" : getColorClass(display.title)
                   )}>
-                    {display.initials ? (
+                    {profilePics[contact.phone] ? (
+                      <img
+                        src={profilePics[contact.phone]!}
+                        alt={display.title}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                        onError={() =>
+                          setProfilePics((prev) => ({ ...prev, [contact.phone]: null }))
+                        }
+                      />
+                    ) : display.initials ? (
                       display.initials
                     ) : (
                       <User size={18} className={isSelected ? "text-white" : "text-slate-500"} />
@@ -1357,10 +1396,19 @@ export default function Messages() {
                   return (
                     <>
                       <div className={cn(
-                        "h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 shadow-sm",
+                        "h-8 w-8 sm:h-10 sm:w-10 rounded-xl sm:rounded-2xl flex items-center justify-center text-xs sm:text-sm font-bold shrink-0 shadow-sm overflow-hidden",
                         getColorClass(activeDisplay.title)
                       )}>
-                        {activeDisplay.initials ? (
+                        {profilePics[selectedContact.phone] ? (
+                          <img
+                            src={profilePics[selectedContact.phone]!}
+                            alt={activeDisplay.title}
+                            className="h-full w-full object-cover"
+                            onError={() =>
+                              setProfilePics((prev) => ({ ...prev, [selectedContact.phone]: null }))
+                            }
+                          />
+                        ) : activeDisplay.initials ? (
                           activeDisplay.initials
                         ) : (
                           <User size={18} className="text-slate-500" />
