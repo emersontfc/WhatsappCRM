@@ -15,3 +15,9 @@ scratch/
 *.session
 *.key
 *.bak
+
+# Local campaign media and drafts
+agentx-teste7-9x16-FINAL.mp4
+docs/CAMPANHA_*
+docs/ESTRATEGIAS_NICHOS_AGENTX.md
+docs/campanha-*

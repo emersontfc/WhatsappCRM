@@ -277,4 +277,57 @@ router.post("/:id/send", async (req: AuthRequest, res) => {
   }
 });
 
+router.post("/:id/retry", async (req: AuthRequest, res) => {
+  const userId = req.user?.id;
+  const id = req.params.id;
+  const target = req.body?.target_type as ScheduleTarget;
+  const table = scheduleTableFor(target, req.body?.source_table);
+  if (!userId) return res.status(401).json({ error: "Inicia sessão para reenviar o agendamento." });
+  if (!table || !scheduleUuid.test(id)) return res.status(400).json({ error: "Agendamento inválido." });
+  try {
+    const { data: row, error: fetchErr } = await supabaseAdmin
+      .from(table)
+      .select("id,status,media_url")
+      .eq("id", id)
+      .eq("user_id", userId)
+      .abortSignal(AbortSignal.timeout(8_000))
+      .maybeSingle();
+    if (fetchErr) throw fetchErr;
+    if (!row) return res.status(404).json({ error: "Agendamento não encontrado." });
+    if (row.status === "processing") {
+      return res.status(409).json({ error: "Este agendamento já está em processamento." });
+    }
+    if (typeof row.media_url === "string" && row.media_url.includes("/uploads/")) {
+      const uploadRel = row.media_url.slice(row.media_url.indexOf("/uploads/")).split("?")[0];
+      const fileName = path.basename(uploadRel);
+      const localPath = path.join(process.cwd(), "uploads", fileName);
+      try {
+        await access(localPath);
+      } catch {
+        return res.status(409).json({
+          error: "O ficheiro de mídia deste post já não está no servidor. Duplica o agendamento e volta a anexar o ficheiro.",
+        });
+      }
+    }
+    const { error: resetErr } = await supabaseAdmin
+      .from(table)
+      .update({
+        status: "pending",
+        error: null,
+        attempts: 0,
+        dispatch_started_at: null,
+        retry_at: null,
+        scheduled_at: new Date(Date.now() - 1_000).toISOString(),
+      })
+      .eq("id", id)
+      .eq("user_id", userId);
+    if (resetErr) throw resetErr;
+
+    const result = await dispatchScheduled(table, id, userId);
+    return res.status(result.success ? 200 : 409).json(result);
+  } catch (error) {
+    return fail(res, "retry", error, "Não foi possível reenviar o agendamento. Verifica a ligação do WhatsApp.");
+  }
+});
+
 export default router;

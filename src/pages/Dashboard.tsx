@@ -261,6 +261,32 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
   });
   const [agent, setAgent] = useState<any>(null);
   const [recentMessages, setRecentMessages] = useState<any[]>([]);
+  const [profilePics, setProfilePics] = useState<Record<string, string | null>>({});
+  const requestedPicsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const missing = recentMessages
+      .map((m) => String(m.contacts?.phone || "").trim())
+      .filter((p) => p && !requestedPicsRef.current.has(p))
+      .slice(0, 30);
+    if (!missing.length) return;
+    missing.forEach((p) => requestedPicsRef.current.add(p));
+    let cancelled = false;
+    void apiFetch("/api/whatsapp/profile-pics", {
+      accountId: userId,
+      method: "POST",
+      body: JSON.stringify({ phones: missing }),
+      timeout: 10_000,
+    })
+      .then((res) => {
+        if (cancelled || !res?.success || !res.photos) return;
+        setProfilePics((prev) => ({ ...prev, ...res.photos }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [recentMessages, userId]);
   const [systemLogs, setSystemLogs] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<"messages" | "logs" | "leads">("messages");
   const [leads, setLeads] = useState<any[]>([]);
@@ -1475,10 +1501,22 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                       recentMessages.map((msg, i) => (
                         <div key={i} className="p-3 sm:p-4 hover:bg-slate-50/50 transition-colors flex items-start gap-2.5 sm:gap-4">
                           <div className={cn(
-                            "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center shrink-0 shadow-sm font-bold text-xs",
+                            "h-8 w-8 sm:h-10 sm:w-10 rounded-full flex items-center justify-center shrink-0 shadow-sm font-bold text-xs overflow-hidden",
                             msg.type === "inbound" ? "bg-blue-50 text-blue-600" : "bg-emerald-50 text-emerald-600"
                           )}>
-                            {(msg.contacts?.name || msg.contacts?.phone || "D").charAt(0).toUpperCase()}
+                            {msg.contacts?.phone && profilePics[msg.contacts.phone] ? (
+                              <img
+                                src={profilePics[msg.contacts.phone]!}
+                                alt={msg.contacts?.name || msg.contacts?.phone || "Cliente"}
+                                className="h-full w-full object-cover"
+                                loading="lazy"
+                                onError={() =>
+                                  setProfilePics((prev) => ({ ...prev, [msg.contacts.phone]: null }))
+                                }
+                              />
+                            ) : (
+                              (msg.contacts?.name || msg.contacts?.phone || "D").charAt(0).toUpperCase()
+                            )}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex justify-between items-start mb-1">

@@ -19,7 +19,8 @@ import {
   Sparkles,
   Smartphone,
   Copy,
-  Video
+  Video,
+  RotateCcw
 } from "lucide-react";
 import { VoiceRecorder } from "../components/VoiceRecorder";
 import { VoicePreview } from "../components/VoicePreview";
@@ -1065,6 +1066,40 @@ function ScheduleUnlocked() {
                         title="Enviar agora"
                       >
                         <Send size={14} />
+                      </Button>
+                    )}
+                    {msg.status === "failed" && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                        disabled={sendingId !== null}
+                        title="Reenviar agendamento"
+                        onClick={async () => {
+                          setSendingId(msg.id);
+                          try {
+                            const res = await apiFetch(`/api/schedule/${msg.id}/retry`, {
+                              method: "POST",
+                              body: JSON.stringify({
+                                target_type: msg.target_type || "contact",
+                                source_table: msg.source_table,
+                              }),
+                              timeout: 130_000,
+                            });
+                            if (res?.success) {
+                              toast.success("Agendamento reenviado com sucesso!");
+                            } else {
+                              toast.error(res?.error || "Não foi possível reenviar.");
+                            }
+                            refreshAgenda();
+                          } catch (err: any) {
+                            toast.error(err?.message || "Erro ao reenviar agendamento.");
+                          } finally {
+                            setSendingId(null);
+                          }
+                        }}
+                      >
+                        <RotateCcw size={14} className={sendingId === msg.id ? "animate-spin" : ""} />
                       </Button>
                     )}
                     {(msg.status === "sent" || msg.status === "failed") && (

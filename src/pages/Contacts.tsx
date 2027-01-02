@@ -122,6 +122,31 @@ export default function Contacts() {
   const { isActivated, planDetails, loading: activationLoading } = useActivation();
 
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [profilePics, setProfilePics] = useState<Record<string, string | null>>({});
+  const requestedPicsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const missing = contacts
+      .map((c) => (c.phone || "").trim())
+      .filter((p) => p && !requestedPicsRef.current.has(p))
+      .slice(0, 30);
+    if (!missing.length) return;
+    missing.forEach((p) => requestedPicsRef.current.add(p));
+    let cancelled = false;
+    void apiFetch("/api/whatsapp/profile-pics", {
+      method: "POST",
+      body: JSON.stringify({ phones: missing }),
+      timeout: 10_000,
+    })
+      .then((res) => {
+        if (cancelled || !res?.success || !res.photos) return;
+        setProfilePics((prev) => ({ ...prev, ...res.photos }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [contacts]);
   const [leadsMap, setLeadsMap] = useState<Record<string, Lead>>({}); // key by phone and contact_id
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -778,8 +803,18 @@ export default function Contacts() {
                     {/* Header */}
                     <div className="flex justify-between items-start mb-3">
                       <div className="flex items-center gap-3">
-                        <div className="h-11 w-11 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-600 font-bold group-hover:bg-emerald-100 group-hover:text-emerald-700 transition-colors">
-                          {display.initials ? (
+                        <div className="h-11 w-11 bg-slate-100 rounded-full flex items-center justify-center text-slate-600 font-bold group-hover:bg-emerald-100 group-hover:text-emerald-700 transition-colors overflow-hidden shrink-0">
+                          {profilePics[contact.phone] ? (
+                            <img
+                              src={profilePics[contact.phone]!}
+                              alt={display.title}
+                              className="h-full w-full object-cover"
+                              loading="lazy"
+                              onError={() =>
+                                setProfilePics((prev) => ({ ...prev, [contact.phone]: null }))
+                              }
+                            />
+                          ) : display.initials ? (
                             display.initials
                           ) : (
                             <User size={20} className="text-slate-400 group-hover:text-emerald-600" />
@@ -943,8 +978,17 @@ export default function Contacts() {
               return (
                 <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 sticky top-0 z-10">
                   <div className="flex items-center gap-3">
-                    <div className="h-12 w-12 rounded-2xl bg-emerald-100 text-emerald-700 font-black text-lg flex items-center justify-center">
-                      {drawerDisplay.initials ? drawerDisplay.initials : <User size={22} />}
+                    <div className="h-12 w-12 rounded-full bg-emerald-100 text-emerald-700 font-black text-lg flex items-center justify-center overflow-hidden shrink-0">
+                      {profilePics[selectedContact.phone] ? (
+                        <img
+                          src={profilePics[selectedContact.phone]!}
+                          alt={drawerDisplay.title}
+                          className="h-full w-full object-cover"
+                          onError={() =>
+                            setProfilePics((prev) => ({ ...prev, [selectedContact.phone]: null }))
+                          }
+                        />
+                      ) : drawerDisplay.initials ? drawerDisplay.initials : <User size={22} />}
                     </div>
                     <div>
                       <h3 className="font-bold text-slate-900 text-lg leading-tight">
