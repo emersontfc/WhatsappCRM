@@ -456,10 +456,10 @@ export default function PagesManager() {
         </div>
       </div>
 
-      {/* 2-Column Split: Form (7 cols) + Sticky iPhone Preview (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      {/* 2-Column Split: Form (7 cols on xl) + Sticky iPhone Preview (5 cols on xl) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
       {/* Store Settings */}
-      <Card className="lg:col-span-7 border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+      <Card className="xl:col-span-7 border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] min-w-0 overflow-hidden">
         <CardHeader className="pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base font-bold text-slate-900">Personalizar vitrine pública</CardTitle>
@@ -861,23 +861,23 @@ export default function PagesManager() {
       </Card>
 
       {/* Live Preview Panel — Sticky iPhone Frame on Desktop */}
-      <Card className="lg:col-span-5 lg:sticky lg:top-20 border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100">
-          <div>
+      <Card className="xl:col-span-5 xl:sticky xl:top-20 border-slate-200 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden min-w-0">
+        <CardHeader className="pb-3 flex flex-col gap-3 border-b border-slate-100">
+          <div className="min-w-0">
             <CardTitle className="text-base text-slate-900 flex items-center gap-2">
-              <Eye size={18} className="text-emerald-600" />
+              <Eye size={18} className="text-emerald-600 shrink-0" />
               Pré-visualização ao vivo
             </CardTitle>
-            <CardDescription>
-              Vê como a tua loja aparece aos clientes enquanto editas (mesmo antes de guardar ou publicar).
+            <CardDescription className="text-xs">
+              Vê como a tua loja aparece aos clientes enquanto editas.
             </CardDescription>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
               <button
                 type="button"
                 onClick={() => setPreviewMode("mobile")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
                   previewMode === "mobile"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-500 hover:text-slate-800"
@@ -889,7 +889,7 @@ export default function PagesManager() {
               <button
                 type="button"
                 onClick={() => setPreviewMode("desktop")}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
                   previewMode === "desktop"
                     ? "bg-white text-slate-900 shadow-sm"
                     : "text-slate-500 hover:text-slate-800"
@@ -903,13 +903,13 @@ export default function PagesManager() {
               href="/pages/preview"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1 h-8 px-2.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
               Ecrã inteiro <ExternalLink size={12} />
             </a>
           </div>
         </CardHeader>
-        <CardContent className="bg-slate-100/80 p-4 sm:p-6 flex justify-center">
+        <CardContent className="bg-slate-100/80 p-3 sm:p-5 flex justify-center overflow-x-auto">
           {(() => {
             const accent = /^#[0-9a-fA-F]{6}$/.test(form.theme_color) ? form.theme_color : "#10b981";
             const visibleItems = products
