@@ -1050,78 +1050,70 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Faturação Aprovada</p>
-              <h3 className="text-2xl font-black text-slate-900 mt-1">{totalRevenue.toLocaleString("pt-MZ")} MT</h3>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <TrendingUp size={24} />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">Faturação Aprovada</p>
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 tabular-nums truncate">{totalRevenue.toLocaleString("pt-MZ")} MT</h3>
+          </div>
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <TrendingUp size={18} />
+          </div>
+        </div>
 
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Vendas Concluídas</p>
-              <h3 className="text-2xl font-black text-slate-900 mt-1">{paidCount} pedidos</h3>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <CheckCircle2 size={24} />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">Vendas Concluídas</p>
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 tabular-nums truncate">{paidCount} pedidos</h3>
+          </div>
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <CheckCircle2 size={18} />
+          </div>
+        </div>
 
-        <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{canReviewPayments ? "Comprovativos pendentes" : "Pedidos em revisão"}</p>
-              <h3 className="text-2xl font-black text-amber-600 mt-1">{pendingCount}</h3>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock size={24} />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">{canReviewPayments ? "Comprovativos" : "Em revisão"}</p>
+            <h3 className="text-lg sm:text-xl font-bold text-amber-600 mt-0.5 tabular-nums truncate">{pendingCount}</h3>
+          </div>
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <Clock size={18} />
+          </div>
+        </div>
 
-        {canManageSales && <Card className="border border-slate-100 shadow-sm">
-          <CardContent className="p-6 flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Itens no Catálogo</p>
-              <h3 className="text-2xl font-black text-slate-900 mt-1">{products.length} {products.length === 1 ? "ativo" : "ativos"}</h3>
-            </div>
-            <div className="h-12 w-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Package size={24} />
-            </div>
-          </CardContent>
-        </Card>}
+        {canManageSales && <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-2 min-w-0">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500 truncate">Itens no Catálogo</p>
+            <h3 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 tabular-nums truncate">{products.length} {products.length === 1 ? "ativo" : "ativos"}</h3>
+          </div>
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <Package size={18} />
+          </div>
+        </div>}
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap border-b border-slate-200 gap-2">
+      <div className="flex overflow-x-auto no-scrollbar border-b border-slate-200 gap-1 sm:gap-2">
         <button
           onClick={() => setActiveTab("orders")}
           className={cn(
-            "pb-3 px-4 font-bold text-sm transition-all border-b-2 flex items-center gap-2",
-            activeTab === "orders" ? "border-emerald-600 text-emerald-600" : "border-transparent text-slate-500 hover:text-slate-800"
+            "pb-3 px-3 sm:px-4 font-semibold text-xs sm:text-sm transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer",
+            activeTab === "orders" ? "border-emerald-500 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800"
           )}
         >
-          <ShoppingCart size={16} /> Pedidos ({orders.length})
+          <ShoppingCart size={15} /> Pedidos ({orders.length})
         </button>
 
         {canReviewPayments && <button
           onClick={() => setActiveTab("verifications")}
           className={cn(
-            "pb-3 px-4 font-bold text-sm transition-all border-b-2 flex items-center gap-2",
-            activeTab === "verifications" ? "border-emerald-600 text-emerald-600" : "border-transparent text-slate-500 hover:text-slate-800"
+            "pb-3 px-3 sm:px-4 font-semibold text-xs sm:text-sm transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer",
+            activeTab === "verifications" ? "border-emerald-500 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800"
           )}
         >
-          <ShieldCheck size={16} /> Validações Pendentes
+          <ShieldCheck size={15} /> Validações
           {pendingCount > 0 && (
-            <span className="h-5 w-5 rounded-full bg-amber-500 text-white text-[10px] font-black flex items-center justify-center">
+            <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-bold flex items-center justify-center">
               {pendingCount}
             </span>
           )}
@@ -1130,21 +1122,21 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
         {canManageSales && <button
           onClick={() => setActiveTab("products")}
           className={cn(
-            "pb-3 px-4 font-bold text-sm transition-all border-b-2 flex items-center gap-2",
-            activeTab === "products" ? "border-emerald-600 text-emerald-600" : "border-transparent text-slate-500 hover:text-slate-800"
+            "pb-3 px-3 sm:px-4 font-semibold text-xs sm:text-sm transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer",
+            activeTab === "products" ? "border-emerald-500 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800"
           )}
         >
-          <Package size={16} /> {nicheCopy.catalogTab} ({products.length})
+          <Package size={15} /> {nicheCopy.catalogTab} ({products.length})
         </button>}
 
         {canManageSales && <button
           onClick={() => setActiveTab("timeline")}
           className={cn(
-            "pb-3 px-4 font-bold text-sm transition-all border-b-2 flex items-center gap-2",
-            activeTab === "timeline" ? "border-emerald-600 text-emerald-600" : "border-transparent text-slate-500 hover:text-slate-800"
+            "pb-3 px-3 sm:px-4 font-semibold text-xs sm:text-sm transition-all border-b-2 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer",
+            activeTab === "timeline" ? "border-emerald-500 text-emerald-700" : "border-transparent text-slate-500 hover:text-slate-800"
           )}
         >
-          <Clock size={16} /> Linha Temporal de Operações
+          <Clock size={15} /> Linha Temporal
         </button>}
       </div>
 
@@ -1660,14 +1652,28 @@ function OrdersWorkspace({ organizationId }: { organizationId: string | null }) 
               .map(prod => (
               <div key={prod.id} className="rounded-2xl border border-slate-200 bg-white shadow-xs flex flex-col justify-between overflow-hidden min-w-0">
                 <div className="min-w-0">
-                  <div className="relative aspect-[16/10] w-full bg-slate-100 overflow-hidden border-b border-slate-100">
+                  <div className="relative aspect-[16/10] w-full bg-slate-50 overflow-hidden border-b border-slate-100">
                     {prod.image_url ? (
-                      <img src={prod.image_url} alt={prod.name} className="h-full w-full object-cover" loading="lazy" />
+                      <img src={prod.image_url} alt={prod.name} className="h-full w-full object-contain" loading="lazy" />
                     ) : (
                       <div className="h-full w-full flex flex-col items-center justify-center text-slate-400 gap-1">
                         <Package size={24} className="opacity-60" />
                         <span className="text-[11px] font-medium">Sem foto no WhatsApp</span>
                       </div>
+                    )}
+                    {prod.type !== "service" && (
+                      <span
+                        className={cn(
+                          "absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-semibold border shadow-xs backdrop-blur-xs",
+                          Number(prod.stock || 0) <= 0
+                            ? "bg-rose-50/95 text-rose-700 border-rose-200"
+                            : Number(prod.stock || 0) <= 5
+                              ? "bg-amber-50/95 text-amber-700 border-amber-200"
+                              : "bg-emerald-50/95 text-emerald-700 border-emerald-200"
+                        )}
+                      >
+                        {Number(prod.stock || 0) <= 0 ? "Esgotado" : `${prod.stock} un`}
+                      </span>
                     )}
                     <label className="absolute bottom-2 right-2 cursor-pointer inline-flex items-center gap-1 rounded-lg bg-slate-900/75 hover:bg-slate-900 text-white px-2.5 py-1.5 text-[11px] font-bold backdrop-blur-xs transition-colors min-h-[34px]">
                       {prod.image_url ? "Trocar foto" : "Adicionar foto"}
