@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Key, Plus, Trash2, ShieldCheck, Zap, Building2, Check, Sparkles, ArrowRight } from "lucide-react";
+import { Key, Plus, Trash2, ShieldCheck, Zap, Building2, Check, Sparkles, ArrowRight, Upload, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { supabase, getUserId, getUser } from "../supabase";
 import { Button } from "../components/ui/Button";
@@ -8,7 +8,6 @@ import { Input } from "../components/ui/Input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
 import { NicheReportsCard } from "../components/NicheReportsCard";
-import { ReceiptSettingsCard } from "../components/ReceiptSettingsCard";
 import { confirmAction } from "../components/ConfirmDialog";
 import { apiFetch } from "../lib/api";
 import { BusinessNiche, NICHE_CONFIGS, getStoredNiche, setStoredNiche, fetchBusinessProfile, saveBusinessProfile } from "../lib/niches";
@@ -62,51 +61,97 @@ export default function Settings() {
   const tabParam = searchParams.get("tab");
   const initialTab = tabParam === "niche" ? "niche" : tabParam === "company" ? "company" : "profile";
   const [activeTab, setActiveTab] = useState<"profile" | "company" | "niche" | "reports" | "keys" | "users" | "plans" | "settings">(initialTab);
+  const companyLogoRef = useRef<HTMLInputElement>(null);
   const [companyForm, setCompanyForm] = useState({
     name: "",
     description: "",
     business_hours: "",
     address: "",
     delivery_info: "",
+    phone: "",
+    email: "",
+    nuit: "",
+    logo_url: "",
+    receipt_footer: "",
     faq: "",
   });
+  const [companySettingsRaw, setCompanySettingsRaw] = useState<Record<string, any>>({});
   const [savingCompany, setSavingCompany] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [testingReport, setTestingReport] = useState(false);
 
   useEffect(() => {
     apiFetch("/api/company/profile")
       .then((res) => {
         if (!res?.success || !res.data) return;
-        const s = res.data.settings || {};
+        const s = res.data.settings && typeof res.data.settings === "object" ? res.data.settings : {};
+        setCompanySettingsRaw(s);
         setCompanyForm({
           name: res.data.name || "",
           description: res.data.description || "",
-          business_hours: s.business_hours || "",
-          address: s.address || "",
-          delivery_info: s.delivery_info || "",
-          faq: s.faq || "",
+          business_hours: String(s.business_hours || ""),
+          address: String(s.address || ""),
+          delivery_info: String(s.delivery_info || ""),
+          phone: String(s.phone || ""),
+          email: String(s.email || ""),
+          nuit: String(s.nuit || ""),
+          logo_url: String(s.logo_url || ""),
+          receipt_footer: String(s.receipt_footer || ""),
+          faq: String(s.faq || ""),
         });
       })
       .catch(() => {});
   }, []);
 
+  const handleUploadCompanyLogo = async (file?: File) => {
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const form = new FormData();
+      form.append("logo", file);
+      const res = await apiFetch("/api/company/logo", {
+        method: "POST",
+        body: form,
+      });
+      if (!res?.success || !res?.logo_url) throw new Error(res?.error || "Erro ao enviar logo.");
+      setCompanyForm((prev) => ({ ...prev, logo_url: res.logo_url }));
+      setCompanySettingsRaw((prev) => ({ ...prev, logo_url: res.logo_url }));
+      toast.success("Logótipo guardado! Aparece automaticamente nos recibos PDF e na loja pública.");
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível guardar o logótipo.");
+    } finally {
+      setUploadingLogo(false);
+      if (companyLogoRef.current) companyLogoRef.current.value = "";
+    }
+  };
+
   const handleSaveCompany = async () => {
     setSavingCompany(true);
     try {
+      const mergedSettings = {
+        ...companySettingsRaw,
+        business_hours: companyForm.business_hours.trim(),
+        address: companyForm.address.trim(),
+        delivery_info: companyForm.delivery_info.trim(),
+        phone: companyForm.phone.trim(),
+        email: companyForm.email.trim(),
+        nuit: companyForm.nuit.trim(),
+        logo_url: companyForm.logo_url.trim(),
+        receipt_footer: companyForm.receipt_footer.trim(),
+        faq: companyForm.faq.trim(),
+      };
       const res = await apiFetch("/api/company/profile", {
         method: "PUT",
         body: JSON.stringify({
           name: companyForm.name.trim() || "Minha Empresa",
           description: companyForm.description.trim(),
-          settings: {
-            business_hours: companyForm.business_hours.trim(),
-            address: companyForm.address.trim(),
-            delivery_info: companyForm.delivery_info.trim(),
-            faq: companyForm.faq.trim(),
-          },
+          settings: mergedSettings,
         }),
       });
-      if (res?.success) toast.success("Dados da empresa guardados!");
+      if (res?.success) {
+        setCompanySettingsRaw(mergedSettings);
+        toast.success("Dados da empresa guardados! Sincronizado com o Agente IA, Recibos PDF e Loja.");
+      }
     } catch (err: any) {
       toast.error(err?.message || "Erro ao guardar dados da empresa.");
     } finally {
@@ -826,13 +871,48 @@ export default function Settings() {
               </div>
             )
           ) : activeTab === "company" ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-4 max-w-3xl">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 space-y-6 max-w-3xl">
               <div>
                 <h2 className="text-xl font-black text-slate-900">Dados da Empresa</h2>
                 <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                  Estas informações alimentam automaticamente as respostas do teu Agente IA no WhatsApp.
+                  Fonte única da tua empresa — alimenta automaticamente o <strong>Agente IA</strong>, os <strong>Recibos PDF</strong> e a tua <strong>Loja Pública (AgentX Pages)</strong>.
                 </p>
               </div>
+
+              {/* Logótipo único */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 rounded-xl border border-slate-200 bg-slate-50/70">
+                <div className="h-16 w-16 rounded-xl border border-slate-200 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  {companyForm.logo_url ? (
+                    <img src={companyForm.logo_url} alt="Logótipo da empresa" className="h-full w-full object-contain" />
+                  ) : (
+                    <ImageIcon size={22} className="text-slate-300" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-slate-800">Logótipo da empresa</p>
+                  <p className="text-[11px] text-slate-500">Usado nos recibos PDF (A4 / 80mm) e na tua página pública. PNG, JPEG ou WebP até 3 MB.</p>
+                </div>
+                <input
+                  ref={companyLogoRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(e) => void handleUploadCompanyLogo(e.target.files?.[0])}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => companyLogoRef.current?.click()}
+                  disabled={uploadingLogo}
+                  className="rounded-xl shrink-0"
+                >
+                  <Upload size={14} className="mr-1.5" />
+                  {uploadingLogo ? "A enviar..." : "Carregar logo"}
+                </Button>
+              </div>
+
+              {/* Identidade e contactos */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">Nome da empresa</label>
@@ -841,6 +921,14 @@ export default function Settings() {
                 <div className="space-y-1">
                   <label className="text-xs font-bold text-slate-700">Horário de atendimento</label>
                   <Input value={companyForm.business_hours} onChange={(e) => setCompanyForm({ ...companyForm, business_hours: e.target.value })} placeholder="Ex: Seg–Sáb 08:00–18:00" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">WhatsApp / Telefone comercial</label>
+                  <Input value={companyForm.phone} onChange={(e) => setCompanyForm({ ...companyForm, phone: e.target.value })} placeholder="Ex: +258 84 123 4567" />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-700">E-mail institucional (opcional)</label>
+                  <Input value={companyForm.email} onChange={(e) => setCompanyForm({ ...companyForm, email: e.target.value })} placeholder="Ex: geral@empresa.co.mz" />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <label className="text-xs font-bold text-slate-700">Localização / Morada</label>
@@ -860,21 +948,64 @@ export default function Settings() {
                     placeholder="Resume em 1–2 frases o que a tua empresa vende ou faz..."
                   />
                 </div>
-                <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-bold text-slate-700">Perguntas frequentes (FAQ)</label>
-                  <textarea
-                    rows={3}
-                    className="w-full rounded-xl border border-slate-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                    value={companyForm.faq}
-                    onChange={(e) => setCompanyForm({ ...companyForm, faq: e.target.value })}
-                    placeholder="Ex: Aceitam pagamento na entrega? Têm garantia de 3 meses?"
-                  />
+              </div>
+
+              {/* Recibos / Dados fiscais */}
+              <div className="border-t border-slate-100 pt-5 space-y-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Dados Fiscais &amp; Recibos PDF</h3>
+                  <p className="text-xs text-slate-500">
+                    Usados nos recibos A4 e talão 80mm. Se deixares o NUIT em branco, o recibo sai em formato simples.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700">NUIT (opcional)</label>
+                    <Input value={companyForm.nuit} onChange={(e) => setCompanyForm({ ...companyForm, nuit: e.target.value })} placeholder="Ex: 400123456" />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-slate-700">Rodapé do recibo (opcional)</label>
+                    <Input value={companyForm.receipt_footer} onChange={(e) => setCompanyForm({ ...companyForm, receipt_footer: e.target.value })} placeholder="Ex: Obrigado pela preferência! Trocas até 7 dias." />
+                  </div>
                 </div>
               </div>
-              <Button onClick={() => void handleSaveCompany()} disabled={savingCompany} className="bg-emerald-600 hover:bg-emerald-700 font-bold">
+
+              {/* FAQs unificadas em um único lugar */}
+              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                    <Sparkles size={14} className="text-emerald-600 shrink-0" />
+                    Perguntas Frequentes (FAQs) num só lugar
+                  </p>
+                  <p className="text-[11px] text-emerald-800/80 mt-0.5">
+                    Para evitar duplicação, gere todas as tuas FAQs e documentos na <strong>Base de Conhecimento do Agente IA</strong> (com pesquisa semântica).
+                  </p>
+                </div>
+                <Link
+                  to="/agent?tab=evolucao"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3.5 py-2 transition-colors shrink-0"
+                >
+                  Gerir FAQs <ArrowRight size={13} />
+                </Link>
+              </div>
+
+              {companyForm.faq.trim() && (
+                <details className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5">
+                  <summary className="text-xs font-bold text-slate-700 cursor-pointer select-none">
+                    Ver texto antigo de FAQ guardado (podes mover para a Base de Conhecimento)
+                  </summary>
+                  <textarea
+                    rows={3}
+                    className="mt-2.5 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                    value={companyForm.faq}
+                    onChange={(e) => setCompanyForm({ ...companyForm, faq: e.target.value })}
+                  />
+                </details>
+              )}
+
+              <Button onClick={() => void handleSaveCompany()} disabled={savingCompany} className="bg-emerald-600 hover:bg-emerald-700 font-bold rounded-xl">
                 {savingCompany ? "A guardar..." : "Guardar dados da empresa"}
               </Button>
-              <ReceiptSettingsCard />
             </div>
           ) : activeTab === "reports" ? (
             <NicheReportsCard />

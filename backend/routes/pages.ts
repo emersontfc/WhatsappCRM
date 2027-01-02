@@ -200,7 +200,9 @@ pagesRouter.get("/settings", async (req: AuthRequest, res) => {
       defaults: {
         display_name: company?.name || userRow?.name || "Minha Loja",
         logo_url: (company?.settings as any)?.logo_url || "",
-        whatsapp_phone: userRow?.phone || "",
+        whatsapp_phone: (company?.settings as any)?.phone || userRow?.phone || "",
+        location_text: (company?.settings as any)?.address || "",
+        opening_hours_text: (company?.settings as any)?.business_hours || "",
       },
     });
   } catch (err: any) {
