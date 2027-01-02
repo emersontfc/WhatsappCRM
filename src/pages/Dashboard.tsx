@@ -47,18 +47,13 @@ import {
   Building2,
   CheckCircle,
   User,
-  MessageCircle,
-  ShoppingCart,
-  Package
+  MessageCircle
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "../supabase";
 import { Button } from "../components/ui/Button";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "../components/ui/Card";
 import { cn } from "../lib/utils";
-import { formatDateMZ, formatMT } from "../lib/whatsappText";
-import { QuickStartBanner } from "../components/QuickStartBanner";
-import { AxEmptyState } from "../components/ui/ax3";
 import { useActivation } from "../lib/useActivation";
 import { ApiError, apiFetch } from "../lib/api";
 import { startDashboardPolling } from "../lib/dashboardPolling";
@@ -202,16 +197,11 @@ const WeeklyActivityChart = ({
 
       {hoveredIdx !== null && points[hoveredIdx] && (
         <div 
-          className="absolute pointer-events-none -top-2 bg-white text-slate-900 text-[11px] font-semibold px-3 py-1.5 rounded-xl shadow-[0_8px_24px_rgba(15,23,42,0.12)] -translate-x-1/2 -translate-y-full transition-all duration-150 border border-slate-200 whitespace-nowrap"
-          style={{ left: `${Math.min(88, Math.max(12, (points[hoveredIdx].x / width) * 100))}%` }}
+          className="absolute pointer-events-none -top-2 bg-slate-900 text-white text-[11px] font-bold px-2.5 py-1.5 rounded-xl shadow-xl -translate-x-1/2 -translate-y-full transition-all duration-150 border border-slate-700"
+          style={{ left: `${(points[hoveredIdx].x / width) * 100}%` }}
         >
-          <span className="text-slate-500">{points[hoveredIdx].day}</span>
-          <span className="mx-1.5 text-slate-300">·</span>
-          <span className="font-bold text-emerald-600 tabular-nums">
-            {metricLabel === "Receita"
-              ? formatMT(points[hoveredIdx].count)
-              : `${points[hoveredIdx].count} ${metricLabel.toLowerCase()}`}
-          </span>
+          <p className="text-[10px] text-slate-300 font-medium">{points[hoveredIdx].dateStr}</p>
+          <p className="font-extrabold text-emerald-400">{points[hoveredIdx].count} {metricLabel}</p>
         </div>
       )}
     </div>
@@ -276,16 +266,9 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
   const [leads, setLeads] = useState<any[]>([]);
   const [showTemplateModal, setShowTemplateModal] = useState(user.template_applied === false);
   const [niche, setNiche] = useState<BusinessNiche>("general");
-  const [chartMetric, setChartMetric] = useState<"messages" | "revenue">("messages");
-  const [period, setPeriod] = useState<"today" | "7d" | "30d">("7d");
-  const [productSort, setProductSort] = useState<"stock" | "price">("stock");
+  const [chartMetric, setChartMetric] = useState<"messages" | "leads">("messages");
   const [messagesUsed, setMessagesUsed] = useState(0);
   const [weeklyActivity, setWeeklyActivity] = useState<{ day: string; count: number; dateStr: string }[]>([]);
-  const [weeklyRevenue, setWeeklyRevenue] = useState<{ day: string; count: number; dateStr: string }[]>([]);
-  const [ordersSummary, setOrdersSummary] = useState({ count: 0, total: 0 });
-  const [topProducts, setTopProducts] = useState<{ id: string; name: string; stock: number; price: number; currency?: string }[]>([]);
-  const [lowStockProducts, setLowStockProducts] = useState<{ id: string; name: string; stock: number }[]>([]);
-  const [todayAppointments, setTodayAppointments] = useState<{ id: string; service_name?: string; appointment_date?: string }[]>([]);
 
   useEffect(() => {
     const handleNicheChange = () => {
@@ -389,45 +372,41 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
 
         const sevenDaysAgo = last7Days[0].start.toISOString();
 
-        const [msgRes, ordRes] = await Promise.all([
-          supabase
+        if (chartMetric === "messages") {
+          const { data, error } = await supabase
             .from("messages")
             .select("timestamp")
             .eq("user_id", userId)
             .gte("timestamp", sevenDaysAgo)
-            .abortSignal(signal),
-          supabase
-            .from("orders")
-            .select("total_amount,status,created_at")
+            .abortSignal(signal);
+          if (signal.aborted || error) return;
+
+          if (data) {
+            data.forEach(m => {
+              const t = new Date(m.timestamp).getTime();
+              const bucket = last7Days.find(b => t >= b.start.getTime() && t <= b.end.getTime());
+              if (bucket) bucket.count++;
+            });
+          }
+        } else {
+          const { data, error } = await supabase
+            .from("leads")
+            .select("created_at")
             .eq("user_id", userId)
             .gte("created_at", sevenDaysAgo)
-            .abortSignal(signal),
-        ]);
+            .abortSignal(signal);
+          if (signal.aborted || error) return;
 
-        if (signal.aborted) return;
-
-        const msgBuckets = last7Days.map((b) => ({ ...b, count: 0 }));
-        if (!msgRes.error && msgRes.data) {
-          msgRes.data.forEach((m) => {
-            const t = new Date(m.timestamp).getTime();
-            const bucket = msgBuckets.find((b) => t >= b.start.getTime() && t <= b.end.getTime());
-            if (bucket) bucket.count++;
-          });
+          if (data) {
+            data.forEach(l => {
+              const t = new Date(l.created_at).getTime();
+              const bucket = last7Days.find(b => t >= b.start.getTime() && t <= b.end.getTime());
+              if (bucket) bucket.count++;
+            });
+          }
         }
 
-        const revBuckets = last7Days.map((b) => ({ ...b, count: 0 }));
-        if (!ordRes.error && ordRes.data) {
-          ordRes.data.forEach((o: any) => {
-            const statusStr = String(o.status || "").toLowerCase();
-            if (statusStr === "cancelled" || statusStr === "canceled") return;
-            const t = new Date(o.created_at).getTime();
-            const bucket = revBuckets.find((b) => t >= b.start.getTime() && t <= b.end.getTime());
-            if (bucket) bucket.count += Number(o.total_amount || 0);
-          });
-        }
-
-        setWeeklyActivity(msgBuckets.map((b) => ({ day: b.day, count: b.count, dateStr: b.dateStr })));
-        setWeeklyRevenue(revBuckets.map((b) => ({ day: b.day, count: Math.round(b.count), dateStr: b.dateStr })));
+        setWeeklyActivity(last7Days.map(b => ({ day: b.day, count: b.count, dateStr: b.dateStr })));
       } catch (e) {
         console.error("Error fetching weekly data:", e);
       }
@@ -438,95 +417,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
       stopPolling();
       controller.abort();
     };
-  }, [userId]);
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-
-    const fetchOperationalData = async () => {
-      try {
-        const now = new Date();
-        const sinceDate = new Date(now);
-        if (period === "today") {
-          sinceDate.setHours(0, 0, 0, 0);
-        } else {
-          sinceDate.setDate(now.getDate() - (period === "30d" ? 29 : 6));
-          sinceDate.setHours(0, 0, 0, 0);
-        }
-        const todayStr = now.toISOString().slice(0, 10);
-
-        const [ordersRes, productsRes, apptRes] = await Promise.all([
-          supabase
-            .from("orders")
-            .select("id,total_amount,status,created_at")
-            .eq("user_id", userId)
-            .gte("created_at", sinceDate.toISOString())
-            .abortSignal(signal),
-          supabase
-            .from("products")
-            .select("id,name,stock,price,currency,is_active")
-            .eq("user_id", userId)
-            .eq("is_active", true)
-            .limit(50)
-            .abortSignal(signal),
-          supabase
-            .from("appointments")
-            .select("id,service_name,appointment_date,status")
-            .eq("user_id", userId)
-            .gte("appointment_date", `${todayStr}T00:00:00`)
-            .lte("appointment_date", `${todayStr}T23:59:59`)
-            .abortSignal(signal),
-        ]);
-
-        if (signal.aborted) return;
-
-        if (!ordersRes.error && ordersRes.data) {
-          const valid = ordersRes.data.filter((o: any) => {
-            const s = String(o.status || "").toLowerCase();
-            return s !== "cancelled" && s !== "canceled";
-          });
-          setOrdersSummary({
-            count: valid.length,
-            total: valid.reduce((acc: number, o: any) => acc + Number(o.total_amount || 0), 0),
-          });
-        }
-
-        if (!productsRes.error && productsRes.data) {
-          const items = productsRes.data.map((p: any) => ({
-            id: String(p.id),
-            name: String(p.name || "Produto"),
-            stock: Number(p.stock ?? 0),
-            price: Number(p.price ?? 0),
-            currency: p.currency ? String(p.currency) : "MT",
-          }));
-          setTopProducts(items);
-          setLowStockProducts(items.filter((p) => p.stock > 0 && p.stock <= 5));
-        }
-
-        if (!apptRes.error && apptRes.data) {
-          const active = apptRes.data.filter((a: any) => {
-            const s = String(a.status || "").toLowerCase();
-            return s !== "cancelled" && s !== "canceled";
-          });
-          setTodayAppointments(active.map((a: any) => ({
-            id: String(a.id),
-            service_name: a.service_name ? String(a.service_name) : "Agendamento",
-            appointment_date: a.appointment_date ? String(a.appointment_date) : undefined,
-          })));
-        }
-      } catch {
-        // Non-fatal optional dashboard enrichments
-      }
-    };
-
-    const stopPolling = startDashboardPolling(fetchOperationalData, 30_000);
-    return () => {
-      stopPolling();
-      controller.abort();
-    };
-  }, [userId, period]);
+  }, [userId, chartMetric]);
 
   const fetchRecentMessages = async (uId: string, signal: AbortSignal) => {
     const { data: initialMessages, error } = await supabase
@@ -834,558 +725,326 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
     );
   }
 
-  const awaitingReplyCount = recentMessages.filter((m) => {
-    const t = String(m.type || m.direction || "").toLowerCase();
-    return t === "inbound" || m.from_me === false;
-  }).length;
-  const aiResolvedPct = stats.messages > 0
-    ? Math.min(100, Math.round((stats.actions / Math.max(stats.messages, 1)) * 100))
-    : 0;
-  const sortedProducts = [...topProducts]
-    .sort((a, b) => (productSort === "price" ? b.price - a.price : b.stock - a.stock))
-    .slice(0, 4);
-  const recentConvos = (() => {
-    const seen = new Set<string>();
-    const list: any[] = [];
-    for (const msg of recentMessages) {
-      const key = String(msg.contact_id || msg.contacts?.phone || msg.id);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push(msg);
-      if (list.length >= 4) break;
-    }
-    return list;
-  })();
-  const attentionTotal =
-    (awaitingReplyCount > 0 ? 1 : 0) +
-    (todayAppointments.length > 0 ? 1 : 0) +
-    (lowStockProducts.length > 0 ? 1 : 0);
-  const todayFormatted = formatDateMZ(new Date());
-  const isAppointmentMode = [
-    "clinica", "clinic", "barbearia", "salon", "beleza", "servicos", "services", "escola", "education",
-  ].includes(String(niche || "").toLowerCase());
-
   return (
-    <div className="space-y-4 sm:space-y-5 w-full pb-24">
-      {activationError && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-          <p role="alert">{activationError}</p>
-          <Button variant="outline" size="sm" onClick={retryActivation}>Tentar novamente</Button>
-        </div>
-      )}
-
-      {/* Clean Blueprint Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-              Dashboard
-            </h2>
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold border",
-                status === "connected"
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200/80"
-                  : status === "connecting" || status === "qr" || status === "pairing_code"
-                    ? "bg-amber-50 text-amber-700 border-amber-200/80"
-                    : "bg-slate-100 text-slate-600 border-slate-200"
-              )}
-            >
-              <span
-                className={cn(
-                  "h-1.5 w-1.5 rounded-full",
-                  status === "connected"
-                    ? "bg-emerald-500"
-                    : status === "connecting" || status === "qr" || status === "pairing_code"
-                      ? "bg-amber-500 animate-pulse"
-                      : "bg-slate-400"
-                )}
-              />
-              {status === "connected"
-                ? "WhatsApp Ligado"
-                : status === "connecting" || status === "qr" || status === "pairing_code"
-                  ? "A ligar..."
-                  : "WhatsApp Desligado"}
-            </span>
-            <button
-              type="button"
-              onClick={() => navigate("/settings?tab=niche")}
-              title="Alterar modo de negócio"
-              className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 transition-colors cursor-pointer"
-            >
-              <currentNicheConfig.icon size={12} className="text-emerald-600 shrink-0" />
-              <span className="truncate max-w-[170px]">{currentNicheConfig.badge}</span>
-            </button>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Resumo da tua operação · {todayFormatted}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
-          <select
-            aria-label="Período do dashboard"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as "today" | "7d" | "30d")}
-            className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-400 cursor-pointer"
-          >
-            <option value="today">Hoje</option>
-            <option value="7d">Últimos 7 dias</option>
-            <option value="30d">Últimos 30 dias</option>
-          </select>
-
-          {!isFree && (
-            <button
-              type="button"
-              onClick={toggleAgent}
-              title={agent?.is_active ? "Pausar Smart Bot" : "Ativar Smart Bot"}
-              className={cn(
-                "h-9 inline-flex items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors cursor-pointer",
-                agent?.is_active
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-              )}
-            >
-              <Bot size={14} className={agent?.is_active ? "text-emerald-600" : "text-slate-400"} />
-              <span>{agent?.is_active ? "IA Ativa" : "IA Pausada"}</span>
-            </button>
-          )}
-
-          <Button
-            onClick={() => void checkStatus(true)}
-            variant="outline"
-            size="sm"
-            className="h-9 w-9 p-0 rounded-xl border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/50 flex items-center justify-center"
-            title="Sincronizar estado do WhatsApp"
-          >
-            <RefreshCw size={14} className={cn(loading && "animate-spin")} />
-          </Button>
-        </div>
-      </div>
-
-      {/* Row 1: 4 Clean KPI Cards (matches blueprint exactly) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 text-slate-500">
-            <TrendingUp size={15} className="text-emerald-600 shrink-0" />
-            <span className="text-xs font-medium truncate">Receita</span>
-          </div>
-          <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight truncate">
-            {formatMT(ordersSummary.total)}
-          </p>
-          <div>
-            <span className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
-              ordersSummary.total > 0 ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500"
-            )}>
-              {ordersSummary.total > 0
-                ? `${ordersSummary.count} ${ordersSummary.count === 1 ? "venda" : "vendas"}`
-                : "Sem vendas no período"}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 text-slate-500">
-            <MessageSquare size={15} className="text-slate-600 shrink-0" />
-            <span className="text-xs font-medium truncate">Conversas</span>
-          </div>
-          <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight truncate">
-            {stats.contacts.toLocaleString("pt-MZ")}
-          </p>
-          <div>
-            <span className={cn(
-              "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold",
-              awaitingReplyCount > 0 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"
-            )}>
-              {awaitingReplyCount > 0 ? `${awaitingReplyCount} por responder` : "Tudo em dia"}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 text-slate-500">
-            {isAppointmentMode ? (
-              <Calendar size={15} className="text-slate-600 shrink-0" />
-            ) : (
-              <ShoppingCart size={15} className="text-slate-600 shrink-0" />
-            )}
-            <span className="text-xs font-medium truncate">
-              {isAppointmentMode ? "Agenda hoje" : "Pedidos"}
-            </span>
-          </div>
-          <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight truncate">
-            {isAppointmentMode
-              ? todayAppointments.length.toLocaleString("pt-MZ")
-              : ordersSummary.count.toLocaleString("pt-MZ")}
-          </p>
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[11px] text-slate-500 tabular-nums truncate">
-              {isAppointmentMode
-                ? (todayAppointments[0]?.service_name || "Agenda livre hoje")
-                : `${formatMT(ordersSummary.total)} total`}
-            </span>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 text-slate-500">
-            <Bot size={15} className="text-emerald-600 shrink-0" />
-            <span className="text-xs font-medium truncate">Resolvidas por IA</span>
-          </div>
-          <p className="text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 tabular-nums leading-tight truncate">
-            {aiResolvedPct}%
-          </p>
-          <div>
-            <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-              {stats.actions.toLocaleString("pt-MZ")} ações IA
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Row 2: Desempenho Semanal (7 cols) + Requer Atenção (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <section className="lg:col-span-7 xl:col-span-8 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              Desempenho Semanal
-            </h3>
-            <div className="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200/70">
+    <div className="space-y-4 sm:space-y-6 w-full pb-24">
+      {activationError && <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+        <p role="alert">{activationError}</p>
+        <Button variant="outline" size="sm" onClick={retryActivation}>Tentar novamente</Button>
+      </div>}
+      {/* Header Section */}
+      <div className="flex flex-col gap-3.5 sm:gap-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+              <h2 className="text-xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                Olá, <span className="text-emerald-600">{userName}</span> 👋
+              </h2>
               <button
                 type="button"
-                onClick={() => setChartMetric("messages")}
-                className={cn(
-                  "px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer",
-                  chartMetric === "messages"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                )}
+                onClick={() => navigate("/settings?tab=niche")}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] sm:text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 hover:border-emerald-300 transition-all shadow-xs cursor-pointer group"
+                title="Alterar o perfil do negócio nas Definições"
               >
-                Mensagens
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartMetric("revenue")}
-                className={cn(
-                  "px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer",
-                  chartMetric === "revenue"
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-800"
-                )}
-              >
-                Receita
+                <currentNicheConfig.icon size={13} className="text-emerald-600 group-hover:scale-110 transition-transform" />
+                <span>{currentNicheConfig.badge}</span>
+                <span className="text-[10px] text-emerald-600 font-semibold group-hover:underline">· Alterar</span>
               </button>
             </div>
-          </div>
-          <WeeklyActivityChart
-            data={chartMetric === "messages" ? weeklyActivity : weeklyRevenue}
-            metricLabel={chartMetric === "messages" ? "Mensagens" : "Receita"}
-          />
-        </section>
-
-        <section className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col">
-          <div className="mb-3">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              Requer Atenção
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {attentionTotal === 0
-                ? "Tudo em ordem agora"
-                : `${attentionTotal} ${attentionTotal === 1 ? "pendente" : "pendentes"}`}
+            <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-2xl leading-relaxed">
+              {currentNicheConfig.tagline}
             </p>
           </div>
 
-          <div className="space-y-2.5 flex-1 flex flex-col justify-center">
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-9 w-9 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-600 flex items-center justify-center shrink-0">
-                  <MessageSquare size={16} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 truncate">
-                    {awaitingReplyCount} {awaitingReplyCount === 1 ? "conversa por responder" : "conversas a aguardar resposta"}
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {awaitingReplyCount > 0 ? "Verifica a caixa de entrada" : "Nenhuma mensagem pendente"}
-                  </p>
+          <div className="flex items-center justify-between sm:justify-end gap-2 w-full md:w-auto flex-wrap sm:flex-nowrap">
+            {/* Smart Bot Toggle */}
+            {!isFree && (
+              <div 
+                onClick={toggleAgent}
+                className={cn(
+                  "flex items-center gap-2 sm:gap-2.5 px-3 py-1.5 rounded-2xl cursor-pointer transition-all border select-none shrink-0",
+                  agent?.is_active 
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700 shadow-xs" 
+                    : "bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100"
+                )}
+                title={agent?.is_active ? "Clique para pausar o Smart Bot" : "Clique para ativar o Smart Bot"}
+              >
+                <div className={cn(
+                  "h-6 w-6 sm:h-7 sm:w-7 rounded-xl flex items-center justify-center transition-all",
+                  agent?.is_active ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-400"
+                )}>
+                  <Bot size={14} />
+                </div>
+                <div className="flex flex-col text-left">
+                  <span className="text-[9px] font-black uppercase tracking-widest leading-none">Smart Bot</span>
+                  <span className="text-[10px] sm:text-[11px] font-bold">{agent?.is_active ? "ATIVO" : "PAUSADO"}</span>
+                </div>
+                <div className={cn(
+                  "w-7 sm:w-8 h-4 rounded-full relative transition-all ml-0.5 sm:ml-1",
+                  agent?.is_active ? "bg-emerald-500" : "bg-slate-300"
+                )}>
+                  <div className={cn(
+                    "absolute top-0.5 w-3 h-3 bg-white rounded-full transition-all shadow-xs",
+                    agent?.is_active ? "left-3.5 sm:left-4.5" : "left-0.5"
+                  )} />
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => navigate("/messages")}
-                className="shrink-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                Abrir
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-200/70 text-sky-600 flex items-center justify-center shrink-0">
-                  <Calendar size={16} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 truncate">
-                    {todayAppointments.length} {todayAppointments.length === 1 ? "agendamento hoje" : "agendamentos hoje"}
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {todayAppointments[0]?.service_name
-                      ? `Próximo: ${todayAppointments[0].service_name}`
-                      : "Agenda livre hoje"}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate("/appointments")}
-                className="shrink-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                Abrir
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="h-9 w-9 rounded-xl bg-rose-50 border border-rose-200/70 text-rose-600 flex items-center justify-center shrink-0">
-                  <Package size={16} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 truncate">
-                    {lowStockProducts.length} {lowStockProducts.length === 1 ? "produto com stock baixo" : "produtos com stock baixo"}
-                  </p>
-                  <p className="text-[11px] text-slate-500 truncate">
-                    {lowStockProducts.length > 0
-                      ? lowStockProducts.slice(0, 2).map((p) => p.name).join(", ")
-                      : "Stock equilibrado"}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => navigate("/orders")}
-                className="shrink-0 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
-              >
-                Abrir
-              </button>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* Row 3: Conversas Recentes (7 cols) + Mais Vendidos / Catálogo (5 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
-        <section className="lg:col-span-7 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              Conversas Recentes
-            </h3>
-            <button
-              type="button"
-              onClick={() => navigate("/messages")}
-              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer"
-            >
-              Ver todas
-            </button>
-          </div>
-
-          {recentConvos.length > 0 ? (
-            <div className="divide-y divide-slate-100">
-              {recentConvos.map((msg) => {
-                const rawName = String(msg.contacts?.name || "").trim();
-                const display = !rawName || /^\d+$/.test(rawName)
-                  ? String(msg.contacts?.phone || "Cliente")
-                  : rawName;
-                const initials = display
-                  .split(/\s+/)
-                  .slice(0, 2)
-                  .map((w) => w.charAt(0).toUpperCase())
-                  .join("") || "C";
-                const isInbound = String(msg.type || msg.direction || "").toLowerCase() === "inbound" || msg.from_me === false;
-                const timeStr = msg.timestamp
-                  ? new Intl.DateTimeFormat("pt-MZ", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Maputo" }).format(new Date(msg.timestamp))
-                  : "";
-                return (
-                  <button
-                    key={msg.id}
-                    type="button"
-                    onClick={() => navigate("/messages")}
-                    className="w-full py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 rounded-xl px-2 -mx-2 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="h-9 w-9 rounded-full bg-slate-100 border border-slate-200/70 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">
-                        {initials}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">{display}</p>
-                        <p className="text-[11px] sm:text-xs text-slate-500 truncate">{msg.content || msg.body || "Mensagem"}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {timeStr && <span className="text-[11px] text-slate-400 tabular-nums hidden sm:inline">{timeStr}</span>}
-                      <span
-                        className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[10px] font-semibold border",
-                          isInbound
-                            ? "bg-amber-50 text-amber-700 border-amber-200/70"
-                            : "bg-emerald-50 text-emerald-700 border-emerald-200/70"
-                        )}
-                      >
-                        {isInbound ? "Aguardando" : "Em atendimento"}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <AxEmptyState
-              icon={MessageSquare}
-              title="Sem conversas recentes"
-              description="Assim que receberes mensagens no WhatsApp, aparecem aqui."
-            />
-          )}
-        </section>
-
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-              {isAppointmentMode ? "Agenda de Hoje" : "Mais Vendidos"}
-            </h3>
-            {isAppointmentMode ? (
-              <button
-                type="button"
-                onClick={() => navigate("/appointments")}
-                className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 cursor-pointer"
-              >
-                Ver agenda
-              </button>
-            ) : (
-              <select
-                aria-label="Ordenar produtos"
-                value={productSort}
-                onChange={(e) => setProductSort(e.target.value as "stock" | "price")}
-                className="h-7 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-600 focus:outline-none cursor-pointer"
-              >
-                <option value="stock">Por stock</option>
-                <option value="price">Por preço</option>
-              </select>
             )}
-          </div>
 
-          {isAppointmentMode ? (
-            todayAppointments.length > 0 ? (
-              <div className="divide-y divide-slate-100">
-                {todayAppointments.slice(0, 4).map((appt) => (
-                  <button
-                    key={appt.id}
-                    type="button"
-                    onClick={() => navigate("/appointments")}
-                    className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 rounded-xl px-2 -mx-2 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-200/70 text-sky-600 flex items-center justify-center shrink-0">
-                        <Calendar size={16} />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                          {appt.service_name || "Agendamento"}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {appt.appointment_date
-                            ? new Intl.DateTimeFormat("pt-MZ", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Maputo" }).format(new Date(appt.appointment_date))
-                            : "Hoje"}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-2.5 py-0.5 text-[10px] font-semibold shrink-0">
-                      Confirmado
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <AxEmptyState
-                icon={Calendar}
-                title="Sem agendamentos hoje"
-                description="Quando marcares consultas ou serviços para hoje, aparecem aqui."
-                action={
-                  <Button size="sm" onClick={() => navigate("/appointments")} className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs">
-                    Abrir Agenda
-                  </Button>
-                }
-              />
-            )
-          ) : sortedProducts.length > 0 ? (
-            <div className="divide-y divide-slate-100">
-              {sortedProducts.map((product) => (
-                <button
-                  key={product.id}
-                  type="button"
-                  onClick={() => navigate("/orders")}
-                  className="w-full py-2.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 rounded-xl px-2 -mx-2 transition-colors cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="h-9 w-9 rounded-xl bg-slate-100 border border-slate-200/70 text-slate-500 flex items-center justify-center shrink-0">
-                      <Package size={16} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs sm:text-sm font-semibold text-slate-900 truncate">{product.name}</p>
-                      <p className="text-[11px] text-slate-500">{product.stock} un em stock</p>
-                    </div>
-                  </div>
-                  <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums shrink-0">
-                    {formatMT(product.price, product.currency || "MT")}
-                  </span>
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <ConnectionStatusBadge status={status} />
+              
+              <Button 
+                onClick={() => void checkStatus(true)}
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-slate-200 font-medium text-xs h-8 sm:h-9 w-8 sm:w-auto px-0 sm:px-3 hover:border-emerald-300 hover:bg-emerald-50/50 flex items-center justify-center"
+                title="Sincronizar status do WhatsApp"
+              >
+                <RefreshCw size={14} className={cn(loading && "animate-spin")} />
+              </Button>
             </div>
-          ) : (
-            <AxEmptyState
-              icon={ShoppingCart}
-              title="Sem produtos no catálogo"
-              description="Adiciona produtos para acompanhar stock e preços aqui."
-              action={
-                <Button size="sm" onClick={() => navigate("/orders")} className="bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl text-xs">
-                  Ir ao Catálogo
-                </Button>
-              }
-            />
-          )}
-        </section>
+          </div>
+        </div>
+
       </div>
 
-      {/* Onboarding card only shows while setup is incomplete */}
-      <QuickStartBanner
-        whatsappConnected={status === "connected"}
-        hasProductsOrModels={topProducts.length > 0 || stats.actions > 0}
-        hasMessages={stats.messages > 0}
-      />
+      <Workflows accountId={userId} niche={niche} whatsappStatus={status} free={isFree} />
+      {userId && <OperationsStatus key={userId} accountId={userId} />}
 
-      {/* Collapsible Advanced Section: WhatsApp QR, Workflows, Analytics & Logs */}
-      <details
-        open={hash === "#ligar-whatsapp" || status === "qr" || status === "pairing_code"}
-        className="group rounded-2xl border border-slate-200 bg-white overflow-hidden"
-      >
-        <summary className="cursor-pointer list-none px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/80 transition-colors select-none">
-          <div>
-            <p className="text-sm font-bold text-slate-900">Mais ferramentas &amp; ligação WhatsApp</p>
-            <p className="text-xs text-slate-500">QR Code, código de ligação, atalhos do modo, estado operacional e métricas por nicho</p>
+      {/* Stats Grid - 3 Dynamic Niche KPIs + WhatsApp Plan Limit */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        {/* KPI 1 */}
+        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
+          <div className="p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+            <div className={cn("h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs", kpi1.bg, kpi1.color)}>
+              <Kpi1Icon size={18} className="sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Contactos</p>
+              <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.contacts}</p>
+            </div>
           </div>
-          <span className="text-xs font-semibold text-emerald-600 group-open:hidden">Mostrar</span>
-          <span className="text-xs font-semibold text-slate-500 hidden group-open:inline">Ocultar</span>
-        </summary>
-        <div className="p-4 sm:p-5 space-y-5 border-t border-slate-100 bg-slate-50/40">
-          <Workflows accountId={userId} niche={niche} whatsappStatus={status} free={isFree} />
-          {userId && <OperationsStatus key={userId} accountId={userId} />}
-          <DashboardStatusWidgets whatsappConnected={status === "connected"} />
-          <NicheAnalyticsPanel niche={niche} />
-          <RadarLeadsCard niche={niche} />
-          <div className="max-w-xl">
-            <div className="space-y-6">
-              {/* Enriched WhatsApp Connection Status Card */}
-              <Card id="ligar-whatsapp" className="scroll-mt-4 border-slate-100 shadow-xs overflow-hidden bg-white">
-                <CardHeader className="p-5 border-b border-slate-50">
+        </Card>
+
+        {/* KPI 2 */}
+        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
+          <div className="p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+            <div className={cn("h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs", kpi2.bg, kpi2.color)}>
+              <Kpi2Icon size={18} className="sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate mb-0.5">Mensagens</p>
+              <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.messages}</p>
+            </div>
+          </div>
+        </Card>
+
+        {/* KPI 3 */}
+        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all group overflow-hidden bg-white">
+          <div className="p-3 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+            <div className={cn("h-9 w-9 sm:h-12 sm:w-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 shadow-xs", kpi3.bg, kpi3.color)}>
+              <Kpi3Icon size={18} className="sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-400 leading-tight mb-0.5">Ações do agente</p>
+              <p className="text-base sm:text-2xl font-black text-slate-900 tracking-tight truncate">{stats.actions}</p>
+            </div>
+          </div>
+        </Card>
+
+        {/* KPI 4: WhatsApp Daily Plan Limit */}
+        <Card className="border-slate-100 shadow-xs hover:shadow-md transition-all overflow-hidden bg-gradient-to-br from-white to-slate-50/50">
+          <div className="p-3 sm:p-5 space-y-1.5 sm:space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[9px] sm:text-[10px] font-black uppercase tracking-widest text-slate-400 truncate">Limite Diário</span>
+              <span className="text-[9px] sm:text-[10px] font-extrabold uppercase px-1.5 sm:px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 shrink-0">
+                {String(plan || "").toLowerCase() === "admin" || String(plan || "").toLowerCase() === "superadmin" ? "Enterprise" : plan}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between">
+              <span className="text-sm sm:text-xl font-black text-slate-900 truncate">
+                {currentMessagesUsed.toLocaleString()} <span className="text-[10px] sm:text-xs font-bold text-slate-400">/ {dailyMessageLimit.toLocaleString()}</span>
+              </span>
+              <span className="text-[11px] sm:text-xs font-extrabold text-emerald-600 shrink-0 ml-1">{usagePercentage}%</span>
+            </div>
+            {/* Progress bar */}
+            <div className="w-full bg-slate-100 rounded-full h-1.5 sm:h-2 overflow-hidden">
+              <div 
+                className={cn(
+                  "h-full rounded-full transition-all duration-500",
+                  usagePercentage > 90 ? "bg-red-500" : usagePercentage > 70 ? "bg-amber-500" : "bg-emerald-500"
+                )}
+                style={{ width: `${usagePercentage}%` }}
+              />
+            </div>
+            <p className="text-[9px] sm:text-[10px] text-slate-400 font-medium truncate">Renova às 00:00</p>
+          </div>
+        </Card>
+      </div>
+
+      {/* Niche Analytics Panel (full-width, light mode, real data) */}
+      <DashboardStatusWidgets whatsappConnected={status === "connected"} />
+
+      <NicheAnalyticsPanel niche={niche} />
+
+      {/* Radar de Leads Frios */}
+      <RadarLeadsCard niche={niche} />
+
+      {/* Main Grid: Left (8 cols: Weekly SVG Chart + Niche Hot Items) & Right (4 cols: WhatsApp & Bot) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Left Column (lg:col-span-8) */}
+        <div className="lg:col-span-8 space-y-6">
+          {/* Weekly SVG Chart Card */}
+          <Card className="border-slate-100 shadow-xs overflow-hidden bg-white">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <BarChart3 size={17} className="text-emerald-600 shrink-0" />
+                  <h3 className="font-bold text-slate-900 text-sm sm:text-base">Tendência de Atividade Semanal</h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                  Volume diário dos últimos 7 dias na tua instância
+                </p>
+              </div>
+
+              {/* Metric Toggle */}
+              <div className="flex bg-slate-100 p-1 rounded-xl w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("messages")}
+                  className={cn(
+                    "flex-1 sm:flex-none px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5",
+                    chartMetric === "messages" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  <MessageSquare size={12} />
+                  Mensagens
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartMetric("leads")}
+                  className={cn(
+                    "flex-1 sm:flex-none px-3 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center justify-center gap-1.5",
+                    chartMetric === "leads" ? "bg-white text-emerald-700 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                  )}
+                >
+                  <Users size={12} />
+                  Leads
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3 sm:p-5 pt-2 sm:pt-3">
+              <WeeklyActivityChart 
+                data={weeklyActivity} 
+                metricLabel={chartMetric === "messages" ? "Mensagens" : "Leads"}
+              />
+            </div>
+          </Card>
+
+          {/* Niche Hot Items ("Próximas Consultas" / "Oportunidades Quentes") */}
+          <Card className="border-slate-100 shadow-xs overflow-hidden bg-white">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <currentNicheConfig.icon size={17} className="text-emerald-600 shrink-0" />
+                  <h3 className="font-bold text-slate-900 text-sm sm:text-base">Leads recentes</h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">Contactos com interesse registado</p>
+              </div>
+              <Button 
+                variant="ghost" 
+                size="sm" 
+                onClick={() => navigate("/leads")} 
+                className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 text-xs font-bold gap-1 shrink-0"
+              >
+                Ver Todos <ChevronRight size={14} />
+              </Button>
+            </div>
+
+            <div className="divide-y divide-slate-50">
+              {leads.length > 0 ? (
+                leads.slice(0, 4).map((lead) => {
+                  const rawName = (lead.name || "").trim();
+                  const isNameNumeric = !rawName || /^\d+$/.test(rawName);
+                  const cleanPhone = (lead.phone || "").replace(/\D/g, "");
+                  const formattedPhone = cleanPhone.startsWith("258") && cleanPhone.length === 12
+                    ? `+258 ${cleanPhone.slice(3, 5)} ${cleanPhone.slice(5, 8)} ${cleanPhone.slice(8)}`
+                    : cleanPhone.length > 8 ? `+${cleanPhone}` : (lead.phone || "Contacto");
+                  const displayName = isNameNumeric ? formattedPhone : rawName;
+                  const displayAvatarLetter = isNameNumeric ? null : rawName.charAt(0).toUpperCase();
+
+                  return (
+                    <div key={lead.id} className="p-3.5 sm:p-4 hover:bg-slate-50/80 transition-colors flex items-center justify-between gap-3 sm:gap-4">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {displayAvatarLetter ? (
+                          <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-emerald-50 to-emerald-100 text-emerald-800 border border-emerald-200/80 flex items-center justify-center font-black text-sm shrink-0 shadow-xs">
+                            {displayAvatarLetter}
+                          </div>
+                        ) : (
+                          <div className="h-10 w-10 rounded-2xl bg-slate-100 text-slate-600 border border-slate-200/80 flex items-center justify-center shrink-0 shadow-xs">
+                            <User size={18} className="text-slate-500" />
+                          </div>
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-xs sm:text-sm text-slate-900 truncate">
+                              {displayName}
+                            </p>
+                            <span className="text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100/80 shrink-0">
+                              {lead.intent || "Interesse por qualificar"}
+                            </span>
+                          </div>
+                          <p className="text-[11px] sm:text-xs text-slate-500 truncate italic">
+                            "{lead.last_message || 'Iniciou conversa no WhatsApp'}"
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => navigate("/messages")}
+                          className="rounded-xl border-slate-200 hover:border-emerald-300 hover:bg-emerald-50 text-emerald-700 font-bold text-xs h-8 px-2.5 sm:px-3 gap-1 shadow-xs"
+                        >
+                          <MessageSquare size={13} />
+                          <span className="hidden sm:inline">Conversar</span>
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="p-8 text-center flex flex-col items-center justify-center space-y-3">
+                  <div className="h-14 w-14 rounded-2xl bg-slate-50 text-slate-400 flex items-center justify-center border border-slate-200/80">
+                    <currentNicheConfig.icon size={26} className="opacity-60" />
+                  </div>
+                  <div className="space-y-1 max-w-sm">
+                    <p className="text-sm font-bold text-slate-800">Sem leads recentes</p>
+                    <p className="text-xs text-slate-500">
+                      Os leads aparecem aqui quando a equipa ou o agente registam o interesse de um contacto.
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate("/contacts")}
+                    className="rounded-xl text-xs font-bold border-slate-200 hover:bg-slate-50 text-slate-700"
+                  >
+                    Ver Lista de Contactos
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+
+        {/* Right Column (lg:col-span-4 space-y-6) */}
+        <div className="lg:col-span-4 space-y-6">
+          {/* Enriched WhatsApp Connection Status Card */}
+          <Card id="ligar-whatsapp" className="scroll-mt-4 border-slate-100 shadow-xs overflow-hidden bg-white">
+            <CardHeader className="p-5 border-b border-slate-50">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-base font-bold text-slate-900">Conexão WhatsApp</CardTitle>
                 <Badge variant={status === "connected" ? "success" : "warning"} className="text-[10px] font-bold whitespace-nowrap shrink-0">
@@ -1436,7 +1095,7 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
                           <p className="text-xs font-extrabold text-emerald-700">{agent?.is_active ? "Ativo 24/7" : "Pausado"}</p>
                         </div>
                         <div className="bg-white/80 p-2 rounded-xl border border-emerald-100/60">
-                          <p className="text-[9px] font-bold text-slate-400 uppercase">Mensagens (total)</p>
+                          <p className="text-[9px] font-bold text-slate-400 uppercase">Mensagens Hoje</p>
                           <p className="text-xs font-extrabold text-slate-800">{stats.messages}</p>
                         </div>
                       </div>
@@ -1949,10 +1608,8 @@ export default function Dashboard({ user }: { user: DashboardUser }) {
               </Button>
             </div>
           </Card>
-            </div>
-          </div>
         </div>
-      </details>
+      </div>
 
       <TemplateModal 
         isOpen={showTemplateModal} 
